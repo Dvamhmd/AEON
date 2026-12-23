@@ -152,6 +152,33 @@ body {
   filter: brightness(0.76) contrast(1.06) saturate(0.8);
 }
 
+.bg-kompleks-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: none;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.bg-layer[data-location="kompleks"] {
+  background: #070b14;
+}
+
+.bg-layer[data-location="kompleks"] .bg-sky,
+.bg-layer[data-location="kompleks"] .bg-band {
+  display: none;
+}
+
+.bg-layer[data-location="kompleks"] .bg-kompleks-img {
+  display: block;
+}
+
 .game-stage:has(.bg-layer[data-location="bedroom"]) canvas {
   filter: brightness(0.76) contrast(1.06) saturate(0.8);
 }
@@ -175,6 +202,24 @@ body {
       rgb(10 15 30 / 0.08) 50%,
       rgb(6 10 22 / 0.14) 100%
     );
+}
+
+.game-stage:has(.bg-layer[data-location="kompleks"]) canvas {
+  filter: brightness(0.72) contrast(1.08) saturate(0.74) sepia(0.18);
+}
+
+.game-stage:has(.bg-layer[data-location="kompleks"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(10 12 22 / 0.14) 0%,
+    rgb(32 22 12 / 0.06) 58%,
+    rgb(14 11 10 / 0.16) 100%
+  );
 }
 
 .interact-prompt {

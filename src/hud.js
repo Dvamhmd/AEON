@@ -322,8 +322,14 @@
 
   function toggleLocation() {
     if (PG.activeScene && PG.activeScene.inBedroom) {
-      if (PG.activeScene.exitBedroomToCity) {
-        PG.activeScene.exitBedroomToCity();
+      if (PG.activeScene.exitBedroomToKompleks) {
+        PG.activeScene.exitBedroomToKompleks();
+      }
+      return;
+    }
+    if (PG.activeScene && PG.activeScene.inKompleks) {
+      if (PG.activeScene.exitKompleksToCity) {
+        PG.activeScene.exitKompleksToCity();
       }
       return;
     }

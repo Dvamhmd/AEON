@@ -278,6 +278,12 @@ window.addEventListener('keydown', (event) => {
     if (PG.activeScene.inBedroom && PG.activeScene.tryExitBedroom && PG.activeScene.tryExitBedroom()) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryExitKompleks &&
+      PG.activeScene.tryExitKompleks()
+    ) {
+      event.preventDefault();
+    } else if (
       (code === 'KeyC' || key === 'c') &&
       PG.activeScene.tryOpenRiderDialogue &&
       PG.activeScene.tryOpenRiderDialogue()

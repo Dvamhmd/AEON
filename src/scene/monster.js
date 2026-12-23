@@ -46,8 +46,14 @@
 
     summonMonster() {
       if (!this.isPlaying || this.isPaused || this.isPlayerDying) return;
-      if (this.inBedroom) {
-        if (this.showNotice) this.showNotice('Keluar kamar dulu untuk berburu!');
+      if (this.inBedroom || this.inKompleks) {
+        if (this.showNotice) {
+          this.showNotice(
+            this.inBedroom
+              ? 'Keluar kamar dulu untuk berburu!'
+              : 'Keluar kompleks dulu untuk berburu!',
+          );
+        }
         return;
       }
       const begalDefs = this.getBegalTypeDefs();
@@ -1573,8 +1579,22 @@
           ry: 6.5,
         });
       }
+      if (
+        excludeId !== 'gerobak-vendor' &&
+        this.inKompleks &&
+        this.vendorSprite &&
+        this.vendorSprite.visible
+      ) {
+        colliders.push({
+          id: 'gerobak-vendor',
+          x: this.vendorSprite.x,
+          y: this.vendorSprite.y,
+          rx: 8.5,
+          ry: 4.5,
+        });
+      }
       const isCity = !PG.state || PG.state.location !== 'desert';
-      if (isCity) {
+      if (isCity && !this.inKompleks && !this.inBedroom) {
         const tileWWorld =
           this.viewHeightPx && this.cameraZoom
             ? Math.max(1, Math.round(this.viewHeightPx * C.BG_ROAD_TILE_ASPECT)) / this.cameraZoom
@@ -1599,6 +1619,7 @@
     },
 
     getWalkMinY() {
+      if (this.inKompleks) return C.KOMPLEKS_MIN_Y;
       return PG.state && PG.state.location === 'desert' ? C.DESERT_MIN_Y : C.ROAD_MIN_Y;
     },
 

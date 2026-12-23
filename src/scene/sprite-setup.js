@@ -15,7 +15,11 @@
       const stageEl = document.getElementById('game-stage');
       if (!stageEl) return null;
       if (this.bgLayerEl && this.bgLayerEl.parentNode === stageEl && this.bgCityBandEl && this.bgRoadBandEl) {
-        const loc = this.inBedroom ? 'bedroom' : (PG.state && PG.state.location) || 'city';
+        const loc = this.inBedroom
+          ? 'bedroom'
+          : this.inKompleks
+            ? 'kompleks'
+            : (PG.state && PG.state.location) || 'city';
         if (this.bgLayerEl.dataset.location !== loc) {
           this.bgLayerEl.dataset.location = loc;
         }
@@ -59,16 +63,31 @@
         layer.appendChild(bedroomImg);
       }
 
+      let kompleksImg = layer.querySelector('.bg-kompleks-img');
+      if (!kompleksImg) {
+        kompleksImg = document.createElement('img');
+        kompleksImg.className = 'bg-kompleks-img';
+        kompleksImg.src = 'assets/bg/bg-kompleks.jpg';
+        kompleksImg.alt = '';
+        kompleksImg.draggable = false;
+        layer.appendChild(kompleksImg);
+      }
+
       this.bgLayerEl = layer;
-      this.bgLayerEl.dataset.location = this.inBedroom ? 'bedroom' : (PG.state && PG.state.location) || 'city';
+      this.bgLayerEl.dataset.location = this.inBedroom
+        ? 'bedroom'
+        : this.inKompleks
+          ? 'kompleks'
+          : (PG.state && PG.state.location) || 'city';
       this.bgCityBandEl = cityBand;
       this.bgRoadBandEl = roadBand;
       this.bgBedroomImgEl = bedroomImg;
+      this.bgKompleksImgEl = kompleksImg;
       this.bgCityTiles = Array.from(cityBand.querySelectorAll('.bg-tile'));
       this.bgRoadTiles = Array.from(roadBand.querySelectorAll('.bg-tile'));
       if (!this.bgPreloaded) {
         this.bgPreloaded = true;
-        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
+        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
           const img = new Image();
           img.src = src;
         });
@@ -81,13 +100,20 @@
       if (this.inBedroom) {
         return Math.max(baseZoom, safeW / C.BEDROOM_WORLD_W);
       }
+      if (this.inKompleks) {
+        return Math.max(baseZoom, safeW / C.KOMPLEKS_WORLD_W);
+      }
       return baseZoom;
     },
 
     applyLocation() {
       const layer = this.ensureScrollingBackground();
       if (!layer) return;
-      layer.dataset.location = this.inBedroom ? 'bedroom' : (PG.state && PG.state.location) || 'city';
+      layer.dataset.location = this.inBedroom
+        ? 'bedroom'
+        : this.inKompleks
+          ? 'kompleks'
+          : (PG.state && PG.state.location) || 'city';
       const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const targetZoom = this.getActiveCameraZoom(safeW, safeH);
@@ -151,6 +177,17 @@
         return;
       }
 
+      if (this.inKompleks && this.bgKompleksImgEl) {
+        const roomW = Math.round(C.KOMPLEKS_WORLD_W * zoom);
+        const roomH = Math.round(C.BASE_HEIGHT * zoom);
+        const left = Math.round(-worldLeftCss);
+        const top = Math.round(safeH - roomH);
+        this.bgKompleksImgEl.style.width = `${roomW}px`;
+        this.bgKompleksImgEl.style.height = `${roomH}px`;
+        this.bgKompleksImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        return;
+      }
+
       // 3-layer parallax: sky/moon diam (0x), kota sangat lambat (0.14x), jalan & lampu 1:1 (1.0x)
       const cityOffset = Math.round(worldLeftCss * 0.14);
       const roadOffset = Math.round(worldLeftCss);
@@ -172,21 +209,22 @@
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const viewWorldW = safeW / zoom;
-      if (this.inBedroom) {
-        const roomW = C.BEDROOM_WORLD_W;
-        let bedroomTargetX;
+      if (this.inBedroom || this.inKompleks) {
+        const roomW = this.inBedroom ? C.BEDROOM_WORLD_W : C.KOMPLEKS_WORLD_W;
+        const startX = this.inBedroom ? C.BEDROOM_START_X : C.KOMPLEKS_START_X;
+        let roomTargetX;
         if (viewWorldW >= roomW) {
-          bedroomTargetX = roomW * 0.5;
+          roomTargetX = roomW * 0.5;
         } else {
-          const rawX = this.player ? this.player.x : C.BEDROOM_START_X;
-          bedroomTargetX = Phaser.Math.Clamp(rawX, viewWorldW * 0.5, roomW - viewWorldW * 0.5);
+          const rawX = this.player ? this.player.x : startX;
+          roomTargetX = Phaser.Math.Clamp(rawX, viewWorldW * 0.5, roomW - viewWorldW * 0.5);
         }
         if (snap || dt <= 0 || !Number.isFinite(this.cameraX)) {
-          this.cameraX = bedroomTargetX;
+          this.cameraX = roomTargetX;
         } else {
           const blend = 1 - Math.exp(-8 * dt);
-          this.cameraX += (bedroomTargetX - this.cameraX) * blend;
-          if (Math.abs(bedroomTargetX - this.cameraX) < 0.1) this.cameraX = bedroomTargetX;
+          this.cameraX += (roomTargetX - this.cameraX) * blend;
+          if (Math.abs(roomTargetX - this.cameraX) < 0.1) this.cameraX = roomTargetX;
         }
         const camY = C.BASE_HEIGHT - (safeH * 0.5) / zoom;
         this.cameraY = camY;
