@@ -1,0 +1,61 @@
+# Execution Policy (Mandatory)
+
+Apply on every prompt. Maximize speed, accuracy, and token efficiency.
+
+## 1. Strict Task Scope (No Over-Analysis)
+- Execute ONLY the exact task requested. Zero unsolicited refactors, extra features, abstractions, or unrelated cleanup.
+- Stop exploring once you have enough context to edit. Never trace the whole file or repo for a local change.
+- Ask only if genuinely blocked by ambiguity; otherwise pick the simplest clean fix and execute immediately.
+
+## 2. Maximum Token Efficiency
+- Locate first (`rg`/`Select-String`), then read ONLY the needed range (`StartLine`/`EndLine`, <= 150 lines). Never read large files in full.
+- Never re-read already viewed lines unless modified.
+- Skip `node_modules/`, `dist/`, `build/`, `.git/`, lockfiles, and `*.min.*`/`*.map` files unless explicitly requested.
+- Do not invoke subagents or workflows for tasks solvable directly in 1–4 tool calls.
+
+## 3. Fast, High-Quality Execution
+- Batch independent search, read, and edit calls in parallel.
+- Make minimal, surgical edits matching existing code style.
+- Verify with fast targeted checks only (e.g., `node --check <file>` for JS changes).
+
+## 4. Clean UI & Concise Output
+- Keep the UI clean: avoid unnecessary `update_steps` checklists, unsolicited artifacts, and verbose narration on straightforward tasks.
+- Reply briefly and directly: state only what changed (with clickable file links) and exact verification results. No filler, no prompt restating, no pasting unchanged code.
+
+## 5. Project Structure Map (See [ARCHITECTURE.md](ARCHITECTURE.md))
+Always edit ONLY the relevant module (keep all files `LF`):
+- `src/config.js` — constants (`BASE_HEIGHT`, HP, damage, cooldowns), `PG.dom`, `PG.state`
+- `assets/sprites/{human,knight,monster}-sprites.js` — isolated base64 sprite sheets (`PG.sprites`)
+- `src/pixel-art.js` — procedural pixel matrices & texture builders (`PG.pixelArt`)
+- `src/audio.js` — Web Audio SFX + cached noise buffer (`PG.audio`)
+- `src/hud.js` — `WEAPON_ICONS`, dirty-checked `syncHud()`, `toggleTransform()`, `switchWeapon()`
+- `src/scene/sprite-setup.js` — resize, procedural textures, city backdrop (`spriteSetup` mixin)
+- `src/scene/visual-sync.js` — active sprite selection, flip (`isLeftDefaultSheet`), shield glow, recoil, `showNotice()`
+- `src/scene/combat.js` — attacks, combos, red transform lightning FX, pooled punch ring
+- `src/scene/monster.js` — monster AI, cached HP bar scale/color, `damagePlayer()` (block intercept)
+- `src/scene/main-scene.js` — `PixelGunnerScene` lifecycle, sprite/anim setup, `update()` loop
+- `src/input.js` — keyboard, blur, UI button handlers
+- `src/main.js` — `Phaser.Game` bootstrap (`<script defer>` order in `index.html`)
+
+## 6. 2.5D Collision & Depth-Sorting Rules (Mandatory for New Assets)
+Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these rules directly (do NOT re-analyze from scratch):
+- **Origin & ground Y**: anchor sprites at the feet `(0.5, 1)` (or exact foot ratio if frame has bottom padding, e.g., `MOTORCYCLE_STOP_ORIGIN_Y`) and clamp ground `y` to `C.ROAD_MIN_Y..C.ROAD_MAX_Y` (`204..236`, 32px lane).
+- **Y-sorting depth (POV: larger `y` = closer = drawn in front)**:
+  - Use `depthOffset = (groundY - C.ROAD_MIN_Y) * 0.01` (always use `groundY`, never `groundY - jumpZ`).
+  - Shadow: `3 + depthOffset`; main sprite: `4 + depthOffset`.
+  - Keep attached overlays/glows/auras/particles within `±0.0004` of the parent sprite (`+0.0002`..`+0.0004` front, `-0.0003`..`-0.0004` back) so they never bleed over closer characters (`0.01` = 1px Y). Never use `+0.02`, `+0.06`, `+0.15`, or `-0.08`.
+  - Always call `activeSprite.setDepth(...)` BEFORE setting attached glow depths (`src/scene/visual-sync.js`).
+- **Solid elliptical collision (`src/scene/monster.js`)**:
+  - Register every solid character/NPC/stopped vehicle in `getSolidCharacterColliders(excludeId)` using its live rendered `sprite.x` and ground `y` (not stale cached coords like `motorcycleStopX`).
+  - Keep collision radii compact so characters can always walk around on the 32px road (current: player/begal `rx: 8.5, ry: 4.5`; monster `rx: 13, ry: 5.5`; stopped motorcycle `rx: 18, ry: 3.5`).
+  - Do NOT bypass collision during jumps (`playerJumpZ`) — jump peak (`~51px`) clips through standing characters/vehicles instead of clearing them.
+  - Run `resolveCharacterCollision(x, y, rx, ry, excludeId, preferredXDir)` every movement/lunge/dodge/knockback step (3 iterations + X re-resolution when Y clamps at `ROAD_MIN_Y`/`ROAD_MAX_Y`). When adjusting `this.player.x`, also shift `body.x` and `body.prev.x` by the same delta (`src/scene/main-scene.js`).
+  - For proximity interactions (talk/prompt/pickup), set `maxDx > player.rx + target.rx` (e.g., `isNearRider` uses `maxDx = 32` for `8.5 + 18 = 26.5`).
+- **Consistent MC scale across ALL backgrounds (Mandatory)**:
+  - NEVER change `cameraZoom`, `S.HUMAN_BASE_SCALE`, or multiply MC's sprite/shadow scale per location/room. Always keep the street camera zoom (`safeH / C.BASE_HEIGHT`) and exact street MC size (`S.HUMAN_BASE_SCALE = 0.4`, `~40px` tall = `~16.7%` of frame height) on every background (indoor, outdoor, bedroom, alley, etc.).
+  - Instead, size every background's architecture & furniture to match MC's fixed `~40px` (`~16.7%`) height: standard doors `~22%–28%` of image height, desks/tables `~8%–11%`, single beds `~6%–8%` tall / `~14%–18%` wide, wardrobes `~20%–24%`, and keep the walkable floor lane aligned to `C.ROAD_MIN_Y..C.ROAD_MAX_Y` (`192..236`, bottom ~20% of image).
+  - Generate/fit backgrounds at fullscreen height (`safeH / C.BASE_HEIGHT`) with zero black bars or per-room letterboxing.
+
+## 7. Story Context Trigger (`--story`)
+- When the user prompt includes `--story`, read [STORY_LORE.md](STORY_LORE.md) first (also packaged as workspace skill `.agents/skills/story-context/SKILL.md`) and follow its canon strictly. Do not load `STORY_LORE.md` on unrelated code tasks.
+

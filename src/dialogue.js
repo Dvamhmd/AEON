@@ -1,0 +1,273 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+
+  const CHAR_DELAY_MS = 24;
+  const BEDROOM_INTRO_LINES = [
+    { speaker: 'radio', name: 'RADIO BERITA MALAM', text: '...Krszz... Laporan orang hilang di Jogja kembali melonjak pekan ini...' },
+    { speaker: 'radio', name: 'RADIO BERITA MALAM', text: '...Warga diimbau tetap berada di dalam rumah setelah larut malam...' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Lagi... Makin banyak saja yang lepas kendali.' },
+    { speaker: 'mc', name: 'Player', text: 'Kerjaan makin menumpuk malam ini.' },
+    { speaker: 'mc', name: 'Player', text: 'Monster atau kejahatan malam... semuanya sama saja.' },
+    { speaker: 'mc', name: 'Player', text: 'Saatnya ambil jaket dan keluar lewat pintu. Kota ini harus dibersihkan.' },
+  ];
+  const RIDER_DIALOGUE_LINES = [
+    { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'T-Terima kasih...' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Pergilah... Jangan berkeliaran terlalu malam.' },
+    { speaker: 'mc', name: 'Player', text: 'Kota pelajar ini milik begal di malam hari....' },
+    { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'Iya... aku kapok. Tapi sebelum aku pergi...' },
+    { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'Siapa kamu sebenarnya?' },
+    { speaker: 'mc', name: 'Player', text: 'Entahlah...' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'pm', name: 'PENGENDARA MOTOR', text: '....' },
+    { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'Terima kasih, orang asing. Hati-hati juga di sini.' },
+  ];
+
+  const portraitCache = {};
+
+  let rootEl = null;
+  let portraitCanvas = null;
+  let nameEl = null;
+  let textEl = null;
+  let nextEl = null;
+
+  let active = false;
+  let lines = [];
+  let lineIndex = 0;
+  let fullText = '';
+  let shownChars = 0;
+  let typingTimer = null;
+  let onCompleteCb = null;
+  let isKnightPortrait = false;
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
+  function getPortraitSpec(speaker) {
+    if (speaker === 'radio') {
+      return {
+        key: 'radio',
+        src: null,
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'pm') {
+      return {
+        key: 'pm',
+        src: 'assets/ui/portrait-rider.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (isKnightPortrait) {
+      return {
+        key: 'mc_knight',
+        src: 'assets/ui/portrait-mc-knight.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    return {
+      key: 'mc_human',
+      src: 'assets/ui/portrait-mc-human.png',
+      sx: 0,
+      sy: 0,
+      sw: 408,
+      sh: 396,
+      flipX: false,
+    };
+  }
+
+  function drawPortraitToCanvas(img, spec) {
+    if (!portraitCanvas) return;
+    const ctx = portraitCanvas.getContext('2d');
+    if (!ctx) return;
+    const cw = portraitCanvas.width;
+    const ch = portraitCanvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const scale = Math.min(cw / spec.sw, ch / spec.sh);
+    const dw = Math.round(spec.sw * scale);
+    const dh = Math.round(spec.sh * scale);
+    const dx = Math.round((cw - dw) * 0.5);
+    const dy = ch - dh;
+    ctx.save();
+    if (spec.flipX) {
+      ctx.translate(dx + dw, dy);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, spec.sx, spec.sy, spec.sw, spec.sh, 0, 0, dw, dh);
+    } else {
+      ctx.drawImage(img, spec.sx, spec.sy, spec.sw, spec.sh, dx, dy, dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function renderPortrait(speaker) {
+    if (!portraitCanvas) return;
+    const spec = getPortraitSpec(speaker);
+    if (!spec.src) {
+      const ctx = portraitCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, portraitCanvas.width, portraitCanvas.height);
+      return;
+    }
+    const cached = portraitCache[spec.key];
+    if (cached) {
+      drawPortraitToCanvas(cached, spec);
+      return;
+    }
+    const expectedKey = spec.key;
+    loadImage(spec.src)
+      .then((img) => {
+        portraitCache[expectedKey] = img;
+        if (!active) return;
+        const cur = lines[lineIndex];
+        if (cur && getPortraitSpec(cur.speaker).key === expectedKey) {
+          drawPortraitToCanvas(img, spec);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function bindDom() {
+    if (rootEl) return Boolean(rootEl);
+    rootEl = document.getElementById('npc-dialogue');
+    if (!rootEl) return false;
+    portraitCanvas = document.getElementById('npc-dialogue-portrait');
+    nameEl = document.getElementById('npc-dialogue-name');
+    textEl = document.getElementById('npc-dialogue-text');
+    nextEl = document.getElementById('npc-dialogue-next');
+    rootEl.addEventListener('pointerdown', (event) => {
+      if (!active) return;
+      event.preventDefault();
+      event.stopPropagation();
+      advance();
+    });
+    return true;
+  }
+
+  function stopTyping() {
+    if (typingTimer !== null) {
+      window.clearTimeout(typingTimer);
+      typingTimer = null;
+    }
+  }
+
+  function setTypingComplete() {
+    stopTyping();
+    shownChars = fullText.length;
+    if (textEl) textEl.textContent = fullText;
+    if (nextEl) nextEl.classList.add('is-ready');
+  }
+
+  function tickTypewriter() {
+    if (!active) return;
+    shownChars += 1;
+    if (textEl) textEl.textContent = fullText.slice(0, shownChars);
+    if (shownChars >= fullText.length) {
+      setTypingComplete();
+      return;
+    }
+    const ch = fullText[shownChars - 1];
+    const delay = ch === '.' || ch === '?' || ch === '!' ? CHAR_DELAY_MS * 3 : CHAR_DELAY_MS;
+    typingTimer = window.setTimeout(tickTypewriter, delay);
+  }
+
+  function showCurrentLine() {
+    const line = lines[lineIndex];
+    if (!line || !rootEl) return;
+    rootEl.dataset.speaker = line.speaker || 'pm';
+    if (nameEl) nameEl.textContent = line.name || '';
+    fullText = String(line.text || '');
+    shownChars = 0;
+    if (textEl) textEl.textContent = '';
+    if (nextEl) nextEl.classList.remove('is-ready');
+    renderPortrait(line.speaker || 'pm');
+    stopTyping();
+    if (fullText.length === 0) {
+      setTypingComplete();
+    } else {
+      typingTimer = window.setTimeout(tickTypewriter, CHAR_DELAY_MS);
+    }
+  }
+
+  function close() {
+    stopTyping();
+    active = false;
+    lines = [];
+    lineIndex = 0;
+    fullText = '';
+    shownChars = 0;
+    const cb = onCompleteCb;
+    onCompleteCb = null;
+    if (rootEl) rootEl.hidden = true;
+    if (typeof cb === 'function') cb();
+  }
+
+  function open(dialogueLines, options = {}) {
+    if (!bindDom()) return false;
+    if (!Array.isArray(dialogueLines) || dialogueLines.length === 0) return false;
+    stopTyping();
+    active = true;
+    lines = dialogueLines;
+    lineIndex = 0;
+    isKnightPortrait = Boolean(options.isKnight);
+    onCompleteCb = typeof options.onComplete === 'function' ? options.onComplete : null;
+    rootEl.hidden = false;
+    showCurrentLine();
+    return true;
+  }
+
+  function advance() {
+    if (!active) return;
+    if (shownChars < fullText.length) {
+      setTypingComplete();
+      return;
+    }
+    lineIndex += 1;
+    if (lineIndex >= lines.length) {
+      close();
+      return;
+    }
+    showCurrentLine();
+  }
+
+  function reset() {
+    stopTyping();
+    active = false;
+    lines = [];
+    lineIndex = 0;
+    fullText = '';
+    shownChars = 0;
+    onCompleteCb = null;
+    if (rootEl) rootEl.hidden = true;
+  }
+
+  PG.dialogue = {
+    BEDROOM_INTRO_LINES,
+    RIDER_DIALOGUE_LINES,
+    open,
+    advance,
+    close,
+    reset,
+    isActive: () => active,
+  };
+})();

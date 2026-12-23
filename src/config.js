@@ -1,0 +1,268 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+
+  const BASE_HEIGHT = 240;
+  const ROAD_MIN_Y = 192;
+  const DESERT_MIN_Y = 204;
+  const ROAD_MAX_Y = 236;
+  const GROUND_Y = 218;
+  const BG_ROAD_TILE_ASPECT = 2000 / 1125;
+  const STREET_LAMP_BASE_Y = 196;
+  const STREET_LAMP_RX = 3.5;
+  const STREET_LAMP_RY = 2.0;
+  const LANE_HIT_TOLERANCE = 16;
+  const BULLET_LANE_HIT_TOLERANCE = 4;
+  const Y_SPEED_RATIO = 0.72;
+  const GRAVITY_Y = 740;
+  const JUMP_VELOCITY = -275;
+  const BULLET_SPEED = 360;
+  const PISTOL_MAX_AMMO = 12;
+  const FIRE_COOLDOWN = 0.18;
+  const KNIFE_COOLDOWN = 0.24;
+  const PLAYER_MAX_HP = 100;
+  const KNIGHT_MAX_HP = 200;
+  const KNIGHT_DAMAGE_MULT = 0.5;
+  const BEGAL_VS_KNIGHT_DAMAGE = 0.5;
+  const KNIGHT_REGEN_PER_SEC = 3;
+  const KNIGHT_MIN_TRANSFORM_HP = 100;
+  const KNIGHT_TRANSFORM_MAX_HUMAN_HP = 30;
+  const KNIGHT_TELEPORT_COOLDOWN = 0.35;
+  const DASH_DOUBLE_TAP_MS = 260;
+  const DASH_DURATION = 0.34;
+  const DASH_SPEED = 245;
+  const DASH_COOLDOWN = 0.32;
+  const DASH_AUTO_RUN_DURATION = 2.0;
+  const MONSTER_ENABLED = false; // Sementara disembunyikan untuk dijadikan final boss
+  const MONSTER_BASE_HP = 72; // 3x HP semula (24 * 3)
+  const MONSTER_ATTACK_DMG = 54; // 1.5x damage sebelumnya (36 * 1.5)
+  const PIXELS_PER_METER = 24;
+  const MOTORCYCLE_TRIGGER_METERS = 25;
+  const RIDER_DIALOGUE_MAX_DISTANCE_METERS = 10;
+  const MOTORCYCLE_SPEED = 260;
+  const MOTORCYCLE_AFTER_OVERTAKE_DELAY = 2.0;
+  const MOTORCYCLE_FOCUS_RIDE_DURATION = 6.0;
+  const MOTORCYCLE_CONFRONT_FOCUS_DURATION = 2.0;
+  const MOTORCYCLE_BEGAL_STANDOFF_PX = 62;
+  const PLAYER_RELOCATE_BEGAL_DISTANCE_METERS = 30;
+  const BEGAL_CUTSCENE_TRIGGER_PX = 140;
+  const BEGAL_CUTSCENE_STOP_DELAY = 0.4;
+  const BEGAL_DODGE_CHANCE = 0.7;
+  const BEGAL_DODGE_COOLDOWN = 1;
+  const BEGAL_DODGE_DURATION = 0.24;
+  const BEGAL_ENEMY_STATS = {
+    celurit: { hp: 18, damage: 15, speed: 68, range: 35, cooldown: 0.48, laneOffset: 0 },
+    golok: { hp: 15, damage: 13, speed: 62, range: 33, cooldown: 0.58, laneOffset: -10 },
+    bat: { hp: 14, damage: 11, speed: 58, range: 33, cooldown: 0.65, laneOffset: 10 },
+  };
+  const BURNING_TIRE_OFFSET_PX = 48;
+  const BEDROOM_ASPECT = 1344 / 756;
+  const BEDROOM_WORLD_W = Math.round(BASE_HEIGHT * BEDROOM_ASPECT);
+  const BEDROOM_MIN_Y = ROAD_MIN_Y;
+  const BEDROOM_MAX_Y = 234;
+  const BEDROOM_START_X = 133;
+  const BEDROOM_START_Y = 204;
+  const BEDROOM_DOOR_X = 399;
+  const BEDROOM_DOOR_PROMPT_Y = 112;
+  const BEDROOM_DOOR_TRIGGER_X = 351;
+  const BEDROOM_MIN_X = 32;
+  const BEDROOM_MAX_X = 391;
+  const BEDROOM_BED_MIN_X = 55.5;
+  const BEDROOM_BED_MAX_X = 94;
+  const BEDROOM_BED_BACK_RIGHT_X = 114;
+  const BEDROOM_BED_BACK_Y = 189;
+  const BEDROOM_BED_MAX_Y = 205;
+  const BEDROOM_BED_PLAYER_RX = 8.5;
+  const LOCATIONS = [
+    { id: 'city', label: 'KOTA MALAM', shortLabel: 'KOTA' },
+    { id: 'desert', label: 'GURUN SIANG', shortLabel: 'GURUN' },
+  ];
+  const DAMAGE_TABLE = {
+    normal: { unarmed: 1, knife: 5, pistol: 12 },
+    knight: { unarmed: 8, sword: 15 },
+  };
+  const SAVE_KEY = 'pixelGunner_save_v1';
+
+  PG.constants = {
+    BASE_HEIGHT,
+    ROAD_MIN_Y,
+    DESERT_MIN_Y,
+    ROAD_MAX_Y,
+    GROUND_Y,
+    BG_ROAD_TILE_ASPECT,
+    STREET_LAMP_BASE_Y,
+    STREET_LAMP_RX,
+    STREET_LAMP_RY,
+    LANE_HIT_TOLERANCE,
+    BULLET_LANE_HIT_TOLERANCE,
+    Y_SPEED_RATIO,
+    GRAVITY_Y,
+    JUMP_VELOCITY,
+    BULLET_SPEED,
+    PISTOL_MAX_AMMO,
+    FIRE_COOLDOWN,
+    KNIFE_COOLDOWN,
+    PLAYER_MAX_HP,
+    KNIGHT_MAX_HP,
+    KNIGHT_DAMAGE_MULT,
+    BEGAL_VS_KNIGHT_DAMAGE,
+    KNIGHT_REGEN_PER_SEC,
+    KNIGHT_MIN_TRANSFORM_HP,
+    KNIGHT_TRANSFORM_MAX_HUMAN_HP,
+    KNIGHT_TELEPORT_COOLDOWN,
+    DASH_DOUBLE_TAP_MS,
+    DASH_DURATION,
+    DASH_SPEED,
+    DASH_COOLDOWN,
+    DASH_AUTO_RUN_DURATION,
+    MONSTER_ENABLED,
+    MONSTER_BASE_HP,
+    MONSTER_ATTACK_DMG,
+    PIXELS_PER_METER,
+    MOTORCYCLE_TRIGGER_METERS,
+    RIDER_DIALOGUE_MAX_DISTANCE_METERS,
+    MOTORCYCLE_SPEED,
+    MOTORCYCLE_AFTER_OVERTAKE_DELAY,
+    MOTORCYCLE_FOCUS_RIDE_DURATION,
+    MOTORCYCLE_CONFRONT_FOCUS_DURATION,
+    MOTORCYCLE_BEGAL_STANDOFF_PX,
+    PLAYER_RELOCATE_BEGAL_DISTANCE_METERS,
+    BEGAL_CUTSCENE_TRIGGER_PX,
+    BEGAL_CUTSCENE_STOP_DELAY,
+    BEGAL_DODGE_CHANCE,
+    BEGAL_DODGE_COOLDOWN,
+    BEGAL_DODGE_DURATION,
+    BEGAL_ENEMY_STATS,
+    BURNING_TIRE_OFFSET_PX,
+    BEDROOM_ASPECT,
+    BEDROOM_WORLD_W,
+    BEDROOM_MIN_Y,
+    BEDROOM_MAX_Y,
+    BEDROOM_START_X,
+    BEDROOM_START_Y,
+    BEDROOM_DOOR_X,
+    BEDROOM_DOOR_PROMPT_Y,
+    BEDROOM_DOOR_TRIGGER_X,
+    BEDROOM_MIN_X,
+    BEDROOM_MAX_X,
+    BEDROOM_BED_MIN_X,
+    BEDROOM_BED_MAX_X,
+    BEDROOM_BED_BACK_RIGHT_X,
+    BEDROOM_BED_BACK_Y,
+    BEDROOM_BED_MAX_Y,
+    BEDROOM_BED_PLAYER_RX,
+    LOCATIONS,
+    DAMAGE_TABLE,
+    SAVE_KEY,
+  };
+
+  const actionEl = document.getElementById('action-value');
+  const weaponEl = document.getElementById('weapon-value');
+  const weaponIndicatorEl = document.getElementById('weapon-indicator');
+  const weaponIconEl = document.getElementById('weapon-icon');
+  const weaponAmmoEl = document.getElementById('weapon-ammo');
+  const weaponIndicatorNumEl = document.getElementById('weapon-indicator-num');
+  const hpEl = document.getElementById('hp-value');
+  const hpBarEl = document.getElementById('hp-bar');
+  const hpBarFillEl = document.getElementById('hp-bar-fill');
+  const knightHpGroupEl = document.getElementById('knight-hp-group');
+  const knightHpEl = document.getElementById('knight-hp-value');
+  const knightHpBarEl = document.getElementById('knight-hp-bar');
+  const knightHpBarFillEl = document.getElementById('knight-hp-bar-fill');
+  const killsEl = document.getElementById('kills-value');
+  const shotsEl = document.getElementById('shots-value');
+  const overlayTitleEl = document.getElementById('overlay-title');
+  const overlaySubtitleEl = document.getElementById('overlay-subtitle');
+  const soundToggleBtn = document.getElementById('sound-toggle');
+  const fullscreenToggleBtn = document.getElementById('fullscreen-toggle');
+  const devModeBtn = document.getElementById('dev-mode-btn');
+
+  const overlayScreen = document.getElementById('overlay-screen');
+  const startBtn = document.getElementById('start-btn');
+  const overlayLoadBtn = document.getElementById('overlay-load-btn');
+  const pauseScreen = document.getElementById('pause-screen');
+  const pauseSubtitleEl = document.getElementById('pause-subtitle');
+  const pauseMainView = document.getElementById('pause-main-view');
+  const pauseTutorialView = document.getElementById('pause-tutorial-view');
+  const pauseResumeBtn = document.getElementById('pause-resume-btn');
+  const pauseLoadBtn = document.getElementById('pause-load-btn');
+  const pauseRestartBtn = document.getElementById('pause-restart-btn');
+  const pauseTutorialBtn = document.getElementById('pause-tutorial-btn');
+  const pauseTutorialBackBtn = document.getElementById('pause-tutorial-back-btn');
+  const saveToastEl = document.getElementById('save-toast');
+  const spawnMonsterBtn = document.getElementById('spawn-monster-btn');
+  const locationToggleBtn = document.getElementById('location-toggle');
+  const masterControlToggleBtn = document.getElementById('master-control-toggle');
+
+  PG.dom = {
+    actionEl,
+    weaponEl,
+    weaponIndicatorEl,
+    weaponIconEl,
+    weaponAmmoEl,
+    weaponIndicatorNumEl,
+    hpEl,
+    hpBarEl,
+    hpBarFillEl,
+    knightHpGroupEl,
+    knightHpEl,
+    knightHpBarEl,
+    knightHpBarFillEl,
+    killsEl,
+    shotsEl,
+    overlayTitleEl,
+    overlaySubtitleEl,
+    soundToggleBtn,
+    fullscreenToggleBtn,
+    devModeBtn,
+    overlayScreen,
+    startBtn,
+    overlayLoadBtn,
+    pauseScreen,
+    pauseSubtitleEl,
+    pauseMainView,
+    pauseTutorialView,
+    pauseResumeBtn,
+    pauseLoadBtn,
+    pauseRestartBtn,
+    pauseTutorialBtn,
+    pauseTutorialBackBtn,
+    saveToastEl,
+    spawnMonsterBtn,
+    locationToggleBtn,
+    masterControlToggleBtn,
+  };
+
+  const appState = {
+    actionLabel: 'SIAGA',
+    weapon: 'unarmed',
+    knightWeapon: 'unarmed',
+    form: 'normal',
+    hp: PLAYER_MAX_HP,
+    knightHp: KNIGHT_MAX_HP,
+    kills: 0,
+    shotsCount: 0,
+    ammo: PISTOL_MAX_AMMO,
+    soundEnabled: true,
+    masterControl: false,
+    location: 'city',
+    keyLeft: false,
+    keyRight: false,
+    keyUp: false,
+    keyDown: false,
+    keyRun: false,
+    keyJump: false,
+    keyShoot: false,
+    keyBlock: false,
+    touchLeft: false,
+    touchRight: false,
+    touchRun: false,
+    touchJump: false,
+    touchShoot: false,
+  };
+
+  let audioCtx = null;
+
+  PG.state = appState;
+  PG.activeScene = null;
+})();

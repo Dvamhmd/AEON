@@ -1,0 +1,673 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+  const appState = PG.state;
+
+  let audioCtx = null;
+  let noiseBuffer = null;
+  let monsterGritCurve = null;
+  let activeMonsterAttack = null;
+  const TRANSFORM_SFX_PATH = 'assets/sound/lightning.mp3';
+  const SWORD_SFX_CONFIG = [
+    // Trim dead silence so both clips hit immediately and peak together at ~45ms
+    { path: 'assets/sound/sword_1.mp3', offset: 0.215, dur: 0.24 },
+    { path: 'assets/sound/sword_2.mp3', offset: 0.345, dur: 0.28 },
+  ];
+  const SWORD_POOL_SIZE = 3;
+  let transformAudio = null;
+  let swordPools = null;
+  let swordPoolTimers = null;
+  let swordPoolCursor = [0, 0];
+  let swordBuffers = [null, null];
+  let swordBuffersLoading = false;
+  let knightSlashCounter = 0;
+  let knifeSlashCounter = 0;
+  let monsterAttackCounter = 0;
+
+  function loadSwordBuffers(ac) {
+    if (swordBuffersLoading || typeof fetch !== 'function') return;
+    if (window.location && window.location.protocol === 'file:') return;
+    if (!ac || typeof ac.decodeAudioData !== 'function') return;
+    swordBuffersLoading = true;
+    SWORD_SFX_CONFIG.forEach((cfg, index) => {
+      fetch(cfg.path)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((ab) => (ab ? ac.decodeAudioData(ab) : null))
+        .then((buf) => {
+          if (buf) swordBuffers[index] = buf;
+        })
+        .catch(() => {});
+    });
+  }
+
+  function getSwordPools() {
+    if (!swordPools && typeof Audio === 'function') {
+      swordPools = SWORD_SFX_CONFIG.map((cfg) =>
+        Array.from({ length: SWORD_POOL_SIZE }, () => {
+          const audio = new Audio(cfg.path);
+          audio.preload = 'auto';
+          audio.addEventListener(
+            'loadedmetadata',
+            () => {
+              try {
+                audio.currentTime = cfg.offset;
+              } catch (_) {}
+            },
+            { once: true },
+          );
+          return audio;
+        }),
+      );
+      swordPoolTimers = SWORD_SFX_CONFIG.map(() => new Array(SWORD_POOL_SIZE).fill(null));
+    }
+    return swordPools;
+  }
+
+  function playSwordBuffer(index, volume, playbackRate, maxDur) {
+    const ac = ensureAudio();
+    const buf = swordBuffers[index];
+    if (!ac || !buf) return false;
+
+    const cfg = SWORD_SFX_CONFIG[index];
+    const dur = Math.min(maxDur || cfg.dur, buf.duration - cfg.offset);
+    if (dur <= 0.02) return false;
+
+    const now = ac.currentTime;
+    const outDur = dur / playbackRate;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(playbackRate, now);
+
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.004);
+    gain.gain.setValueAtTime(volume, now + Math.max(0.02, outDur * 0.55));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + outDur);
+
+    src.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now, cfg.offset, dur);
+    return true;
+  }
+
+  function playPooledSwordClip(index, volume = 0.85, playbackRate = 1, maxDur = null) {
+    if (playSwordBuffer(index, volume, playbackRate, maxDur)) return;
+
+    const pools = getSwordPools();
+    if (!pools || !pools[index]) return;
+    const cfg = SWORD_SFX_CONFIG[index];
+    const dur = maxDur || cfg.dur;
+    const pool = pools[index];
+    const timers = swordPoolTimers[index];
+    const cursor = swordPoolCursor[index] % pool.length;
+    swordPoolCursor[index] = cursor + 1;
+    const sfx = pool[cursor];
+
+    if (timers[cursor]) {
+      clearTimeout(timers[cursor]);
+      timers[cursor] = null;
+    }
+
+    sfx.volume = Math.min(1, volume);
+    if ('preservesPitch' in sfx) sfx.preservesPitch = false;
+    sfx.playbackRate = playbackRate;
+    if (Math.abs(sfx.currentTime - cfg.offset) > 0.02) {
+      try {
+        sfx.currentTime = cfg.offset;
+      } catch (_) {}
+    }
+
+    const playPromise = sfx.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+
+    timers[cursor] = setTimeout(() => {
+      sfx.pause();
+      try {
+        sfx.currentTime = cfg.offset;
+      } catch (_) {}
+      timers[cursor] = null;
+    }, Math.ceil((dur / playbackRate) * 1000) + 12);
+  }
+
+  function playKnightSlashSfx(variant) {
+    const step = typeof variant === 'number' ? Math.abs(variant) % 3 : knightSlashCounter % 3;
+    knightSlashCounter = (step + 1) % 3;
+    // Slight instant air-snap on the exact tap frame for crisp rhythmic feel
+    playNoiseBurst(0.045, 0.026, 2800);
+    if (step === 0) {
+      // Forward slash (0.33s anim, 0.32s cooldown)
+      playPooledSwordClip(0, 0.9, 1.0, 0.24);
+    } else if (step === 1) {
+      // Upward slash (0.33s anim, 0.32s cooldown)
+      playPooledSwordClip(1, 0.85, 1.06, 0.28);
+    } else {
+      // Sideways finisher (0.25s anim, 0.28s cooldown): both peaks aligned at ~43ms
+      playPooledSwordClip(0, 0.62, 1.08, 0.23);
+      playPooledSwordClip(1, 0.66, 1.02, 0.23);
+    }
+  }
+
+  function getTransformAudio() {
+    if (!transformAudio && typeof Audio === 'function') {
+      transformAudio = new Audio(TRANSFORM_SFX_PATH);
+      transformAudio.preload = 'auto';
+      transformAudio.volume = 0.7;
+    }
+    return transformAudio;
+  }
+
+  function playTransformSfx() {
+    const sfx = getTransformAudio();
+    if (!sfx) return;
+    sfx.currentTime = 0;
+    const playPromise = sfx.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+  }
+
+  function ensureAudio() {
+    if (!appState.soundEnabled) return null;
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    if (!swordBuffersLoading && audioCtx) {
+      loadSwordBuffers(audioCtx);
+    }
+    return audioCtx;
+  }
+
+  function getNoiseBuffer(ac) {
+    if (noiseBuffer && noiseBuffer.sampleRate === ac.sampleRate) {
+      return noiseBuffer;
+    }
+    const sampleCount = Math.floor(ac.sampleRate * 0.55);
+    const buffer = ac.createBuffer(1, sampleCount, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    noiseBuffer = buffer;
+    return buffer;
+  }
+
+  function getMonsterGritCurve() {
+    if (monsterGritCurve) return monsterGritCurve;
+    const samples = 256;
+    const curve = new Float32Array(samples);
+    for (let i = 0; i < samples; i += 1) {
+      const x = (i * 2) / samples - 1;
+      // Asymmetric soft saturation for harsh, organic vocal-cord rasp
+      const driven = x * 3.4 + 0.18 * x * x;
+      curve[i] = Math.tanh(driven);
+    }
+    monsterGritCurve = curve;
+    return curve;
+  }
+
+  function stopMonsterAttackSfx() {
+    if (!activeMonsterAttack || !audioCtx) return;
+    const { gain, nodes } = activeMonsterAttack;
+    activeMonsterAttack = null;
+    const now = audioCtx.currentTime;
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+      gain.gain.linearRampToValueAtTime(0.001, now + 0.03);
+    } catch (_) {}
+    nodes.forEach((node) => {
+      try {
+        node.stop(now + 0.04);
+      } catch (_) {}
+    });
+  }
+
+  function playMonsterAttackSfx() {
+    const ac = ensureAudio();
+    if (!ac) return;
+
+    stopMonsterAttackSfx();
+
+    const buf = getNoiseBuffer(ac);
+    const now = ac.currentTime;
+    // Sinkron dengan animasi monster-attack (frame 11..16 @ 12fps = 500ms; hit frame 13-14 = 167-333ms)
+    const step = monsterAttackCounter % 2;
+    monsterAttackCounter = (step + 1) % 2;
+    const pitch = (step === 0 ? 0.96 : 1.04) * (0.97 + Math.random() * 0.06);
+    const nOff = Math.random() * 0.08;
+    const nodes = [];
+
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.76, now);
+    master.connect(ac.destination);
+
+    // 1. Suara tenggorokan serak & geraman (wind-up 0-155ms -> raungan 155-310ms -> nafas sisa 310-465ms)
+    const shaper = ac.createWaveShaper();
+    shaper.curve = getMonsterGritCurve();
+    const formant = ac.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.Q.setValueAtTime(1.8, now);
+    formant.frequency.setValueAtTime(240 * pitch, now);
+    formant.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.145);
+    formant.frequency.exponentialRampToValueAtTime(980 * pitch, now + 0.195);
+    formant.frequency.exponentialRampToValueAtTime(520 * pitch, now + 0.305);
+    formant.frequency.exponentialRampToValueAtTime(210 * pitch, now + 0.455);
+
+    const vocalLp = ac.createBiquadFilter();
+    vocalLp.type = 'lowpass';
+    vocalLp.frequency.setValueAtTime(860 * pitch, now);
+    vocalLp.frequency.exponentialRampToValueAtTime(1750 * pitch, now + 0.195);
+    vocalLp.frequency.exponentialRampToValueAtTime(640 * pitch, now + 0.46);
+
+    const vocalGain = ac.createGain();
+    vocalGain.gain.setValueAtTime(0.001, now);
+    vocalGain.gain.linearRampToValueAtTime(0.11, now + 0.055);
+    vocalGain.gain.exponentialRampToValueAtTime(0.18, now + 0.145);
+    vocalGain.gain.linearRampToValueAtTime(0.32, now + 0.185);
+    vocalGain.gain.exponentialRampToValueAtTime(0.16, now + 0.3);
+    vocalGain.gain.exponentialRampToValueAtTime(0.001, now + 0.465);
+
+    const oscA = ac.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.setValueAtTime(74 * pitch, now);
+    oscA.frequency.exponentialRampToValueAtTime(62 * pitch, now + 0.13);
+    oscA.frequency.exponentialRampToValueAtTime(126 * pitch, now + 0.185);
+    oscA.frequency.exponentialRampToValueAtTime(86 * pitch, now + 0.29);
+    oscA.frequency.exponentialRampToValueAtTime(52 * pitch, now + 0.46);
+
+    const oscB = ac.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.setValueAtTime(111 * pitch, now);
+    oscB.frequency.exponentialRampToValueAtTime(93 * pitch, now + 0.13);
+    oscB.frequency.exponentialRampToValueAtTime(188 * pitch, now + 0.185);
+    oscB.frequency.exponentialRampToValueAtTime(124 * pitch, now + 0.29);
+    oscB.frequency.exponentialRampToValueAtTime(76 * pitch, now + 0.46);
+
+    // Vibrato kasar (FM flutter) agar terdengar seperti pita suara monster asli
+    const flutter = ac.createOscillator();
+    flutter.type = 'sine';
+    flutter.frequency.setValueAtTime(32, now);
+    flutter.frequency.linearRampToValueAtTime(42, now + 0.19);
+    flutter.frequency.linearRampToValueAtTime(24, now + 0.46);
+    const flutterDepth = ac.createGain();
+    flutterDepth.gain.setValueAtTime(10 * pitch, now);
+    flutterDepth.gain.linearRampToValueAtTime(24 * pitch, now + 0.185);
+    flutterDepth.gain.linearRampToValueAtTime(9 * pitch, now + 0.45);
+    flutter.connect(flutterDepth);
+    flutterDepth.connect(oscA.frequency);
+    flutterDepth.connect(oscB.frequency);
+
+    const oscBGain = ac.createGain();
+    oscBGain.gain.value = 0.65;
+    oscA.connect(shaper);
+    oscB.connect(oscBGain);
+    oscBGain.connect(shaper);
+    shaper.connect(formant);
+    formant.connect(vocalLp);
+    vocalLp.connect(vocalGain);
+    vocalGain.connect(master);
+
+    oscA.start(now);
+    oscB.start(now);
+    flutter.start(now);
+    oscA.stop(now + 0.47);
+    oscB.stop(now + 0.47);
+    flutter.stop(now + 0.47);
+    nodes.push(oscA, oscB, flutter);
+
+    // 2. Tarikan nafas berat saat ancang-ancang (Frame 11-12: 0-165ms)
+    const inhaleSrc = ac.createBufferSource();
+    inhaleSrc.buffer = buf;
+    const inhaleBp = ac.createBiquadFilter();
+    inhaleBp.type = 'bandpass';
+    inhaleBp.Q.setValueAtTime(0.9, now);
+    inhaleBp.frequency.setValueAtTime(260 * pitch, now);
+    inhaleBp.frequency.exponentialRampToValueAtTime(740 * pitch, now + 0.155);
+    const inhaleGain = ac.createGain();
+    inhaleGain.gain.setValueAtTime(0.001, now);
+    inhaleGain.gain.linearRampToValueAtTime(0.11, now + 0.085);
+    inhaleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    inhaleSrc.connect(inhaleBp);
+    inhaleBp.connect(inhaleGain);
+    inhaleGain.connect(master);
+    inhaleSrc.start(now, nOff, 0.175);
+    nodes.push(inhaleSrc);
+
+    // 3. Hentakan sub-bass tepat di ketukan serangan (Frame 13: ~162ms)
+    const subOsc = ac.createOscillator();
+    subOsc.type = 'sine';
+    const subStart = now + 0.155;
+    subOsc.frequency.setValueAtTime(102 * pitch, subStart);
+    subOsc.frequency.exponentialRampToValueAtTime(34 * pitch, subStart + 0.145);
+    const subGain = ac.createGain();
+    subGain.gain.setValueAtTime(0.001, subStart);
+    subGain.gain.linearRampToValueAtTime(0.28, subStart + 0.014);
+    subGain.gain.exponentialRampToValueAtTime(0.001, subStart + 0.16);
+    subOsc.connect(subGain);
+    subGain.connect(master);
+    subOsc.start(subStart);
+    subOsc.stop(subStart + 0.165);
+    nodes.push(subOsc);
+
+    // 4. Koyakan udara / ayunan cakar berat (puncak ~180ms tepat di Frame 13-14)
+    const swipeStart = now + 0.135;
+    const swipeSrc = ac.createBufferSource();
+    swipeSrc.buffer = buf;
+    const swipeBp = ac.createBiquadFilter();
+    swipeBp.type = 'bandpass';
+    swipeBp.Q.setValueAtTime(1.2, swipeStart);
+    swipeBp.Q.linearRampToValueAtTime(2.0, swipeStart + 0.048);
+    swipeBp.Q.linearRampToValueAtTime(1.1, swipeStart + 0.19);
+    swipeBp.frequency.setValueAtTime(420 * pitch, swipeStart);
+    swipeBp.frequency.exponentialRampToValueAtTime(2350 * pitch, swipeStart + 0.05);
+    swipeBp.frequency.exponentialRampToValueAtTime(480 * pitch, swipeStart + 0.2);
+    const swipeGain = ac.createGain();
+    swipeGain.gain.setValueAtTime(0.001, swipeStart);
+    swipeGain.gain.exponentialRampToValueAtTime(0.32, swipeStart + 0.046);
+    swipeGain.gain.exponentialRampToValueAtTime(0.11, swipeStart + 0.115);
+    swipeGain.gain.exponentialRampToValueAtTime(0.001, swipeStart + 0.21);
+    swipeSrc.connect(swipeBp);
+    swipeBp.connect(swipeGain);
+    swipeGain.connect(master);
+    swipeSrc.start(swipeStart, (nOff + 0.12) % 0.25, 0.215);
+    nodes.push(swipeSrc);
+
+    // 5. Desisan tajam cakar merobek udara (Frame 13-14: 156-282ms)
+    const clawStart = now + 0.156;
+    const clawSrc = ac.createBufferSource();
+    clawSrc.buffer = buf;
+    const clawHp = ac.createBiquadFilter();
+    clawHp.type = 'highpass';
+    clawHp.frequency.setValueAtTime(2300 * pitch, clawStart);
+    const clawBp = ac.createBiquadFilter();
+    clawBp.type = 'bandpass';
+    clawBp.Q.setValueAtTime(3.1, clawStart);
+    clawBp.frequency.setValueAtTime(3100 * pitch, clawStart);
+    clawBp.frequency.exponentialRampToValueAtTime(5500 * pitch, clawStart + 0.036);
+    clawBp.frequency.exponentialRampToValueAtTime(2050 * pitch, clawStart + 0.12);
+    const clawGain = ac.createGain();
+    clawGain.gain.setValueAtTime(0.001, clawStart);
+    clawGain.gain.exponentialRampToValueAtTime(0.16, clawStart + 0.03);
+    clawGain.gain.exponentialRampToValueAtTime(0.001, clawStart + 0.128);
+    clawSrc.connect(clawHp);
+    clawHp.connect(clawBp);
+    clawBp.connect(clawGain);
+    clawGain.connect(master);
+    clawSrc.start(clawStart, (nOff + 0.22) % 0.3, 0.132);
+    nodes.push(clawSrc);
+
+    // 6. Hembusan nafas serak penutup (Frame 15-16: 290-465ms)
+    const exhaleStart = now + 0.29;
+    const exhaleSrc = ac.createBufferSource();
+    exhaleSrc.buffer = buf;
+    const exhaleLp = ac.createBiquadFilter();
+    exhaleLp.type = 'lowpass';
+    exhaleLp.frequency.setValueAtTime(920 * pitch, exhaleStart);
+    exhaleLp.frequency.exponentialRampToValueAtTime(280 * pitch, exhaleStart + 0.17);
+    const exhaleGain = ac.createGain();
+    exhaleGain.gain.setValueAtTime(0.001, exhaleStart);
+    exhaleGain.gain.linearRampToValueAtTime(0.09, exhaleStart + 0.025);
+    exhaleGain.gain.exponentialRampToValueAtTime(0.001, exhaleStart + 0.175);
+    exhaleSrc.connect(exhaleLp);
+    exhaleLp.connect(exhaleGain);
+    exhaleGain.connect(master);
+    exhaleSrc.start(exhaleStart, (nOff + 0.31) % 0.34, 0.18);
+    nodes.push(exhaleSrc);
+
+    const handle = { gain: master, nodes };
+    activeMonsterAttack = handle;
+    oscA.onended = () => {
+      if (activeMonsterAttack === handle) activeMonsterAttack = null;
+    };
+  }
+
+  function playMonsterImpactSfx() {
+    const ac = ensureAudio();
+    if (!ac) return;
+
+    const buf = getNoiseBuffer(ac);
+    const now = ac.currentTime;
+    const pitch = 0.94 + Math.random() * 0.12;
+
+    // 1. Dentuman daging & tulang saat cakar mengenai pemain
+    const thud = ac.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(118 * pitch, now);
+    thud.frequency.exponentialRampToValueAtTime(34 * pitch, now + 0.14);
+    const thudGain = ac.createGain();
+    thudGain.gain.setValueAtTime(0.24, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.155);
+    thud.connect(thudGain);
+    thudGain.connect(ac.destination);
+    thud.start(now);
+    thud.stop(now + 0.16);
+
+    // 2. Retakan / hantaman awal sangat tajam (0-38ms)
+    const crackSrc = ac.createBufferSource();
+    crackSrc.buffer = buf;
+    const crackBp = ac.createBiquadFilter();
+    crackBp.type = 'bandpass';
+    crackBp.Q.setValueAtTime(1.5, now);
+    crackBp.frequency.setValueAtTime(1850 * pitch, now);
+    crackBp.frequency.exponentialRampToValueAtTime(620 * pitch, now + 0.045);
+    const crackGain = ac.createGain();
+    crackGain.gain.setValueAtTime(0.18, now);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    crackSrc.connect(crackBp);
+    crackBp.connect(crackGain);
+    crackGain.connect(ac.destination);
+    crackSrc.start(now, Math.random() * 0.1, 0.058);
+
+    // 3. Robekan berat singkat (0-185ms)
+    const tearSrc = ac.createBufferSource();
+    tearSrc.buffer = buf;
+    const tearBp = ac.createBiquadFilter();
+    tearBp.type = 'bandpass';
+    tearBp.Q.setValueAtTime(1.1, now);
+    tearBp.frequency.setValueAtTime(520 * pitch, now);
+    tearBp.frequency.exponentialRampToValueAtTime(1320 * pitch, now + 0.04);
+    tearBp.frequency.exponentialRampToValueAtTime(290 * pitch, now + 0.175);
+    const tearGain = ac.createGain();
+    tearGain.gain.setValueAtTime(0.001, now);
+    tearGain.gain.linearRampToValueAtTime(0.17, now + 0.016);
+    tearGain.gain.exponentialRampToValueAtTime(0.001, now + 0.185);
+    tearSrc.connect(tearBp);
+    tearBp.connect(tearGain);
+    tearGain.connect(ac.destination);
+    tearSrc.start(now, 0.14 + Math.random() * 0.08, 0.19);
+  }
+
+  function playTone(freq, duration, type = 'square', gainValue = 0.06, slideTo = null) {
+    const ac = ensureAudio();
+    if (!ac) return;
+
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+    }
+
+    gain.gain.setValueAtTime(gainValue, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ac.destination);
+
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+
+  function playNoiseBurst(duration = 0.06, gainValue = 0.06, centerFreq = 1400) {
+    const ac = ensureAudio();
+    if (!ac) return;
+
+    const src = ac.createBufferSource();
+    src.buffer = getNoiseBuffer(ac);
+
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = centerFreq;
+    filter.Q.value = 0.8;
+
+    const gain = ac.createGain();
+    const now = ac.currentTime;
+    gain.gain.setValueAtTime(gainValue, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now, 0, duration);
+  }
+
+  function playKnifeSlashSfx() {
+    const ac = ensureAudio();
+    if (!ac) return;
+
+    const buf = getNoiseBuffer(ac);
+    const now = ac.currentTime;
+    // Variasi halus kiri/kanan agar ayunan beruntun terdengar natural namun tetap tepat ketukan
+    const step = knifeSlashCounter % 2;
+    knifeSlashCounter = (step + 1) % 2;
+    const pitchScale = (step === 0 ? 1.0 : 1.08) * (0.97 + Math.random() * 0.06);
+    const noiseOffset = Math.random() * 0.1;
+
+    // 1. Sentakan pergelangan/lengan tepat di awal tap (Frame 4: 0–55ms)
+    const snapSrc = ac.createBufferSource();
+    snapSrc.buffer = buf;
+    const snapFilter = ac.createBiquadFilter();
+    snapFilter.type = 'bandpass';
+    snapFilter.frequency.setValueAtTime(980 * pitchScale, now);
+    snapFilter.frequency.exponentialRampToValueAtTime(420 * pitchScale, now + 0.045);
+    snapFilter.Q.setValueAtTime(1.1, now);
+    const snapGain = ac.createGain();
+    snapGain.gain.setValueAtTime(0.001, now);
+    snapGain.gain.linearRampToValueAtTime(0.075, now + 0.006);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    snapSrc.connect(snapFilter);
+    snapFilter.connect(snapGain);
+    snapGain.connect(ac.destination);
+    snapSrc.start(now, noiseOffset, 0.058);
+
+    // 2. Desiran angin bilah utama (puncak di Frame 5 ~60ms, selesai sebelum animasi 222ms)
+    const whooshSrc = ac.createBufferSource();
+    whooshSrc.buffer = buf;
+    const whooshFilter = ac.createBiquadFilter();
+    whooshFilter.type = 'bandpass';
+    whooshFilter.Q.setValueAtTime(1.3, now);
+    whooshFilter.Q.linearRampToValueAtTime(2.5, now + 0.06);
+    whooshFilter.Q.linearRampToValueAtTime(1.4, now + 0.195);
+    whooshFilter.frequency.setValueAtTime(760 * pitchScale, now);
+    whooshFilter.frequency.exponentialRampToValueAtTime(3400 * pitchScale, now + 0.058);
+    whooshFilter.frequency.exponentialRampToValueAtTime(1950 * pitchScale, now + 0.115);
+    whooshFilter.frequency.exponentialRampToValueAtTime(520 * pitchScale, now + 0.205);
+    const whooshGain = ac.createGain();
+    whooshGain.gain.setValueAtTime(0.001, now);
+    whooshGain.gain.exponentialRampToValueAtTime(0.22, now + 0.056);
+    whooshGain.gain.exponentialRampToValueAtTime(0.09, now + 0.105);
+    whooshGain.gain.exponentialRampToValueAtTime(0.001, now + 0.208);
+    whooshSrc.connect(whooshFilter);
+    whooshFilter.connect(whooshGain);
+    whooshGain.connect(ac.destination);
+    whooshSrc.start(now, (noiseOffset + 0.06) % 0.12, 0.215);
+
+    // 3. Desisan tajam sisi baja tipis membelah udara tepat saat puncak tebasan (Frame 5–6)
+    const edgeSrc = ac.createBufferSource();
+    edgeSrc.buffer = buf;
+    const edgeHp = ac.createBiquadFilter();
+    edgeHp.type = 'highpass';
+    edgeHp.frequency.setValueAtTime(3600 * pitchScale, now + 0.014);
+    const edgeBp = ac.createBiquadFilter();
+    edgeBp.type = 'bandpass';
+    edgeBp.Q.setValueAtTime(3.0, now + 0.014);
+    edgeBp.frequency.setValueAtTime(4200 * pitchScale, now + 0.014);
+    edgeBp.frequency.exponentialRampToValueAtTime(6800 * pitchScale, now + 0.062);
+    edgeBp.frequency.exponentialRampToValueAtTime(2900 * pitchScale, now + 0.155);
+    const edgeGain = ac.createGain();
+    edgeGain.gain.setValueAtTime(0.001, now + 0.014);
+    edgeGain.gain.exponentialRampToValueAtTime(0.11, now + 0.06);
+    edgeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.165);
+    edgeSrc.connect(edgeHp);
+    edgeHp.connect(edgeBp);
+    edgeBp.connect(edgeGain);
+    edgeGain.connect(ac.destination);
+    edgeSrc.start(now + 0.014, (noiseOffset + 0.03) % 0.12, 0.155);
+  }
+
+  function playSfx(kind, option) {
+    if (!appState.soundEnabled) return;
+    if (kind === 'shoot') {
+      playNoiseBurst(0.065, 0.07);
+      playTone(220, 0.07, 'sawtooth', 0.05, 75);
+    } else if (kind === 'slash') {
+      playKnifeSlashSfx();
+    } else if (kind === 'punch') {
+      // Hantaman berat: dentuman bass + ledakan angin cepat
+      playNoiseBurst(0.085, 0.085, 1150);
+      playTone(125, 0.11, 'sine', 0.095, 40);
+      playTone(240, 0.06, 'sawtooth', 0.045, 70);
+    } else if (kind === 'switch-unarmed') {
+      playTone(280, 0.05, 'triangle', 0.035, 160);
+    } else if (kind === 'switch-knife') {
+      playTone(620, 0.06, 'triangle', 0.04, 1180);
+    } else if (kind === 'switch-pistol') {
+      playTone(340, 0.05, 'square', 0.035, 190);
+    } else if (kind === 'jump') {
+      playTone(250, 0.11, 'square', 0.045, 520);
+    } else if (kind === 'armor-break') {
+      // Suara armor retak & luruh menjadi debu yang berterbangan
+      playNoiseBurst(0.22, 0.085, 1600);
+      playNoiseBurst(0.45, 0.06, 680);
+      playTone(220, 0.28, 'triangle', 0.06, 72);
+    } else if (kind === 'transform') {
+      playTransformSfx();
+    } else if (kind === 'teleport') {
+      // Desisan energi merah + dentuman warp cepat saat Knight berpindah
+      playNoiseBurst(0.14, 0.085, 2200);
+      playTone(540, 0.11, 'sawtooth', 0.045, 110);
+      playTone(160, 0.14, 'triangle', 0.06, 620);
+    } else if (kind === 'knight-slash') {
+      playKnightSlashSfx(option);
+    } else if (kind === 'monster-attack') {
+      playMonsterAttackSfx();
+    } else if (kind === 'monster-hit') {
+      playNoiseBurst(0.06, 0.065, 950);
+      playTone(150, 0.07, 'square', 0.045, 70);
+    } else if (kind === 'player-hurt') {
+      playMonsterImpactSfx();
+    } else if (kind === 'block') {
+      playNoiseBurst(0.07, 0.075, 1900);
+      playTone(320, 0.08, 'triangle', 0.06, 120);
+      playTone(880, 0.05, 'sine', 0.035, 420);
+    } else if (kind === 'monster-death') {
+      stopMonsterAttackSfx();
+      playNoiseBurst(0.24, 0.1, 480);
+      playTone(110, 0.28, 'sawtooth', 0.075, 38);
+    } else if (kind === 'radio') {
+      // Statis radio pelan + chime berita malam
+      playNoiseBurst(0.28, 0.028, 1850);
+      playTone(587.33, 0.09, 'sine', 0.032, 587.33);
+      setTimeout(() => {
+        if (!appState.soundEnabled) return;
+        playTone(440, 0.16, 'sine', 0.028, 440);
+      }, 110);
+    } else if (kind === 'door') {
+      playNoiseBurst(0.11, 0.045, 720);
+      playTone(150, 0.12, 'triangle', 0.04, 82);
+    }
+  }
+
+
+  PG.audio = { ensureAudio, playTone, playNoiseBurst, playSfx };
+})();

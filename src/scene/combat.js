@@ -1,0 +1,2719 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+  const C = PG.constants;
+  const appState = PG.state;
+  PG.sceneMixins = PG.sceneMixins || {};
+
+  PG.sceneMixins.combat = {
+    beginPistolHolster(targetWeapon) {
+      if (!this.humanPistolSprite || !this.anims.exists('pistol-holster')) return false;
+      if (this.cancelPistolAim) this.cancelPistolAim();
+      this.pendingWeapon = targetWeapon;
+      this.humanPistolPhase = 'holstering';
+      this.shootAnimTimer = 0;
+      this.humanPistolSprite.play('pistol-holster', true);
+      return true;
+    },
+
+    beginKnightSwordSummon() {
+      if (!this.knightSwordSprite || !this.anims.exists('knight-sword-summon')) return false;
+      this.pendingKnightWeapon = null;
+      this.isKnightFighting = false;
+      this.knightPunchBuffered = false;
+      this.knightSwordPhase = 'summoning';
+      this.shootAnimTimer = 0;
+      this.knightSwordSprite.play('knight-sword-summon', true);
+      return true;
+    },
+
+    beginKnightSwordSheathe(targetWeapon) {
+      if (!this.knightSwordSprite || !this.anims.exists('knight-sword-sheathe')) return false;
+      this.pendingKnightWeapon = targetWeapon;
+      this.isKnightFighting = false;
+      this.knightPunchBuffered = false;
+      this.knightSwordPhase = 'sheathing';
+      this.shootAnimTimer = 0;
+      this.knightSwordSprite.play('knight-sword-sheathe', true);
+      return true;
+    },
+
+    beginKnifeSheathe(targetWeapon) {
+      if (!this.humanKnifeSprite || !this.anims.exists('knife-sheathe')) return false;
+      this.pendingWeapon = targetWeapon;
+      this.humanKnifePhase = 'sheathing';
+      this.shootAnimTimer = 0;
+      this.humanKnifeSprite.play('knife-sheathe', true);
+      return true;
+    },
+
+    onWeaponChanged() {
+      if (this.cancelPistolAim) this.cancelPistolAim();
+      this.shootAnimTimer = 0;
+      this.fireCooldown = 0;
+      this.isKnightFighting = false;
+      this.knightFightCombo = 0;
+      this.knightFightResetTimer = 0;
+      this.knightPunchBuffered = false;
+      this.pendingWeapon = null;
+      if (appState.form !== 'knight' && appState.weapon === 'pistol' && this.humanPistolSprite && this.anims.exists('pistol-draw')) {
+        this.humanPistolPhase = 'drawing';
+        this.humanPistolSprite.play('pistol-draw', true);
+      } else {
+        this.humanPistolPhase = 'idle';
+      }
+      if (appState.form !== 'knight' && appState.weapon === 'knife' && this.humanKnifeSprite && this.anims.exists('knife-draw')) {
+        this.humanKnifePhase = 'drawing';
+        this.humanKnifeSprite.play('knife-draw', true);
+      } else {
+        this.humanKnifePhase = 'idle';
+      }
+      if (this.player) {
+        this.player.play(`${this.getAnimPrefix()}-idle`, true);
+      }
+      this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, 0);
+    },
+
+    startTransform(targetForm, mode = 'lightning') {
+      if (!this.player || this.isPlayerDying) return;
+      if (!appState.masterControl && targetForm === 'knight' && this.isKnightTransformBlocked && this.isKnightTransformBlocked()) return;
+      if (!appState.masterControl && targetForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) return;
+      if (this.isTeleporting) this.resetKnightTeleport();
+      this.cancelKnightTeleportAim();
+      if (this.cancelPistolAim) this.cancelPistolAim();
+      this.pendingWeapon = null;
+      this.pendingKnightWeapon = null;
+      this.humanPistolPhase = appState.weapon === 'pistol' ? 'aiming' : 'idle';
+      this.humanKnifePhase = appState.weapon === 'knife' ? 'ready' : 'idle';
+      this.knightSwordPhase = appState.knightWeapon === 'sword' ? 'ready' : 'idle';
+      const hasTransformPreSprites = Boolean(
+        this.humanTransformIdleSprite ||
+          this.humanTransformWalkSprite ||
+          this.humanTransformRunSprite,
+      );
+      const hasDetransformSprites = Boolean(
+        this.knightDetransformIdleSprite ||
+          this.knightDetransformWalkSprite ||
+          this.knightDetransformRunSprite,
+      );
+      const isToHuman = targetForm !== 'knight' && appState.form === 'knight';
+      const usePrePhase =
+        mode === 'lightning' &&
+        targetForm === 'knight' &&
+        appState.form !== 'knight' &&
+        hasTransformPreSprites;
+      const useDetransformPhase = isToHuman && hasDetransformSprites;
+      const effectiveMode = isToHuman && mode !== 'armor-break' ? 'detransform' : mode;
+      this.transformTargetForm = targetForm;
+      this.transformMode = effectiveMode;
+      this.transformPhase = usePrePhase
+        ? 'pre'
+        : useDetransformPhase
+          ? 'detransform'
+          : isToHuman || mode === 'armor-break'
+            ? 'armor-break'
+            : 'lightning';
+      this.transformPreProgress = 0;
+      this.transformDetransformProgress = 0;
+      this.transformActiveDuration = usePrePhase
+        ? this.transformPreDuration || 0.85
+        : useDetransformPhase
+          ? this.detransformDuration || 1.25
+          : isToHuman || mode === 'armor-break'
+            ? 1.1
+            : this.transformDuration;
+      this.transformTimer = this.transformActiveDuration;
+      this.transformSwapped = false;
+      this.armorDustParticles = [];
+      this.shootAnimTimer = 0;
+      this.fireCooldown = 0;
+      this.isKnightFighting = false;
+      this.knightFightCombo = 0;
+      this.knightFightResetTimer = 0;
+      this.knightPunchBuffered = false;
+      this.shockwaveRadius = 4;
+      this.lightningFlashAlpha =
+        isToHuman || mode === 'armor-break' || usePrePhase ? 0 : 0.72;
+      if (mode === 'armor-break') {
+        const px = Math.round(this.player.x);
+        const py = Math.round(this.player.y);
+        if (!useDetransformPhase) {
+          this.spawnArmorDust(px, py, 28, 1.0);
+        }
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        appState.actionLabel = 'ARMOR HANCUR';
+        PG.audio.playSfx('armor-break');
+      } else if (useDetransformPhase || isToHuman) {
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        appState.actionLabel = 'TRANSFORM';
+      } else if (usePrePhase) {
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        appState.actionLabel = 'TRANSFORM';
+      } else {
+        appState.actionLabel = 'TRANSFORM';
+        PG.audio.playSfx('transform');
+      }
+      PG.hud.syncHud();
+    },
+
+    spawnArmorDust(px, py, count, speedMult = 1) {
+      if (!this.armorDustParticles) this.armorDustParticles = [];
+      const colors = [
+        0x1f2937,
+        0x334155,
+        0x475569,
+        0x64748b,
+        0x94a3b8,
+        0xcbd5e1,
+        0x991b1b,
+        0x7f1d1d,
+      ];
+      const windDir = -(this.facing || 1);
+      for (let i = 0; i < count; i += 1) {
+        const ox = (Math.random() - 0.5) * 20;
+        const oy = -3 - Math.random() * 34;
+        const maxLife = 0.5 + Math.random() * 0.55;
+        this.armorDustParticles.push({
+          x: px + ox,
+          y: py + oy,
+          vx: (windDir * (14 + Math.random() * 32) + (Math.random() - 0.5) * 22) * speedMult,
+          vy: (-12 - Math.random() * 34) * speedMult,
+          size: Math.random() < 0.35 ? 3 : Math.random() < 0.7 ? 2 : 1,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: maxLife,
+          maxLife,
+          swayPhase: Math.random() * Math.PI * 2,
+          swayAmp: 6 + Math.random() * 14,
+        });
+      }
+    },
+
+    clearAllPlayerTintsAndResetAlpha() {
+      const sprites = [
+        this.player,
+        this.humanIdleSprite,
+        this.humanSprite,
+        this.humanRunSprite,
+        this.humanTransformIdleSprite,
+        this.humanTransformWalkSprite,
+        this.humanTransformRunSprite,
+        this.knightDetransformIdleSprite,
+        this.knightDetransformWalkSprite,
+        this.knightDetransformRunSprite,
+        this.humanPistolSprite,
+        this.humanPistolWalkSprite,
+        this.humanPistolCarrySprite,
+        this.humanKnifeSprite,
+        this.humanKnifeWalkSprite,
+        this.humanKnifeCarrySprite,
+        this.humanPunchSprite,
+        this.humanPunchWalkSprite,
+        this.humanBlockSprite,
+        this.humanDashSprite,
+        this.knightSprite,
+        this.knightRunSprite,
+        this.knightFightSprite,
+        this.knightPunchWalkSprite,
+        this.knightSwordSprite,
+        this.knightSwordWalkSprite,
+        this.knightSwordCarrySprite,
+        this.knightBlockSprite,
+        this.knightDashSprite,
+      ];
+      for (const s of sprites) {
+        if (!s) continue;
+        s.clearTint();
+        s.setAlpha(1);
+      }
+      if (this.knightShieldGlow) this.knightShieldGlow.setVisible(false);
+      if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
+      if (this.transformEyeFlareNear) this.transformEyeFlareNear.setVisible(false);
+      if (this.transformEyeFlareFar) this.transformEyeFlareFar.setVisible(false);
+      if (this.knightSwordGlow) this.knightSwordGlow.setVisible(false);
+      if (this.knightSwordWalkGlow) this.knightSwordWalkGlow.setVisible(false);
+      if (this.knightSwordCarryGlow) this.knightSwordCarryGlow.setVisible(false);
+    },
+
+    drawBoltPath(g, x1, y1, x2, y2, segments, jitter, color, width, alpha) {
+      g.lineStyle(width, color, alpha);
+      g.beginPath();
+      g.moveTo(Math.round(x1), Math.round(y1));
+      let lastX = x1;
+      let lastY = y1;
+      for (let i = 1; i < segments; i += 1) {
+        const t = i / segments;
+        const bx = Phaser.Math.Linear(x1, x2, t) + (Math.random() - 0.5) * jitter;
+        const by = Phaser.Math.Linear(y1, y2, t) + (Math.random() - 0.5) * (jitter * 0.25);
+        g.lineTo(Math.round(bx), Math.round(by));
+        lastX = bx;
+        lastY = by;
+      }
+      g.lineTo(Math.round(x2), Math.round(y2));
+      g.strokePath();
+      return { x: lastX, y: lastY };
+    },
+
+    updateTransformEffect(dt) {
+      if (!this.lightningGfx || !this.player) return;
+      const g = this.lightningGfx;
+      g.clear();
+
+      this.transformTimer = Math.max(0, this.transformTimer - dt);
+      const totalDur = this.transformActiveDuration || this.transformDuration;
+      const progress = 1 - this.transformTimer / totalDur;
+      const px = Math.round(this.player.x);
+      const py = Math.round(this.player.y);
+      const isArmorBreak = this.transformMode === 'armor-break' || this.transformPhase === 'armor-break';
+
+      // Fase peralihan Knight -> Manusia menggunakan sprite sheet khusus (tanpa sambaran petir)
+      if (this.transformPhase === 'detransform') {
+        this.transformDetransformProgress = Math.min(1, progress);
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        this.lightningFlashAlpha = 0;
+
+        if (this.transformTimer <= 0) {
+          this.transformSwapped = true;
+          if (this.transformMode === 'armor-break') {
+            appState.knightHp = 0;
+          } else if (appState.form === 'knight') {
+            appState.knightHp = Math.max(0, Math.min(C.KNIGHT_MAX_HP, appState.hp));
+          }
+          appState.form = this.transformTargetForm;
+          appState.weapon = 'unarmed';
+          appState.knightWeapon = 'unarmed';
+          this.pendingWeapon = null;
+          this.pendingKnightWeapon = null;
+          this.humanPistolPhase = 'idle';
+          this.humanKnifePhase = 'idle';
+          this.knightSwordPhase = 'idle';
+          appState.hp = appState.hp <= 0 ? C.PLAYER_MAX_HP : Math.min(appState.hp, C.PLAYER_MAX_HP);
+          this.clearAllPlayerTintsAndResetAlpha();
+          this.armorDustParticles = [];
+          this.transformMode = 'lightning';
+          this.transformPhase = 'lightning';
+          this.transformPreProgress = 0;
+          this.transformDetransformProgress = 0;
+          g.clear();
+          if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+          const curSpeed = Math.hypot(this.player.body ? this.player.body.velocity.x : 0, this.playerVy || 0);
+          const isMovingNow = curSpeed > 8;
+          const isRunningNow = isMovingNow && curSpeed > 110;
+          this.player.play(`${this.getAnimPrefix()}-${isMovingNow ? 'walk' : 'idle'}`, true);
+          this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, isMovingNow ? curSpeed : 0, isRunningNow);
+          appState.actionLabel = 'SIAGA';
+          PG.hud.syncHud();
+        }
+        return;
+      }
+
+      // Fase peralihan halus wujud karakter -> aura merah sebelum sambaran petir (sederhana & natural)
+      if (this.transformPhase === 'pre') {
+        this.transformPreProgress = Math.min(1, progress);
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+
+        // Satu cincin aura tipis di tanah yang berdenyut halus
+        const ringAlpha = Math.min(0.36, 0.12 + progress * 0.24);
+        const ringRx = 11 + progress * 7;
+        const ringRy = Math.max(2.5, ringRx * 0.24);
+        g.lineStyle(1, 0xef4444, ringAlpha);
+        g.strokeEllipse(px, py - 1, ringRx * 2, ringRy * 2);
+
+        // Percikan bara halus secukupnya mengikuti aura merah di sekitar tubuh
+        const emberEmitter = this.transformEmberEmitter || this.lightningSparkEmitter;
+        if (emberEmitter && Math.random() < 0.14 + progress * 0.18) {
+          emberEmitter.explode(
+            1,
+            px + (Math.random() - 0.5) * 14,
+            py - 4 - Math.random() * 20,
+          );
+        }
+        if (this.transformTimer <= 0) {
+          this.clearAllPlayerTintsAndResetAlpha();
+          this.transformPhase = 'lightning';
+          this.transformPreProgress = 1;
+          this.transformActiveDuration = this.transformDuration;
+          this.transformTimer = this.transformDuration;
+          this.transformSwapped = false;
+          this.shockwaveRadius = 4;
+          this.lightningFlashAlpha = 0.72;
+          PG.audio.playSfx('transform');
+        }
+        return;
+      }
+
+      if (isArmorBreak) {
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+
+        // Armor terus hancur menjadi serpihan debu sebelum wujud manusia muncul
+        if (!this.transformSwapped) {
+          this.spawnArmorDust(px, py, Math.random() < 0.75 ? 3 : 2, 0.9);
+        }
+
+        // Tukar ke wujud manusia saat armor sudah luruh menjadi debu
+        if (!this.transformSwapped && progress >= 0.48) {
+          this.transformSwapped = true;
+          appState.knightHp = 0;
+          appState.form = this.transformTargetForm;
+          appState.weapon = 'unarmed';
+          appState.knightWeapon = 'unarmed';
+          this.pendingWeapon = null;
+          this.pendingKnightWeapon = null;
+          this.humanPistolPhase = 'idle';
+          this.humanKnifePhase = 'idle';
+          this.knightSwordPhase = 'idle';
+          appState.hp = appState.hp <= 0 ? C.PLAYER_MAX_HP : Math.min(appState.hp, C.PLAYER_MAX_HP);
+          const curSpeed = Math.hypot(this.player.body ? this.player.body.velocity.x : 0, this.playerVy || 0);
+          const isMovingNow = curSpeed > 8;
+          const isRunningNow = isMovingNow && curSpeed > 110;
+          this.player.play(`${this.getAnimPrefix()}-${isMovingNow ? 'walk' : 'idle'}`, true);
+          this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, isMovingNow ? curSpeed : 0, isRunningNow);
+          this.spawnArmorDust(px, py, 40, 1.35);
+          PG.hud.syncHud();
+        }
+
+        // Kepulan debu lembut di sekitar tubuh & kaki saat armor runtuh
+        if (progress > 0.12 && progress < 0.85) {
+          const puffT = progress < 0.48 ? (progress - 0.12) / 0.36 : 1 - (progress - 0.48) / 0.37;
+          const puffAlpha = Math.max(0, puffT * 0.32);
+          const windDir = -(this.facing || 1);
+          const drift = progress * 16 * windDir;
+          g.fillStyle(0x94a3b8, puffAlpha);
+          g.fillEllipse(px + drift * 0.6, py - 18, 22 + progress * 18, 26 + progress * 10);
+          g.fillStyle(0x64748b, puffAlpha * 0.85);
+          g.fillEllipse(px + drift - windDir * 4, py - 6, 26 + progress * 22, 9 + progress * 4);
+        }
+
+        // Gerakkan & gambar seluruh partikel debu armor yang berterbangan
+        const particles = this.armorDustParticles || [];
+        for (let i = particles.length - 1; i >= 0; i -= 1) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.swayPhase += dt * 7;
+          p.x += (p.vx + Math.sin(p.swayPhase) * p.swayAmp) * dt;
+          p.y += p.vy * dt;
+          p.vx *= Math.pow(0.88, dt * 60);
+          p.vy -= 4 * dt; // Debu ringan sedikit melayang naik terbawa angin
+          const alpha = Math.max(0, p.life / p.maxLife);
+          g.fillStyle(p.color, alpha);
+          g.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+        }
+
+        // Transisi fade & tint abu-abu pada knight lalu wujud manusia muncul perlahan
+        const activeSprite = this.getActiveDisplaySprite();
+        this.clearAllPlayerTintsAndResetAlpha();
+        if (activeSprite) {
+          if (!this.transformSwapped) {
+            const crumble = progress / 0.48;
+            activeSprite.setTint(crumble > 0.55 ? 0x64748b : 0x94a3b8);
+            activeSprite.setAlpha(Math.max(0.22, 1 - crumble * 0.78));
+          } else {
+            const emerge = Math.min(1, (progress - 0.48) / 0.4);
+            if (emerge < 0.5) activeSprite.setTint(0xe2e8f0);
+            activeSprite.setAlpha(0.3 + emerge * 0.7);
+          }
+        }
+
+        if (this.transformTimer <= 0) {
+          this.clearAllPlayerTintsAndResetAlpha();
+          this.armorDustParticles = [];
+          this.transformMode = 'lightning';
+          this.transformPhase = 'lightning';
+          this.transformPreProgress = 0;
+          g.clear();
+          if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+          appState.actionLabel = 'SIAGA';
+          PG.hud.syncHud();
+        }
+        return;
+      }
+
+      const toKnight = this.transformTargetForm === 'knight';
+      const glowColor = toKnight ? 0xef4444 : 0xfbbf24;
+
+      // Kilatan layar singkat & memudar cepat
+      this.lightningFlashAlpha = Math.max(0, this.lightningFlashAlpha - dt * 2.2);
+      if (this.lightningFlash) {
+        this.lightningFlash.setFillStyle(toKnight ? 0xfee2e2 : 0xfef3c7, this.lightningFlashAlpha);
+      }
+
+      // Tukar wujud karakter tepat saat puncak sambaran petir
+      if (!this.transformSwapped && progress >= 0.42) {
+        this.transformSwapped = true;
+        if (this.transformTargetForm === 'knight') {
+          appState.hp = Math.max(
+            C.KNIGHT_MIN_TRANSFORM_HP,
+            Math.min(C.KNIGHT_MAX_HP, Math.floor(appState.knightHp)),
+          );
+          appState.knightHp = appState.hp;
+        } else {
+          if (appState.form === 'knight') {
+            appState.knightHp = Math.max(0, Math.min(C.KNIGHT_MAX_HP, appState.hp));
+          }
+          appState.hp = appState.hp <= 0 ? C.PLAYER_MAX_HP : Math.min(appState.hp, C.PLAYER_MAX_HP);
+        }
+        appState.form = this.transformTargetForm;
+        appState.weapon = 'unarmed';
+        appState.knightWeapon = 'unarmed';
+        this.pendingWeapon = null;
+        this.pendingKnightWeapon = null;
+        this.humanPistolPhase = 'idle';
+        this.humanKnifePhase = 'idle';
+        this.knightSwordPhase = 'idle';
+        const curSpeed = Math.hypot(this.player.body ? this.player.body.velocity.x : 0, this.playerVy || 0);
+        const isMovingNow = curSpeed > 8;
+        const isRunningNow = isMovingNow && curSpeed > 110;
+        this.player.play(`${this.getAnimPrefix()}-${isMovingNow ? 'walk' : 'idle'}`, true);
+        this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, isMovingNow ? curSpeed : 0, isRunningNow);
+        this.lightningFlashAlpha = 0.85;
+        if (this.lightningSparkEmitter) {
+          this.lightningSparkEmitter.explode(26, px, py - 18);
+        }
+        PG.hud.syncHud();
+      }
+
+      // Sambaran petir utama dari langit ke karakter (fase 0% - 68%)
+      if (progress < 0.68) {
+        const boltAlpha = progress < 0.48 ? 1 : (0.68 - progress) / 0.2;
+        const strikeCount = progress < 0.5 ? 2 : 1;
+        for (let b = 0; b < strikeCount; b += 1) {
+          const topX = px + (Math.random() - 0.5) * 44;
+          const jitter = b === 0 ? 18 : 26;
+          this.drawBoltPath(g, topX, 0, px, py - 2, 9, jitter, glowColor, 5, boltAlpha * 0.6);
+          this.drawBoltPath(g, topX, 0, px, py - 2, 9, jitter * 0.75, 0xffffff, 2, boltAlpha);
+
+          // Cabang petir samping
+          if (Math.random() < 0.85) {
+            const branchStartY = 38 + Math.random() * 90;
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const bx = px + side * (22 + Math.random() * 26);
+            this.drawBoltPath(
+              g,
+              px + (Math.random() - 0.5) * 8,
+              branchStartY,
+              bx,
+              branchStartY + 38 + Math.random() * 24,
+              4,
+              12,
+              glowColor,
+              2,
+              boltAlpha * 0.8,
+            );
+          }
+        }
+      }
+
+      // Busur petir mengelilingi tubuh karakter
+      const arcAlpha = Math.max(0, 1 - progress * 1.15);
+      for (let i = 0; i < 3; i += 1) {
+        const a1 = Math.random() * Math.PI * 2;
+        const r1 = 10 + Math.random() * 8;
+        const a2 = a1 + (Math.random() < 0.5 ? 1.2 : -1.2);
+        const r2 = 12 + Math.random() * 10;
+        this.drawBoltPath(
+          g,
+          px + Math.cos(a1) * r1,
+          py - 18 + Math.sin(a1) * (r1 * 1.2),
+          px + Math.cos(a2) * r2,
+          py - 18 + Math.sin(a2) * (r2 * 1.2),
+          4,
+          7,
+          glowColor,
+          2,
+          arcAlpha * 0.9,
+        );
+        this.drawBoltPath(
+          g,
+          px + Math.cos(a1) * r1,
+          py - 18 + Math.sin(a1) * (r1 * 1.2),
+          px + Math.cos(a2) * r2,
+          py - 18 + Math.sin(a2) * (r2 * 1.2),
+          4,
+          5,
+          0xffffff,
+          1,
+          arcAlpha,
+        );
+      }
+
+      // Gelombang kejut listrik di permukaan tanah
+      if (progress >= 0.3) {
+        this.shockwaveRadius += dt * 115;
+        const ringAlpha = Math.max(0, 1 - (progress - 0.3) / 0.7);
+        const rx = Math.round(this.shockwaveRadius);
+        const ry = Math.max(2, Math.round(this.shockwaveRadius * 0.22));
+        g.lineStyle(2, glowColor, ringAlpha);
+        g.strokeEllipse(px, py - 1, rx * 2, ry * 2);
+        g.lineStyle(1, 0xffffff, ringAlpha);
+        g.strokeEllipse(px, py - 1, Math.max(4, rx * 2 - 4), Math.max(2, ry * 2 - 2));
+      }
+
+      // Percikan listrik acak di sekitar tubuh
+      if (this.lightningSparkEmitter && Math.random() < 0.55) {
+        this.lightningSparkEmitter.explode(2, px + (Math.random() - 0.5) * 18, py - 8 - Math.random() * 22);
+      }
+
+      // Kedipan siluet putih/cyan pada sprite karakter aktif
+      const activeSprite = this.getActiveDisplaySprite();
+      this.player.clearTint();
+      if (this.humanIdleSprite) this.humanIdleSprite.clearTint();
+      if (this.humanSprite) this.humanSprite.clearTint();
+      if (this.humanRunSprite) this.humanRunSprite.clearTint();
+      if (this.humanTransformIdleSprite) this.humanTransformIdleSprite.clearTint();
+      if (this.humanTransformWalkSprite) this.humanTransformWalkSprite.clearTint();
+      if (this.humanTransformRunSprite) this.humanTransformRunSprite.clearTint();
+      if (this.knightDetransformIdleSprite) this.knightDetransformIdleSprite.clearTint();
+      if (this.knightDetransformWalkSprite) this.knightDetransformWalkSprite.clearTint();
+      if (this.knightDetransformRunSprite) this.knightDetransformRunSprite.clearTint();
+      if (this.humanPistolSprite) this.humanPistolSprite.clearTint();
+      if (this.humanPistolWalkSprite) this.humanPistolWalkSprite.clearTint();
+      if (this.humanPistolCarrySprite) this.humanPistolCarrySprite.clearTint();
+      if (this.humanKnifeSprite) this.humanKnifeSprite.clearTint();
+      if (this.humanKnifeWalkSprite) this.humanKnifeWalkSprite.clearTint();
+      if (this.humanKnifeCarrySprite) this.humanKnifeCarrySprite.clearTint();
+      if (this.humanPunchSprite) this.humanPunchSprite.clearTint();
+      if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.clearTint();
+      if (this.humanBlockSprite) this.humanBlockSprite.clearTint();
+      if (this.humanDashSprite) this.humanDashSprite.clearTint();
+      if (this.knightSprite) this.knightSprite.clearTint();
+      if (this.knightRunSprite) this.knightRunSprite.clearTint();
+      if (this.knightFightSprite) this.knightFightSprite.clearTint();
+      if (this.knightPunchWalkSprite) this.knightPunchWalkSprite.clearTint();
+      if (this.knightSwordSprite) this.knightSwordSprite.clearTint();
+      if (this.knightSwordWalkSprite) this.knightSwordWalkSprite.clearTint();
+      if (this.knightSwordCarrySprite) this.knightSwordCarrySprite.clearTint();
+      if (this.knightBlockSprite) this.knightBlockSprite.clearTint();
+      if (this.knightDashSprite) this.knightDashSprite.clearTint();
+      if (this.knightShieldGlow) this.knightShieldGlow.setVisible(false);
+      if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
+      if (this.transformEyeFlareNear) this.transformEyeFlareNear.setVisible(false);
+      if (this.transformEyeFlareFar) this.transformEyeFlareFar.setVisible(false);
+      if (this.knightSwordGlow) this.knightSwordGlow.setVisible(false);
+      if (this.knightSwordWalkGlow) this.knightSwordWalkGlow.setVisible(false);
+      if (this.knightSwordCarryGlow) this.knightSwordCarryGlow.setVisible(false);
+      if (progress < 0.75) {
+        const flicker = Math.floor(progress * 28) % 3;
+        if (flicker === 0) {
+          activeSprite.setTintFill(0xffffff);
+        } else if (flicker === 1) {
+          activeSprite.setTint(glowColor);
+        }
+      }
+
+      // Selesai transformasi
+      if (this.transformTimer <= 0) {
+        this.player.clearTint();
+        if (this.humanIdleSprite) this.humanIdleSprite.clearTint();
+        if (this.humanSprite) this.humanSprite.clearTint();
+        if (this.humanRunSprite) this.humanRunSprite.clearTint();
+      if (this.humanTransformIdleSprite) this.humanTransformIdleSprite.clearTint();
+      if (this.humanTransformWalkSprite) this.humanTransformWalkSprite.clearTint();
+      if (this.humanTransformRunSprite) this.humanTransformRunSprite.clearTint();
+      if (this.knightDetransformIdleSprite) this.knightDetransformIdleSprite.clearTint();
+      if (this.knightDetransformWalkSprite) this.knightDetransformWalkSprite.clearTint();
+      if (this.knightDetransformRunSprite) this.knightDetransformRunSprite.clearTint();
+        if (this.humanPistolSprite) this.humanPistolSprite.clearTint();
+        if (this.humanPistolWalkSprite) this.humanPistolWalkSprite.clearTint();
+      if (this.humanPistolCarrySprite) this.humanPistolCarrySprite.clearTint();
+        if (this.humanKnifeSprite) this.humanKnifeSprite.clearTint();
+        if (this.humanKnifeWalkSprite) this.humanKnifeWalkSprite.clearTint();
+        if (this.humanKnifeCarrySprite) this.humanKnifeCarrySprite.clearTint();
+        if (this.humanPunchSprite) this.humanPunchSprite.clearTint();
+        if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.clearTint();
+      if (this.humanBlockSprite) this.humanBlockSprite.clearTint();
+      if (this.humanDashSprite) this.humanDashSprite.clearTint();
+        if (this.knightSprite) this.knightSprite.clearTint();
+        if (this.knightRunSprite) this.knightRunSprite.clearTint();
+        if (this.knightFightSprite) this.knightFightSprite.clearTint();
+        if (this.knightPunchWalkSprite) this.knightPunchWalkSprite.clearTint();
+        if (this.knightSwordSprite) this.knightSwordSprite.clearTint();
+        if (this.knightSwordWalkSprite) this.knightSwordWalkSprite.clearTint();
+      if (this.knightSwordCarrySprite) this.knightSwordCarrySprite.clearTint();
+      if (this.knightBlockSprite) this.knightBlockSprite.clearTint();
+      if (this.knightDashSprite) this.knightDashSprite.clearTint();
+      if (this.knightShieldGlow) this.knightShieldGlow.setVisible(false);
+      if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
+      if (this.transformEyeFlareNear) this.transformEyeFlareNear.setVisible(false);
+      if (this.transformEyeFlareFar) this.transformEyeFlareFar.setVisible(false);
+      if (this.knightSwordGlow) this.knightSwordGlow.setVisible(false);
+      if (this.knightSwordWalkGlow) this.knightSwordWalkGlow.setVisible(false);
+      if (this.knightSwordCarryGlow) this.knightSwordCarryGlow.setVisible(false);
+        this.transformPhase = 'lightning';
+        this.transformPreProgress = 0;
+        g.clear();
+        if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        appState.actionLabel = 'SIAGA';
+        PG.hud.syncHud();
+      }
+    },
+
+    tryAttack() {
+      if (this.transformTimer > 0 || this.isBlocking) return;
+      if (appState.form === 'knight') {
+        if (appState.knightWeapon === 'sword') {
+          this.tryKnightSwordSlash();
+        } else {
+          this.tryKnightSlash();
+        }
+      } else if (appState.weapon === 'knife') {
+        this.tryKnifeSlash();
+      } else if (appState.weapon === 'pistol') {
+        this.tryFireBullet();
+      } else {
+        this.tryPunch();
+      }
+    },
+
+    tryPunch() {
+      if (!this.isPlaying || this.fireCooldown > 0) return;
+
+      this.fireCooldown = 0.22;
+      this.shootAnimTimer = 0.23;
+      appState.shotsCount += 1;
+
+      const isWalkingUnarmed =
+        appState.form !== 'knight' &&
+        appState.weapon === 'unarmed' &&
+        this.playerJumpZ <= 0.5 &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.humanPunchWalkSprite);
+      if (!isWalkingUnarmed && this.humanPunchSprite && this.anims.exists('punch-combo-a')) {
+        this.isPunching = true;
+        const punchAnim = this.punchComboAlt ? 'punch-combo-b' : 'punch-combo-a';
+        this.punchComboAlt = !this.punchComboAlt;
+        this.humanPunchSprite.play(punchAnim, true);
+      }
+
+      const lungeVx = Phaser.Math.Clamp(
+        this.player.body.velocity.x + this.facing * 56,
+        -185,
+        185,
+      );
+      this.player.setVelocityX(lungeVx);
+
+      const hitX = this.player.x + this.facing * 17;
+      const hitY = this.player.y - 21;
+      const punchEmitter = this.facing === 1 ? this.punchSparkRight : this.punchSparkLeft;
+      if (punchEmitter) {
+        punchEmitter.setDepth(8);
+        punchEmitter.explode(3, hitX, hitY);
+      }
+
+      // Efek pukulan sederhana di titik benturan
+      this.spawnPunchImpact(hitX, hitY, this.facing);
+      this.checkMeleeHitMonster(44, C.DAMAGE_TABLE.normal.unarmed, false);
+
+      PG.audio.playSfx('punch');
+    },
+
+    spawnPunchImpact(hitX, hitY, facing) {
+      if (!this.punchRingGfx) {
+        this.punchRingGfx = this.add.graphics();
+        this.punchRingGfx.setDepth(9);
+      }
+      const fx = this.punchRingGfx;
+      if (this.punchRingTween) {
+        this.punchRingTween.stop();
+        this.punchRingTween = null;
+      }
+      const state = { t: 0 };
+      this.punchRingTween = this.tweens.add({
+        targets: state,
+        t: 1,
+        duration: 110,
+        ease: 'Quad.Out',
+        onUpdate: () => {
+          const p = state.t;
+          fx.clear();
+          fx.lineStyle(1.5, 0xffffff, (1 - p) * 0.85);
+          fx.strokeCircle(hitX + facing * (p * 4), hitY, 3 + p * 8);
+        },
+        onComplete: () => {
+          fx.clear();
+          this.punchRingTween = null;
+        },
+      });
+    },
+
+    tryKnightSwordSlash() {
+      if (!this.isPlaying || this.fireCooldown > 0) return;
+      if (this.knightSwordPhase === 'summoning' || this.knightSwordPhase === 'sheathing') return;
+
+      const combos = [
+        { key: 'knight-sword-forward', cooldown: 0.32, animTime: 0.31, lunge: 66, sx: 22, sy: -16 },
+        { key: 'knight-sword-upward', cooldown: 0.32, animTime: 0.31, lunge: 50, sx: 16, sy: -28 },
+        { key: 'knight-sword-sideways', cooldown: 0.28, animTime: 0.26, lunge: 58, sx: 18, sy: -18 },
+      ];
+      const comboIndex = this.knightSwordCombo % combos.length;
+      const combo = combos[comboIndex];
+      this.knightSwordCombo = (comboIndex + 1) % combos.length;
+
+      this.fireCooldown = combo.cooldown;
+      this.shootAnimTimer = combo.animTime;
+      appState.shotsCount += 1;
+
+      const isWalkingWithSword =
+        this.playerJumpZ <= 0.5 &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.knightSwordWalkSprite);
+      if (!isWalkingWithSword && this.knightSwordSprite && this.anims.exists(combo.key)) {
+        this.knightSwordPhase = 'slashing';
+        this.knightSwordSprite.play(combo.key, true);
+      }
+
+      // Dorongan langkah kecil agar ayunan pedang terasa ringan dan natural
+      const lungeVx = Phaser.Math.Clamp(
+        this.player.body.velocity.x + this.facing * combo.lunge,
+        -200,
+        200,
+      );
+      this.player.setVelocityX(lungeVx);
+
+      // Percikan halus sesuai arah tebasan (jejak busur biru sudah menyatu di sprite)
+      if (this.lightningSparkEmitter) {
+        this.lightningSparkEmitter.explode(4, this.player.x + this.facing * combo.sx, this.player.y + combo.sy);
+      }
+      this.checkMeleeHitMonster(64, C.DAMAGE_TABLE.knight.sword, true);
+      PG.audio.playSfx('knight-slash', comboIndex);
+    },
+
+    tryKnightSlash() {
+      if (!this.isPlaying || this.fireCooldown > 0) return;
+
+      // 5 frame sinkron 1:1 dengan tiap ketukan/tap:
+      // 0=jab lurus, 1=cross visor, 2=kuda-kuda rendah, 3=uppercut naik, 4=mendarat/recovery
+      const steps = [
+        { frame: 0, cooldown: 0.13, hold: 0.16, lunge: 58, hitOffsetX: 21, hitOffsetY: -20, sparks: 4, sfx: 'punch', ring: true },
+        { frame: 1, cooldown: 0.13, hold: 0.16, lunge: 68, hitOffsetX: 22, hitOffsetY: -20, sparks: 5, sfx: 'punch', ring: true },
+        { frame: 2, cooldown: 0.12, hold: 0.15, lunge: 26, hitOffsetX: 8, hitOffsetY: -4, sparks: 0, sfx: 'switch-unarmed', ring: false },
+        { frame: 3, cooldown: 0.16, hold: 0.19, lunge: 60, hitOffsetX: 16, hitOffsetY: -29, sparks: 7, sfx: 'punch', ring: true },
+        { frame: 4, cooldown: 0.14, hold: 0.17, lunge: 28, hitOffsetX: 12, hitOffsetY: -3, sparks: 2, sfx: 'switch-unarmed', ring: false },
+      ];
+      const step = steps[this.knightFightCombo % steps.length];
+      this.knightFightCombo = (this.knightFightCombo + 1) % steps.length;
+      this.knightFightResetTimer = 0.6;
+
+      const isWalkingUnarmedKnight =
+        this.playerJumpZ <= 0.5 &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.knightPunchWalkSprite);
+      this.fireCooldown = step.cooldown;
+      this.shootAnimTimer = isWalkingUnarmedKnight ? Math.max(step.hold, 0.22) : step.hold;
+      appState.shotsCount += 1;
+
+      if (!isWalkingUnarmedKnight && this.knightFightSprite) {
+        this.isKnightFighting = true;
+        this.knightFightSprite.anims.stop();
+        this.knightFightSprite.setFrame(step.frame);
+      } else if (isWalkingUnarmedKnight) {
+        this.isKnightFighting = true;
+      }
+
+      const lungeVx = Phaser.Math.Clamp(
+        this.player.body.velocity.x + this.facing * step.lunge,
+        -210,
+        210,
+      );
+      this.player.setVelocityX(lungeVx);
+
+      const hitX = this.player.x + this.facing * step.hitOffsetX;
+      const hitY = this.player.y + step.hitOffsetY;
+      if (step.sparks > 0) {
+        const punchEmitter = this.facing === 1 ? this.punchSparkRight : this.punchSparkLeft;
+        if (punchEmitter) {
+          punchEmitter.setDepth(8);
+          punchEmitter.explode(step.sparks, hitX, hitY);
+        }
+      }
+      if (step.ring) {
+        this.spawnPunchImpact(hitX, hitY, this.facing);
+      }
+      if (step.sparks > 0) {
+        this.checkMeleeHitMonster(48, C.DAMAGE_TABLE.knight.unarmed, true);
+      }
+      PG.audio.playSfx(step.sfx);
+    },
+
+    tryKnifeSlash() {
+      if (!this.isPlaying || this.fireCooldown > 0) return;
+      if (this.humanKnifePhase === 'sheathing' || this.humanKnifePhase === 'drawing') return;
+
+      this.fireCooldown = C.KNIFE_COOLDOWN;
+      this.shootAnimTimer = 0.22;
+      appState.shotsCount += 1;
+
+      const isWalkingWithKnife =
+        appState.form !== 'knight' &&
+        appState.weapon === 'knife' &&
+        this.playerJumpZ <= 0.5 &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.humanKnifeWalkSprite);
+      if (!isWalkingWithKnife && this.humanKnifeSprite && this.anims.exists('knife-slash')) {
+        this.humanKnifePhase = 'slashing';
+        this.humanKnifeSprite.play('knife-slash', true);
+      }
+
+      // Dorongan langkah kecil ke depan agar ayunan pisau terasa natural
+      const lungeVx = Phaser.Math.Clamp(
+        this.player.body.velocity.x + this.facing * 56,
+        -185,
+        185,
+      );
+      this.player.setVelocityX(lungeVx);
+
+      // Kilatan tipis & percikan halus di ujung bilah (jejak tebasan sudah ada pada frame 5)
+      const sparkEmitter = this.facing === 1 ? this.slashSparkRight : this.slashSparkLeft;
+      if (sparkEmitter) {
+        sparkEmitter.setDepth(7);
+        sparkEmitter.explode(3, this.player.x + this.facing * 18, this.player.y - 18);
+      }
+      this.checkMeleeHitMonster(50, C.DAMAGE_TABLE.normal.knife, false);
+
+      PG.audio.playSfx('slash');
+    },
+
+    tryFireBullet() {
+      if (!this.isPlaying || this.fireCooldown > 0) return;
+      if (this.humanPistolPhase === 'holstering') return;
+      if (!appState.masterControl && appState.ammo <= 0) {
+        this.fireCooldown = C.FIRE_COOLDOWN;
+        if (this.showNotice) this.showNotice('Peluru habis!');
+        PG.audio.playSfx('switch-unarmed');
+        return;
+      }
+
+      this.fireCooldown = C.FIRE_COOLDOWN;
+      this.shootAnimTimer = 0.22;
+      if (!appState.masterControl) {
+        appState.ammo = Math.max(0, appState.ammo - 1);
+      }
+      appState.shotsCount += 1;
+
+      const onGround = this.playerJumpZ <= 0.5;
+      const isWalkingWithPistol =
+        appState.form !== 'knight' &&
+        appState.weapon === 'pistol' &&
+        onGround &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.humanPistolWalkSprite);
+
+      // Mainkan animasi menembak bergantian saat diam (frame 3 -> 4 -> 2 / frame 5 -> 4 -> 2)
+      if (!isWalkingWithPistol && this.humanPistolSprite && this.anims.exists('pistol-fire-a')) {
+        this.humanPistolPhase = 'shooting';
+        const fireAnim = this.pistolShotAlt ? 'pistol-fire-b' : 'pistol-fire-a';
+        this.pistolShotAlt = !this.pistolShotAlt;
+        this.humanPistolSprite.play(fireAnim, true);
+      }
+
+      const isAiming = Boolean(this.isPistolAiming && appState.form !== 'knight' && appState.weapon === 'pistol');
+      const prevFacing = this.facing;
+      if (isAiming) {
+        this.facing = this.pistolAimX < this.player.x ? -1 : 1;
+        if (this.facing !== prevFacing && this.syncActiveFormSprite) {
+          this.syncActiveFormSprite(this.time.now / 1000, onGround, 0);
+        }
+      }
+      const { x: muzzleX, y: muzzleY } = this.getPistolMuzzlePos();
+
+      const bullet = this.bullets.create(muzzleX, muzzleY, 'bullet', 0);
+      bullet.setData('groundY', this.playerGroundY);
+      bullet.setData('prevX', muzzleX);
+      bullet.setData('prevY', muzzleY);
+      bullet.body.setSize(5, 3).setOffset(0, 0);
+      if (isAiming) {
+        const dx = this.pistolAimX - muzzleX;
+        const dy = this.pistolAimY - muzzleY;
+        const len = Math.hypot(dx, dy);
+        const ux = len > 1 ? dx / len : this.facing;
+        const uy = len > 1 ? dy / len : 0;
+        const aimedSpeed = C.BULLET_SPEED * 1.45;
+        bullet.setDepth(24);
+        bullet.setFlipX(false);
+        bullet.setRotation(Math.atan2(uy, ux));
+        bullet.setVelocity(ux * aimedSpeed, uy * aimedSpeed);
+        bullet.setData('aimed', true);
+        const aimHit = this.getPistolAimHit(this.pistolAimX, this.pistolAimY);
+        if (aimHit && aimHit.isHeadshot) {
+          bullet.setData('headshotTarget', aimHit.key);
+        }
+      } else {
+        bullet.setDepth(4.5 + (this.playerGroundY - C.ROAD_MIN_Y) * 0.01);
+        bullet.setFlipX(this.facing === -1);
+        bullet.setRotation(0);
+        bullet.setVelocityX(this.facing * C.BULLET_SPEED);
+      }
+
+      // Jika memakai sprite pistol baru, kilatan api sudah tergambar tajam pada frame 3 & 5
+      if (!this.humanPistolSprite) {
+        const flashFrame = Math.random() < 0.5 ? 0 : 1;
+        const flash = this.add.sprite(muzzleX, muzzleY, 'muzzle', flashFrame);
+        flash.setDepth(7);
+        flash.setOrigin(this.facing === 1 ? 0 : 1, 0.5);
+        flash.setFlipX(this.facing === -1);
+        this.tweens.add({
+          targets: flash,
+          alpha: 0,
+          scaleX: 1.25,
+          scaleY: 0.7,
+          duration: 85,
+          ease: 'Quad.Out',
+          onComplete: () => flash.destroy(),
+        });
+      }
+
+      // Semburan api & asap mesiu searah tembakan
+      const fireEmitter = this.facing === 1 ? this.fireEmitterRight : this.fireEmitterLeft;
+      fireEmitter.setDepth(7);
+      fireEmitter.explode(10, muzzleX, muzzleY);
+
+      this.smokeEmitter.setDepth(6);
+      this.smokeEmitter.explode(4, muzzleX + this.facing * 3, muzzleY - 1);
+
+      // Selongsong peluru kuningan terlempar natural dari ejection port slide pistol
+      const casing = this.casings.create(
+        muzzleX - this.facing * 5.5,
+        muzzleY - 0.8,
+        'casing',
+      );
+      const casingDepthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
+      casing.setDepth(4.0002 + casingDepthOffset);
+      casing.setScale(0.36, 0.34);
+      casing.setAngle((Math.random() - 0.5) * 40);
+      casing.body.setGravityY(490);
+      casing.setVelocity(
+        -this.facing * (34 + Math.random() * 28),
+        -(88 + Math.random() * 42),
+      );
+      casing.setData('rotVel', -this.facing * (540 + Math.random() * 420));
+      casing.setData('settled', false);
+      casing.setData('bounces', 0);
+      casing.setData('life', 1.45 + Math.random() * 0.4);
+      casing.setData('floorY', this.playerGroundY + (Math.random() - 0.5) * 2.5);
+
+      PG.audio.playSfx('shoot');
+    },
+
+    spawnTeleportSparks(x, y, count) {
+      if (!this.teleportSparkEmitter) return;
+      this.teleportSparkEmitter.setDepth(10);
+      this.teleportSparkEmitter.explode(count, Math.round(x), Math.round(y));
+    },
+
+    clampKnightTeleportTarget(targetX, targetY) {
+      const camCenterX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth / 2;
+      const viewLeft = camCenterX - this.worldWidth / 2;
+      const viewRight = camCenterX + this.worldWidth / 2;
+      let minX = viewLeft + 14;
+      let maxX = viewRight - 14;
+      const leash = this.getRiderDialogueLeash ? this.getRiderDialogueLeash() : null;
+      if (leash) {
+        minX = Math.max(minX, leash.minX);
+        maxX = Math.min(maxX, leash.maxX);
+        if (minX > maxX) {
+          minX = maxX = leash.anchorX;
+        }
+      }
+      const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
+      return {
+        x: Phaser.Math.Clamp(targetX, minX, maxX),
+        y: Phaser.Math.Clamp(targetY, minRoadY, C.ROAD_MAX_Y),
+      };
+    },
+
+    startKnightTeleportAim(pointer) {
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.transformTimer > 0 ||
+        this.isTeleporting ||
+        appState.form !== 'knight'
+      ) {
+        return false;
+      }
+      if (!this.knightTeleportOutSprite || !this.knightTeleportInSprite) return false;
+      this.isTeleportAiming = true;
+      this.teleportAimPointer = pointer || null;
+      this.updateKnightTeleportAim(this.time.now / 1000, pointer);
+      return true;
+    },
+
+    cancelKnightTeleportAim() {
+      this.isTeleportAiming = false;
+      this.teleportAimPointer = null;
+      if (this.teleportAimGfx) this.teleportAimGfx.clear();
+    },
+
+    getPistolMuzzlePos() {
+      const S = PG.sprites || {};
+      if (this.humanPistolWalkSprite && this.humanPistolWalkSprite.visible) {
+        const scX = Math.abs(this.humanPistolWalkSprite.scaleX || S.HUMAN_PISTOL_SCALE || 0.42);
+        const scY = Math.abs(this.humanPistolWalkSprite.scaleY || S.HUMAN_PISTOL_SCALE || 0.42);
+        return {
+          x: this.humanPistolWalkSprite.x + this.facing * (30.5 * scX),
+          y: this.humanPistolWalkSprite.y - 62.0 * scY,
+        };
+      }
+      if (this.humanPistolCarrySprite && this.humanPistolCarrySprite.visible) {
+        const scX = Math.abs(this.humanPistolCarrySprite.scaleX || S.HUMAN_BASE_SCALE || 0.4);
+        const scY = Math.abs(this.humanPistolCarrySprite.scaleY || S.HUMAN_BASE_SCALE || 0.4);
+        return {
+          x: this.humanPistolCarrySprite.x + this.facing * (31.5 * scX),
+          y: this.humanPistolCarrySprite.y - 63.0 * scY,
+        };
+      }
+      if (this.humanPistolSprite && this.humanPistolSprite.visible) {
+        const scX = Math.abs(this.humanPistolSprite.scaleX || S.HUMAN_PISTOL_SCALE || 0.42);
+        const scY = Math.abs(this.humanPistolSprite.scaleY || S.HUMAN_PISTOL_SCALE || 0.42);
+        return {
+          x: this.humanPistolSprite.x + this.facing * (27.5 * scX),
+          y: this.humanPistolSprite.y - 62.0 * scY,
+        };
+      }
+      const onGround = this.playerJumpZ <= 0.5;
+      return {
+        x: this.player.x + this.facing * (onGround ? 13.2 : 12.8),
+        y: this.player.y - (onGround ? 26.0 : 25.2),
+      };
+    },
+
+    isPointInBox(x, y, box) {
+      return Boolean(box && x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY);
+    },
+
+    doesSegmentHitBox(x0, y0, x1, y1, box) {
+      if (!box) return false;
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      let tMin = 0;
+      let tMax = 1;
+      if (Math.abs(dx) < 1e-6) {
+        if (x0 < box.minX || x0 > box.maxX) return false;
+      } else {
+        const inv = 1 / dx;
+        let t1 = (box.minX - x0) * inv;
+        let t2 = (box.maxX - x0) * inv;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return false;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (y0 < box.minY || y0 > box.maxY) return false;
+      } else {
+        const inv = 1 / dy;
+        let t1 = (box.minY - y0) * inv;
+        let t2 = (box.maxY - y0) * inv;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return false;
+      }
+      return tMax >= tMin;
+    },
+
+    evaluateAimedBulletHit(bullet, targetKey, boxes) {
+      const prevX = bullet.getData('prevX') ?? bullet.x;
+      const prevY = bullet.getData('prevY') ?? bullet.y;
+      const bx = bullet.x;
+      const by = bullet.y;
+      const inHead =
+        this.isPointInBox(bx, by, boxes.head) ||
+        this.doesSegmentHitBox(prevX, prevY, bx, by, boxes.head);
+      if (inHead) {
+        return { hit: true, isHeadshot: true };
+      }
+      const inBody =
+        this.isPointInBox(bx, by, boxes.body) ||
+        this.doesSegmentHitBox(prevX, prevY, bx, by, boxes.body);
+      if (!inBody) {
+        return { hit: false, isHeadshot: false };
+      }
+      const isLockedHead = bullet.getData('headshotTarget') === targetKey;
+      if (!isLockedHead) {
+        return { hit: true, isHeadshot: false };
+      }
+      const vx = bullet.body ? bullet.body.velocity.x : 0;
+      const vy = bullet.body ? bullet.body.velocity.y : 0;
+      if (vy < 0 && by > boxes.head.maxY) {
+        const tClimb = (boxes.head.maxY - by) / vy;
+        const xAtHead = bx + vx * tClimb;
+        if (xAtHead >= boxes.head.minX && xAtHead <= boxes.head.maxX) {
+          return { hit: false, isHeadshot: false };
+        }
+      }
+      return { hit: true, isHeadshot: true };
+    },
+
+    intersectRayBox(x0, y0, x1, y1, box) {
+      if (!box) return null;
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      let tMin = -Infinity;
+      let tMax = Infinity;
+      if (Math.abs(dx) < 1e-6) {
+        if (x0 < box.minX || x0 > box.maxX) return null;
+      } else {
+        const inv = 1 / dx;
+        let t1 = (box.minX - x0) * inv;
+        let t2 = (box.maxX - x0) * inv;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return null;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (y0 < box.minY || y0 > box.maxY) return null;
+      } else {
+        const inv = 1 / dy;
+        let t1 = (box.minY - y0) * inv;
+        let t2 = (box.maxY - y0) * inv;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return null;
+      }
+      if (tMin <= 0) return null;
+      // Batasi maksimal di tengah garis potong objek (bukan tepi depan maupun belakang)
+      const tMid = (tMin + tMax) * 0.5;
+      if (tMid <= 0 || tMid > 1) return null;
+      return tMid;
+    },
+
+    clampPistolAimToObjects(mx, my, rawX, rawY) {
+      let bestT = null;
+      const testBox = (box) => {
+        const t = this.intersectRayBox(mx, my, rawX, rawY, box);
+        if (t !== null && (bestT === null || t < bestT)) {
+          bestT = t;
+        }
+      };
+
+      if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+        testBox(this.getEnemyHitBoxes('monster', this.monsterSprite).body);
+      }
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death') continue;
+          testBox(this.getEnemyHitBoxes('extraMonster', m.sprite).body);
+        }
+      }
+      if (this.begalCombatActive && this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (!e || !e.sprite || !e.sprite.visible || e.state === 'death') continue;
+          testBox(this.getEnemyHitBoxes('begal', e).body);
+        }
+      }
+      if (
+        this.motorcyclePhase === 'confrontation' &&
+        this.motorcycleSprite &&
+        this.motorcycleSprite.visible
+      ) {
+        const sx = this.motorcycleSprite.x;
+        const sy = this.motorcycleY;
+        testBox({ minX: sx - 18, maxX: sx + 18, minY: sy - 42, maxY: sy + 2 });
+      }
+      if (this.burningTireSprite && this.burningTireSprite.visible) {
+        const sx = this.burningTireSprite.x;
+        const sy = this.burningTireSprite.y;
+        testBox({ minX: sx - 12, maxX: sx + 12, minY: sy - 18, maxY: sy + 2 });
+      }
+
+      if (bestT === null) {
+        return { x: rawX, y: rawY };
+      }
+      const dx = rawX - mx;
+      const dy = rawY - my;
+      return {
+        x: mx + dx * bestT,
+        y: my + dy * bestT,
+      };
+    },
+
+    getEnemyHitBoxes(kind, enemy) {
+      if (kind === 'begal') {
+        const sx = enemy.sprite.x;
+        const sy = enemy.sprite.y;
+        const h = (enemy.frameH || 152) * (enemy.baseScale || 0.285);
+        return {
+          body: { minX: sx - 16, maxX: sx + 16, minY: sy - h - 2, maxY: sy + 4 },
+          head: { minX: sx - 12, maxX: sx + 12, minY: sy - h - 3, maxY: sy - h * 0.68 },
+        };
+      }
+      const sx = enemy.x;
+      const sy = enemy.y;
+      const dir = enemy.flipX ? -1 : 1;
+      const xRange = (minDx, maxDx) => (
+        dir === 1
+          ? { minX: sx + minDx, maxX: sx + maxDx }
+          : { minX: sx - maxDx, maxX: sx - minDx }
+      );
+      const frameIdx = Number(enemy.frame && enemy.frame.name);
+      let bodyX;
+      let headX;
+      let bodyMinY;
+      let headMinY;
+      let headMaxY;
+      if (frameIdx === 17) {
+        bodyX = xRange(-24, 24);
+        headX = xRange(2, 22);
+        bodyMinY = sy - 54;
+        headMinY = sy - 54;
+        headMaxY = sy - 36;
+      } else if (frameIdx === 18 || frameIdx === 19) {
+        bodyX = xRange(-24, 24);
+        headX = xRange(-10, 12);
+        bodyMinY = sy - 56;
+        headMinY = sy - 56;
+        headMaxY = sy - 37;
+      } else {
+        bodyX = xRange(-26, 34);
+        headX = xRange(13, 34);
+        bodyMinY = sy - 49;
+        headMinY = sy - 39;
+        headMaxY = sy - 18;
+      }
+      return {
+        body: { minX: bodyX.minX, maxX: bodyX.maxX, minY: bodyMinY, maxY: sy + 4 },
+        head: { minX: headX.minX, maxX: headX.maxX, minY: headMinY, maxY: headMaxY },
+      };
+    },
+
+    getPistolAimHit(aimX, aimY) {
+      let best = null;
+      const consider = (key, spriteY, boxes) => {
+        const inHead = this.isPointInBox(aimX, aimY, boxes.head);
+        const inBody = this.isPointInBox(aimX, aimY, boxes.body);
+        if (!inHead && !inBody) return;
+        const candidate = { key, isHeadshot: inHead, depthY: spriteY, boxes };
+        if (!best) {
+          best = candidate;
+          return;
+        }
+        // Prioritaskan headshot; jika sama, pilih musuh yang paling depan (depthY terbesar)
+        if (candidate.isHeadshot && !best.isHeadshot) {
+          best = candidate;
+        } else if (candidate.isHeadshot === best.isHeadshot && candidate.depthY > best.depthY) {
+          best = candidate;
+        }
+      };
+
+      if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+        consider('monster', this.monsterSprite.y, this.getEnemyHitBoxes('monster', this.monsterSprite));
+      }
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death') continue;
+          consider(m, m.sprite.y, this.getEnemyHitBoxes('extraMonster', m.sprite));
+        }
+      }
+      if (this.begalCombatActive && this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (!e || !e.sprite || !e.sprite.visible || e.state === 'death') continue;
+          consider(e, e.sprite.y, this.getEnemyHitBoxes('begal', e));
+        }
+      }
+      return best;
+    },
+
+    canUsePistolAim() {
+      return Boolean(
+        this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          this.transformTimer <= 0 &&
+          !this.isBlocking &&
+          !this.isDashing &&
+          appState.form !== 'knight' &&
+          appState.weapon === 'pistol' &&
+          this.humanPistolPhase !== 'holstering',
+      );
+    },
+
+    startPistolAim(pointer) {
+      if (!this.canUsePistolAim()) return false;
+      this.isPistolAiming = true;
+      this.pistolAimPointer = pointer || null;
+      this.updatePistolAim(this.time.now / 1000, pointer);
+      return true;
+    },
+
+    ensurePistolAimOverlay() {
+      if (
+        this.pistolAimOverlay &&
+        this.pistolAimOverlay.svg.isConnected &&
+        this.pistolAimOverlay.img.isConnected
+      ) {
+        return this.pistolAimOverlay;
+      }
+      const stage = document.getElementById('game-stage');
+      if (!stage) return null;
+      const NS = 'http://www.w3.org/2000/svg';
+      const el = (tag, attrs) => {
+        const node = document.createElementNS(NS, tag);
+        if (attrs) {
+          Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, String(v)));
+        }
+        return node;
+      };
+      const svg = el('svg', {
+        class: 'pistol-aim-overlay',
+        'aria-hidden': 'true',
+      });
+      svg.setAttribute('hidden', '');
+      svg.style.display = 'none';
+      const laserHalo = el('line', { 'stroke-width': 8, 'stroke-linecap': 'round' });
+      const laserGlow = el('line', { 'stroke-width': 3.6, 'stroke-linecap': 'round' });
+      const laserCore = el('line', { 'stroke-width': 1.25, 'stroke-linecap': 'round' });
+      svg.append(laserHalo, laserGlow, laserCore);
+
+      const img = document.createElement('img');
+      img.className = 'pistol-aim-img';
+      img.src = 'assets/ui/crosshair.png?v=2';
+      img.alt = '';
+      img.draggable = false;
+      img.hidden = true;
+
+      stage.appendChild(svg);
+      stage.appendChild(img);
+      this.pistolAimOverlay = {
+        stage,
+        svg,
+        img,
+        laserHalo,
+        laserGlow,
+        laserCore,
+      };
+      return this.pistolAimOverlay;
+    },
+
+    cancelPistolAim() {
+      this.isPistolAiming = false;
+      this.pistolAimPointer = null;
+      this.pistolAimTarget = null;
+      if (this.pistolAimOverlay) {
+        this.pistolAimOverlay.svg.setAttribute('hidden', '');
+        this.pistolAimOverlay.svg.style.display = 'none';
+        this.pistolAimOverlay.img.hidden = true;
+        this.pistolAimOverlay.stage.classList.remove('is-pistol-aiming');
+      }
+    },
+
+    updatePistolAim(timeSec, pointerOverride) {
+      if (!this.isPistolAiming) {
+        if (this.pistolAimOverlay) {
+          this.pistolAimOverlay.svg.setAttribute('hidden', '');
+          this.pistolAimOverlay.svg.style.display = 'none';
+          this.pistolAimOverlay.img.hidden = true;
+          this.pistolAimOverlay.stage.classList.remove('is-pistol-aiming');
+        }
+        return;
+      }
+      if (!this.canUsePistolAim()) {
+        this.cancelPistolAim();
+        return;
+      }
+
+      const pointer = pointerOverride || this.pistolAimPointer || (this.input && this.input.activePointer);
+      if (pointer && typeof pointer.rightButtonDown === 'function' && !pointer.rightButtonDown()) {
+        this.cancelPistolAim();
+        return;
+      }
+
+      const camCenterX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth / 2;
+      const viewLeft = camCenterX - this.worldWidth / 2;
+      const viewRight = camCenterX + this.worldWidth / 2;
+      if (pointer) {
+        if (pointer.updateWorldPoint && this.cameras && this.cameras.main) {
+          pointer.updateWorldPoint(this.cameras.main);
+        }
+        this.pistolAimRawX = Phaser.Math.Clamp(pointer.worldX, viewLeft + 6, viewRight - 6);
+        this.pistolAimRawY = Phaser.Math.Clamp(pointer.worldY, 8, C.BASE_HEIGHT - 6);
+      }
+      const rawX = Number.isFinite(this.pistolAimRawX) ? this.pistolAimRawX : this.pistolAimX;
+      const rawY = Number.isFinite(this.pistolAimRawY) ? this.pistolAimRawY : this.pistolAimY;
+      this.facing = rawX < this.player.x ? -1 : 1;
+
+      const muzzle = this.getPistolMuzzlePos();
+      const clampedAim = this.clampPistolAimToObjects(muzzle.x, muzzle.y, rawX, rawY);
+      this.pistolAimX = clampedAim.x;
+      this.pistolAimY = clampedAim.y;
+
+      const target = this.getPistolAimHit(this.pistolAimX, this.pistolAimY);
+      this.pistolAimTarget = target;
+      const isHead = Boolean(target && target.isHeadshot);
+      const isBody = Boolean(target && !target.isHeadshot);
+
+      const ov = this.ensurePistolAimOverlay();
+      const cam = this.cameras && this.cameras.main;
+      const canvas = this.game && this.game.canvas;
+      if (!ov || !cam || !canvas) return;
+
+      const stageRect = ov.stage.getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
+      const wv = cam.worldView;
+      if (!wv || wv.width <= 0 || wv.height <= 0 || canvasRect.width <= 0 || canvasRect.height <= 0) return;
+
+      const scaleX = canvasRect.width / wv.width;
+      const scaleY = canvasRect.height / wv.height;
+      const offX = canvasRect.left - stageRect.left;
+      const offY = canvasRect.top - stageRect.top;
+      const toScreenX = (wx) => offX + (wx - wv.x) * scaleX;
+      const toScreenY = (wy) => offY + (wy - wv.y) * scaleY;
+
+      const mx = toScreenX(muzzle.x);
+      const my = toScreenY(muzzle.y);
+      const ax = toScreenX(this.pistolAimX);
+      const ay = toScreenY(this.pistolAimY);
+
+      const hasAmmo = Boolean(appState.masterControl || appState.ammo > 0);
+      const baseAlpha = hasAmmo ? 0.95 : 0.42;
+      const fireMax = C.FIRE_COOLDOWN || 0.16;
+      const recoil = this.fireCooldown > 0 ? Math.min(1, this.fireCooldown / fireMax) : 0;
+      const pulse = Math.sin(timeSec * (isHead ? 16 : 6));
+      const color = isHead ? '#ff3b30' : isBody ? '#fbbf24' : '#22d3ee';
+      const coreColor = isHead ? '#ffb4ae' : isBody ? '#fef08a' : '#cffafe';
+      const imgScale = (isHead ? 0.96 + pulse * 0.05 : isBody ? 0.98 : 1) + recoil * 0.22;
+      const outer = 22 * imgScale;
+
+      ov.svg.removeAttribute('hidden');
+      ov.svg.style.display = 'block';
+      ov.img.hidden = false;
+      ov.stage.classList.add('is-pistol-aiming');
+
+      // Laser neon berlapis glow dari ujung laras ke tepi crosshair
+      const dx = ax - mx;
+      const dy = ay - my;
+      const dist = Math.hypot(dx, dy);
+      if (dist > outer + 3) {
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const x1 = (mx + ux * 0.5).toFixed(2);
+        const y1 = (my + uy * 0.5).toFixed(2);
+        const x2 = (ax - ux * (outer + 1)).toFixed(2);
+        const y2 = (ay - uy * (outer + 1)).toFixed(2);
+        const glowPulse = isHead ? 1 + pulse * 0.14 : 1;
+        const haloAlpha = Math.min(1, baseAlpha * (isHead ? 0.22 : isBody ? 0.16 : 0.13) * glowPulse);
+        const midAlpha = Math.min(1, baseAlpha * (isHead ? 0.48 : isBody ? 0.34 : 0.28) * glowPulse);
+        const coreAlpha = Math.min(1, baseAlpha * (isHead ? 0.92 : isBody ? 0.78 : 0.72));
+
+        ov.laserHalo.setAttribute('x1', x1);
+        ov.laserHalo.setAttribute('y1', y1);
+        ov.laserHalo.setAttribute('x2', x2);
+        ov.laserHalo.setAttribute('y2', y2);
+        ov.laserHalo.setAttribute('stroke', color);
+        ov.laserHalo.setAttribute('stroke-opacity', haloAlpha.toFixed(3));
+        ov.laserGlow.setAttribute('x1', x1);
+        ov.laserGlow.setAttribute('y1', y1);
+        ov.laserGlow.setAttribute('x2', x2);
+        ov.laserGlow.setAttribute('y2', y2);
+        ov.laserGlow.setAttribute('stroke', color);
+        ov.laserGlow.setAttribute('stroke-opacity', midAlpha.toFixed(3));
+        ov.laserCore.setAttribute('x1', x1);
+        ov.laserCore.setAttribute('y1', y1);
+        ov.laserCore.setAttribute('x2', x2);
+        ov.laserCore.setAttribute('y2', y2);
+        ov.laserCore.setAttribute('stroke', coreColor);
+        ov.laserCore.setAttribute('stroke-opacity', coreAlpha.toFixed(3));
+        ov.laserHalo.style.display = '';
+        ov.laserGlow.style.display = '';
+        ov.laserCore.style.display = '';
+      } else {
+        ov.laserHalo.style.display = 'none';
+        ov.laserGlow.style.display = 'none';
+        ov.laserCore.style.display = 'none';
+      }
+
+      ov.img.style.left = `${ax.toFixed(2)}px`;
+      ov.img.style.top = `${ay.toFixed(2)}px`;
+      ov.img.style.transform = `translate(-50%, -50%) scale(${imgScale.toFixed(3)})`;
+      ov.img.classList.toggle('is-head', isHead);
+      ov.img.classList.toggle('is-body', isBody);
+      ov.img.classList.toggle('is-empty', !hasAmmo);
+    },
+
+    getNearestEnemyFacing(fromX, fromY, fallbackFacing) {
+      let bestDist = Infinity;
+      let bestDx = 0;
+
+      if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+        const dx = this.monsterSprite.x - fromX;
+        const dy = this.monsterSprite.y - fromY;
+        const dist = Math.hypot(dx, dy * 1.4);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDx = dx;
+        }
+      }
+
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (!m.sprite || !m.sprite.visible || m.state === 'death') continue;
+          const dx = m.sprite.x - fromX;
+          const dy = m.sprite.y - fromY;
+          const dist = Math.hypot(dx, dy * 1.4);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDx = dx;
+          }
+        }
+      }
+
+      if (this.begalCombatActive && this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (!e.sprite || !e.sprite.visible || e.state === 'death') continue;
+          const dx = e.sprite.x - fromX;
+          const dy = e.sprite.y - fromY;
+          const dist = Math.hypot(dx, dy * 1.4);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDx = dx;
+          }
+        }
+      }
+
+      if (bestDist < Infinity && Math.abs(bestDx) > 0.5) {
+        return bestDx < 0 ? -1 : 1;
+      }
+      return fallbackFacing;
+    },
+
+    updateKnightTeleportAim(timeSec, pointerOverride) {
+      if (!this.isTeleportAiming) {
+        if (this.teleportAimGfx) this.teleportAimGfx.clear();
+        return;
+      }
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.transformTimer > 0 ||
+        this.isTeleporting ||
+        appState.form !== 'knight'
+      ) {
+        this.cancelKnightTeleportAim();
+        return;
+      }
+
+      const pointer = pointerOverride || this.teleportAimPointer;
+      if (pointer) {
+        if (pointer.updateWorldPoint && this.cameras && this.cameras.main) {
+          pointer.updateWorldPoint(this.cameras.main);
+        }
+        const clamped = this.clampKnightTeleportTarget(pointer.worldX, pointer.worldY);
+        this.teleportAimX = clamped.x;
+        this.teleportAimY = clamped.y;
+      } else {
+        const clamped = this.clampKnightTeleportTarget(this.teleportAimX, this.teleportAimY);
+        this.teleportAimX = clamped.x;
+        this.teleportAimY = clamped.y;
+      }
+
+      const g = this.teleportAimGfx;
+      if (!g) return;
+      g.clear();
+
+      const fromX = this.player.x;
+      const fromY = this.playerGroundY;
+      const tx = this.teleportAimX;
+      const ty = this.teleportAimY;
+      const dx = tx - fromX;
+      const dy = ty - fromY;
+      const dist = Math.hypot(dx, dy);
+      const isReady = this.teleportCooldown <= 0 && dist >= 6;
+      const baseAlpha = isReady ? 0.94 : 0.42;
+
+      // Perspektif permukaan jalan (sedikit mengecil di belakang, membesar di depan)
+      const roadT = Phaser.Math.Clamp(
+        (ty - C.ROAD_MIN_Y) / Math.max(1, C.ROAD_MAX_Y - C.ROAD_MIN_Y),
+        0,
+        1,
+      );
+      const perspScale = 0.88 + roadT * 0.2;
+      const pulse = 1 + Math.sin(timeSec * 7.5) * 0.045;
+      const rx = 15.5 * perspScale * pulse;
+      const ry = rx * 0.3;
+
+      g.setDepth(3.45);
+
+      // Garis lintasan halus + arus garis putus-putus + double chevron di permukaan jalan
+      if (dist >= 6) {
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const edgeDist = 1 / Math.hypot(ux / (rx * 1.12), uy / (ry * 1.12));
+        const startOff = 4;
+        const lineEnd = dist - edgeDist - 2;
+        const lineLen = lineEnd - startOff;
+
+        // Jangkar berlian kecil berongga di kaki Knight
+        const ox = fromX;
+        const oy = fromY;
+        g.lineStyle(1, 0xef4444, baseAlpha * 0.72);
+        g.beginPath();
+        g.moveTo(ox, oy - 1.4);
+        g.lineTo(ox + 3.4, oy);
+        g.lineTo(ox, oy + 1.4);
+        g.lineTo(ox - 3.4, oy);
+        g.closePath();
+        g.strokePath();
+
+        if (lineLen > 2) {
+          const sx = fromX + ux * startOff;
+          const sy = fromY + uy * startOff;
+          const ex = fromX + ux * lineEnd;
+          const ey = fromY + uy * lineEnd;
+          const glowPulse = 0.88 + Math.sin(timeSec * 8) * 0.16;
+
+          // Efek glow merah berlapis tipis di sepanjang garis sambung
+          g.lineStyle(4.2, 0xdc2626, baseAlpha * 0.14 * glowPulse);
+          g.beginPath();
+          g.moveTo(sx, sy);
+          g.lineTo(ex, ey);
+          g.strokePath();
+
+          g.lineStyle(2.3, 0xef4444, baseAlpha * 0.28 * glowPulse);
+          g.beginPath();
+          g.moveTo(sx, sy);
+          g.lineTo(ex, ey);
+          g.strokePath();
+
+          // Garis inti merah tipis & menyambung
+          g.lineStyle(0.95, 0xff6b6b, baseAlpha * 0.96);
+          g.beginPath();
+          g.moveTo(sx, sy);
+          g.lineTo(ex, ey);
+          g.strokePath();
+
+          // Double chevron tipis pipih mengikuti perspektif jalan tepat sebelum crosshair
+          const px = -uy;
+          const py = ux * 0.42;
+          const drawChevron = (offset, wing, len, color, alpha, width) => {
+            if (offset < startOff + 2) return;
+            const cx = fromX + ux * offset;
+            const cy = fromY + uy * offset;
+            g.lineStyle(width, color, alpha);
+            g.beginPath();
+            g.moveTo(cx - ux * len + px * wing, cy - uy * len + py * wing);
+            g.lineTo(cx, cy);
+            g.lineTo(cx - ux * len - px * wing, cy - uy * len - py * wing);
+            g.strokePath();
+          };
+          drawChevron(lineEnd, 3.3, 3.6, 0xef4444, baseAlpha * 0.28 * glowPulse, 2.8);
+          drawChevron(lineEnd, 3.3, 3.6, 0xff6b6b, baseAlpha, 1.05);
+          drawChevron(lineEnd - 4.2, 2.3, 2.5, 0xef4444, baseAlpha * 0.5, 0.85);
+        }
+      }
+
+      // Crosshair merah tanpa latar belakang dengan 2 cincin berlawanan arah & reticle berlian pipih
+      const drawArcRad = (rX, rY, startRad, endRad, steps) => {
+        g.beginPath();
+        for (let i = 0; i <= steps; i += 1) {
+          const rad = startRad + ((endRad - startRad) * i) / steps;
+          const ax = tx + Math.cos(rad) * rX;
+          const ay = ty + Math.sin(rad) * rY;
+          if (i === 0) g.moveTo(ax, ay);
+          else g.lineTo(ax, ay);
+        }
+        g.strokePath();
+      };
+
+      const rotSpeed = isReady ? 1 : 0.25;
+      const outerRot = timeSec * 0.95 * rotSpeed;
+      const innerRot = -timeSec * 1.55 * rotSpeed;
+
+      // 4 busur luar terputus + rotasi perspektif halus
+      g.lineStyle(1.25, 0xef4444, baseAlpha);
+      for (let q = 0; q < 4; q += 1) {
+        const start = outerRot + q * (Math.PI / 2) + 0.28;
+        const end = outerRot + (q + 1) * (Math.PI / 2) - 0.28;
+        drawArcRad(rx, ry, start, end, 7);
+      }
+
+      // 4 busur dalam tipis berputar berlawanan arah
+      const irx = rx * 0.56;
+      const iry = ry * 0.56;
+      g.lineStyle(0.9, 0xf87171, baseAlpha * 0.85);
+      for (let q = 0; q < 4; q += 1) {
+        const start = innerRot + q * (Math.PI / 2) + 0.34;
+        const end = innerRot + (q + 1) * (Math.PI / 2) - 0.34;
+        drawArcRad(irx, iry, start, end, 5);
+      }
+
+      // 4 penanda bidik kardinal tetap (ujung luar beraksen + jarum dalam tajam)
+      g.lineStyle(1.2, 0xff3b30, baseAlpha);
+      g.beginPath();
+      // Kiri & kanan
+      g.moveTo(tx - rx * 1.28, ty);
+      g.lineTo(tx - rx * 0.72, ty);
+      g.moveTo(tx + rx * 0.72, ty);
+      g.lineTo(tx + rx * 1.28, ty);
+      // Atas & bawah (dipipihkan mengikuti perspektif)
+      g.moveTo(tx, ty - ry * 1.56);
+      g.lineTo(tx, ty - ry * 0.74);
+      g.moveTo(tx, ty + ry * 0.74);
+      g.lineTo(tx, ty + ry * 1.56);
+      g.strokePath();
+
+      // Sayap penahan tipis di ujung luar sumbu horizontal agar siluet lebih tajam
+      g.lineStyle(0.9, 0xf87171, baseAlpha * 0.75);
+      g.beginPath();
+      g.moveTo(tx - rx * 1.28, ty - 1.5 * perspScale);
+      g.lineTo(tx - rx * 1.28, ty + 1.5 * perspScale);
+      g.moveTo(tx + rx * 1.28, ty - 1.5 * perspScale);
+      g.lineTo(tx + rx * 1.28, ty + 1.5 * perspScale);
+      g.moveTo(tx - 1.9 * perspScale, ty - ry * 1.56);
+      g.lineTo(tx + 1.9 * perspScale, ty - ry * 1.56);
+      g.moveTo(tx - 1.9 * perspScale, ty + ry * 1.56);
+      g.lineTo(tx + 1.9 * perspScale, ty + ry * 1.56);
+      g.strokePath();
+
+      // Reticle berlian pipih berongga di tengah + titik bidik mikro (tanpa latar belakang)
+      const drx = 3.5 * perspScale;
+      const dry = 1.45 * perspScale;
+      g.lineStyle(0.95, 0xff6b6b, baseAlpha);
+      g.beginPath();
+      g.moveTo(tx, ty - dry);
+      g.lineTo(tx + drx, ty);
+      g.lineTo(tx, ty + dry);
+      g.lineTo(tx - drx, ty);
+      g.closePath();
+      g.strokePath();
+
+      g.fillStyle(0xfecaca, baseAlpha);
+      g.fillEllipse(tx, ty, 1.8 * perspScale, 0.9 * perspScale);
+    },
+
+    findTeleportPathEnemies(fromX, fromY, toX, toY, reach, fallbackFacing = null) {
+      const dxSeg = toX - fromX;
+      const dySeg = toY - fromY;
+      const segLenSq = dxSeg * dxSeg + dySeg * dySeg;
+      const passRadiusX = Math.max(24, reach * 0.52);
+      const travelFacing = dxSeg < -0.5 ? -1 : dxSeg > 0.5 ? 1 : (fallbackFacing ?? this.facing);
+      const candidates = [];
+      let firstPass = null;
+      let firstU = Infinity;
+      let closestArrival = null;
+      let closestArrivalDist = Infinity;
+
+      const consider = (type, enemy, ex, ey) => {
+        const u =
+          segLenSq > 0.001
+            ? Phaser.Math.Clamp(((ex - fromX) * dxSeg + (ey - fromY) * dySeg) / segLenSq, 0, 1)
+            : 1;
+        const px = fromX + dxSeg * u;
+        const py = fromY + dySeg * u;
+        const distX = Math.abs(ex - px);
+        const distY = Math.abs(ey - py);
+        const crossedPath =
+          segLenSq > 36 &&
+          u > 0.01 &&
+          u < 0.99 &&
+          distX <= passRadiusX &&
+          distY <= C.LANE_HIT_TOLERANCE;
+
+        const adx = ex - toX;
+        const ady = ey - toY;
+        const nearArrival = Math.abs(ady) <= C.LANE_HIT_TOLERANCE && Math.abs(adx) <= reach;
+        if (!crossedPath && !nearArrival) return;
+
+        const item = { type, enemy, ex, ey, px, py, u, adx, ady, crossedPath, nearArrival };
+        candidates.push(item);
+
+        if (crossedPath && u < firstU) {
+          firstU = u;
+          firstPass = item;
+        }
+        if (nearArrival) {
+          const adist = Math.hypot(adx, ady);
+          if (adist < closestArrivalDist) {
+            closestArrivalDist = adist;
+            closestArrival = item;
+          }
+        }
+      };
+
+      if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+        consider('monster', null, this.monsterSprite.x, this.monsterSprite.y);
+      }
+
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (!m.sprite || !m.sprite.visible || m.state === 'death') continue;
+          consider('extra-monster', m, m.sprite.x, m.sprite.y);
+        }
+      }
+
+      if (this.begalCombatActive && this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (!e.sprite || !e.sprite.visible || e.state === 'death') continue;
+          consider('begal', e, e.sprite.x, e.sprite.y);
+        }
+      }
+
+      if (candidates.length === 0) {
+        return { mode: null, facing: fallbackFacing ?? this.facing, targets: [], strikeX: toX, strikeY: toY };
+      }
+
+      // Jika musuh dilewati di tengah lintasan A -> C (cukup jauh dari C), tampilkan animasi berpapasan di titik B
+      const distFirstToEnd = firstPass ? Math.hypot(firstPass.ex - toX, firstPass.ey - toY) : 0;
+      if (firstPass && distFirstToEnd > 34) {
+        const minX = Math.min(fromX, toX);
+        const maxX = Math.max(fromX, toX);
+        const strikeX = Phaser.Math.Clamp(firstPass.ex, minX, maxX);
+        const strikeY = Phaser.Math.Clamp(firstPass.ey, C.ROAD_MIN_Y, C.ROAD_MAX_Y);
+        const targets = candidates.filter(
+          (c) => c.crossedPath || Math.abs(c.adx) <= 18 || (c.adx > 0 ? 1 : -1) === travelFacing,
+        );
+        return { mode: 'passthrough', facing: travelFacing, targets, strikeX, strikeY };
+      }
+
+      const ref = closestArrival || firstPass;
+      const strikeFacing =
+        ref.adx < -0.5 ? -1 : ref.adx > 0.5 ? 1 : (fallbackFacing ?? this.facing);
+      const targets = candidates.filter(
+        (c) => c.crossedPath || Math.abs(c.adx) <= 18 || (c.adx > 0 ? 1 : -1) === strikeFacing,
+      );
+      return { mode: 'arrival', facing: strikeFacing, targets, strikeX: toX, strikeY: toY };
+    },
+
+    executeTeleportStrikeHit(strikeX, strikeY, strikeFacing, isSword, presetTargets = null) {
+      const dmg = isSword ? C.DAMAGE_TABLE.knight.sword : C.DAMAGE_TABLE.knight.unarmed;
+      const targets = presetTargets || [];
+
+      const hitX = strikeX + strikeFacing * (isSword ? 22 : 21);
+      const hitY = strikeY - (isSword ? 18 : 20);
+      if (isSword) {
+        if (this.lightningSparkEmitter) {
+          this.lightningSparkEmitter.setDepth(8);
+          this.lightningSparkEmitter.explode(6, hitX, hitY);
+        }
+        PG.audio.playSfx('knight-slash', 0);
+      } else {
+        const punchEmitter = strikeFacing === 1 ? this.punchSparkRight : this.punchSparkLeft;
+        if (punchEmitter) {
+          punchEmitter.setDepth(8);
+          punchEmitter.explode(6, hitX, hitY);
+        }
+        this.spawnPunchImpact(hitX, hitY, strikeFacing);
+        PG.audio.playSfx('punch');
+      }
+      this.spawnTeleportSparks(hitX, hitY, 10);
+
+      let killedSumX = 0;
+      let killedCount = 0;
+      for (let i = 0; i < targets.length; i += 1) {
+        const t = targets[i];
+        if (t.type === 'monster') {
+          if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+            this.spawnTeleportSparks(this.monsterSprite.x, this.monsterSprite.y - 18, 6);
+            this.damageMonster(dmg, strikeFacing, true);
+            if (this.monsterState === 'death') {
+              killedSumX += this.monsterSprite.x;
+              killedCount += 1;
+            }
+          }
+        } else if (t.type === 'extra-monster') {
+          if (t.enemy && t.enemy.sprite && t.enemy.sprite.visible && t.enemy.state !== 'death') {
+            this.spawnTeleportSparks(t.enemy.sprite.x, t.enemy.sprite.y - 18, 6);
+            this.damageExtraMonster(t.enemy, dmg, strikeFacing, true);
+            if (t.enemy.state === 'death') {
+              killedSumX += t.enemy.sprite.x;
+              killedCount += 1;
+            }
+          }
+        } else if (t.enemy && t.enemy.sprite && t.enemy.sprite.visible && t.enemy.state !== 'death') {
+          this.spawnTeleportSparks(t.enemy.sprite.x, t.enemy.sprite.y - 16, 6);
+          this.damageBegal(t.enemy, dmg, strikeFacing, true);
+          if (t.enemy.state === 'death') {
+            killedSumX += t.enemy.sprite.x;
+            killedCount += 1;
+          }
+        }
+      }
+      if (killedCount > 0) {
+        this.teleportKillFocusX = killedSumX / killedCount;
+        this.teleportKillFocusTimer = 1.6;
+      }
+    },
+
+    clearKnightTeleportTrail() {
+      this.teleportTrailActive = false;
+      if (this.knightTeleportOutSprite) {
+        this.knightTeleportOutSprite.anims.stop();
+        this.knightTeleportOutSprite.setVisible(false);
+      }
+      if (this.teleportGlowOut) {
+        this.teleportGlowOut.anims.stop();
+        this.teleportGlowOut.setVisible(false);
+      }
+      if (this.teleportGlowIn) {
+        this.teleportGlowIn.anims.stop();
+        this.teleportGlowIn.setVisible(false);
+      }
+      if (this.teleportGfx) this.teleportGfx.clear();
+    },
+
+    getKnightTeleportMoveState() {
+      const leftHeld = Boolean(
+        appState.keyLeft ||
+          this.cursors?.left?.isDown ||
+          this.keys?.left?.isDown ||
+          appState.touchLeft,
+      );
+      const rightHeld = Boolean(
+        appState.keyRight ||
+          this.cursors?.right?.isDown ||
+          this.keys?.right?.isDown ||
+          appState.touchRight,
+      );
+      const upHeld = Boolean(appState.keyUp || this.cursors?.up?.isDown || this.keys?.up?.isDown);
+      const downHeld = Boolean(appState.keyDown || this.cursors?.down?.isDown || this.keys?.down?.isDown);
+      let moveX = 0;
+      let moveY = 0;
+      if (leftHeld) moveX -= 1;
+      if (rightHeld) moveX += 1;
+      if (upHeld) moveY -= 1;
+      if (downHeld) moveY += 1;
+      const isHoldingWeapon = appState.knightWeapon !== 'unarmed';
+      const runHeldNow = !isHoldingWeapon && Boolean(appState.keyRun || appState.touchRun);
+      const autoRunDir = this.teleportPreserveRunDir || 0;
+      const autoRunDirHeld = autoRunDir < 0 ? leftHeld : autoRunDir > 0 ? rightHeld : false;
+      const keepAutoRun =
+        !isHoldingWeapon && !runHeldNow && Boolean(this.teleportPreserveAutoRun) && autoRunDirHeld;
+      const isRunning = !isHoldingWeapon && (runHeldNow || keepAutoRun);
+      if (isRunning) {
+        if (moveX === 0 && autoRunDir !== 0 && keepAutoRun) {
+          moveX = autoRunDir;
+        }
+      }
+      return {
+        moveX,
+        moveY,
+        moveLen: Math.hypot(moveX, moveY),
+        isRunning,
+        keepAutoRun,
+        autoRunDir,
+      };
+    },
+
+    resumeKnightMovementAfterTeleport(move) {
+      const state = move || this.getKnightTeleportMoveState();
+      if (state.moveLen > 0) {
+        const maxSpeed = state.isRunning ? 175 : 78;
+        const vx = (state.moveX / state.moveLen) * maxSpeed;
+        const vy = (state.moveY / state.moveLen) * maxSpeed * C.Y_SPEED_RATIO;
+        this.player.setVelocity(vx, 0);
+        this.playerVy = vy;
+        this.isMoveInputHeld = true;
+        if (state.moveX !== 0) {
+          this.facing = state.moveX < 0 ? -1 : 1;
+        }
+        if (state.keepAutoRun && state.autoRunDir !== 0) {
+          this.dashAutoRunTimer = C.DASH_AUTO_RUN_DURATION;
+          this.runLatchedDir = state.autoRunDir;
+        }
+        this.knightWalkPhase = state.isRunning ? 'running' : 'walking';
+        appState.actionLabel = state.isRunning ? 'LARI' : 'JALAN';
+        this.syncActiveFormSprite(this.time.now / 1000, true, vx, state.isRunning);
+        return true;
+      }
+      this.player.setVelocity(0, 0);
+      this.playerVy = 0;
+      this.isMoveInputHeld = false;
+      appState.actionLabel = 'SIAGA';
+      this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
+      return false;
+    },
+
+    updateKnightTeleportTrail(dt) {
+      if (!this.teleportTrailActive) return;
+      this.teleportTimer += dt;
+      const t = this.teleportTimer;
+      const fromX = this.teleportFromX;
+      const fromY = this.teleportFromY;
+      const toX = this.teleportToX;
+      const toY = this.teleportToY;
+      const arriveT = this.teleportTrailArriveT || 0.11;
+      const trailEndT = 0.34;
+      const toDepthOffset = (toY - C.ROAD_MIN_Y) * 0.01;
+
+      if (this.teleportGlowOut) {
+        if (t < 0.24) {
+          const outProg = t / 0.24;
+          this.teleportGlowOut.setAlpha(0.65 * (1 - outProg * 0.65));
+        } else {
+          this.teleportGlowOut.setVisible(false);
+        }
+      }
+      if (t >= 0.24 && this.knightTeleportOutSprite && this.knightTeleportOutSprite.visible) {
+        this.knightTeleportOutSprite.setVisible(false);
+      }
+      if (this.teleportGlowIn) {
+        const inProg = Phaser.Math.Clamp((t - arriveT) / 0.2, 0, 1);
+        const fade = 1 - inProg;
+        this.teleportGlowIn.setAlpha(0.68 * fade);
+        this.teleportGlowIn.setVisible(fade > 0.03);
+      }
+      if (this.teleportGfx) {
+        const g = this.teleportGfx;
+        g.clear();
+        g.setDepth(3.5 + toDepthOffset);
+        if (t < 0.24) {
+          const p = t / 0.24;
+          const ringA = (1 - p) * 0.55;
+          g.lineStyle(1.2, 0xef4444, ringA);
+          g.strokeEllipse(Math.round(fromX), Math.round(fromY), (10 + p * 16) * 2, (2.8 + p * 4) * 2);
+        }
+        const pIn = Phaser.Math.Clamp((t - arriveT) / (trailEndT - arriveT), 0, 1);
+        const ringAIn = (1 - pIn) * 0.6;
+        g.lineStyle(1.2, 0xef4444, ringAIn);
+        g.strokeEllipse(Math.round(toX), Math.round(toY), (9 + pIn * 18) * 2, (2.5 + pIn * 4.5) * 2);
+      }
+      if (t >= trailEndT) {
+        this.clearKnightTeleportTrail();
+        this.teleportPreserveAutoRun = false;
+        this.teleportPreserveRunDir = 0;
+      }
+    },
+
+    resetKnightTeleport() {
+      this.cancelKnightTeleportAim();
+      if (this.teleportStrikeTargets) {
+        for (let i = 0; i < this.teleportStrikeTargets.length; i += 1) {
+          const item = this.teleportStrikeTargets[i];
+          const spr = item.type === 'monster' ? this.monsterSprite : (item.enemy ? item.enemy.sprite : null);
+          if (spr) {
+            spr.setAlpha(1);
+            spr.clearTint();
+          }
+        }
+      }
+      this.isTeleporting = false;
+      this.teleportTimer = 0;
+      this.teleportArrived = false;
+      this.teleportTrailActive = false;
+      this.teleportPreserveAutoRun = false;
+      this.teleportPreserveRunDir = 0;
+      this.teleportStrikeActive = false;
+      this.teleportStrikeStarted = false;
+      this.teleportStrikeHitDone = false;
+      this.teleportStrikeMode = null;
+      this.teleportStrikeWeapon = null;
+      this.teleportStrikeTargets = null;
+      this.teleportStrikeX = 0;
+      this.teleportStrikeY = 0;
+      this.teleportStrikeFacing = 1;
+      if (this.knightTeleportOutSprite) {
+        this.knightTeleportOutSprite.anims.stop();
+        this.knightTeleportOutSprite.setVisible(false);
+      }
+      if (this.knightTeleportInSprite) {
+        this.knightTeleportInSprite.anims.stop();
+        this.knightTeleportInSprite.setVisible(false);
+      }
+      if (this.teleportGlowOut) {
+        this.teleportGlowOut.anims.stop();
+        this.teleportGlowOut.setVisible(false);
+      }
+      if (this.teleportGlowIn) {
+        this.teleportGlowIn.anims.stop();
+        this.teleportGlowIn.setVisible(false);
+      }
+      if (this.knightTeleportPunchSprite) {
+        this.knightTeleportPunchSprite.anims.stop();
+        this.knightTeleportPunchSprite.setVisible(false);
+      }
+      if (this.knightTeleportPunchGlow) {
+        this.knightTeleportPunchGlow.setVisible(false);
+      }
+      if (this.knightTeleportSwordSprite) {
+        this.knightTeleportSwordSprite.anims.stop();
+        this.knightTeleportSwordSprite.setVisible(false);
+      }
+      if (this.knightTeleportSwordGlow) {
+        this.knightTeleportSwordGlow.setVisible(false);
+      }
+      if (this.teleportGfx) this.teleportGfx.clear();
+      if (this.lightningFlash && this.transformTimer <= 0) {
+        this.lightningFlash.setAlpha(0);
+      }
+    },
+
+    startKnightTeleport(targetX, targetY) {
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.transformTimer > 0 ||
+        this.isTeleporting ||
+        this.teleportCooldown > 0 ||
+        appState.form !== 'knight'
+      ) {
+        return false;
+      }
+      if (!this.knightTeleportOutSprite || !this.knightTeleportInSprite) return false;
+
+      this.clearKnightTeleportTrail();
+      this.cancelKnightTeleportAim();
+      const fromX = this.player.x;
+      const fromY = this.playerGroundY;
+      const clamped = this.clampKnightTeleportTarget(targetX, targetY);
+      const toX = clamped.x;
+      const toY = clamped.y;
+      if (Math.hypot(toX - fromX, toY - fromY) < 6) return false;
+
+      this.facing = toX < fromX ? -1 : toX > fromX ? 1 : this.facing;
+      this.isTeleporting = true;
+      this.teleportArrived = false;
+      this.teleportFromX = fromX;
+      this.teleportFromY = fromY;
+      this.teleportToX = toX;
+      this.teleportToY = toY;
+      this.teleportTimer = 0;
+      this.teleportCooldown = C.KNIGHT_TELEPORT_COOLDOWN;
+
+      // Rencanakan serangan teleport lebih awal untuk mendeteksi musuh di sepanjang lintasan A -> C maupun tujuan C
+      const isSword = appState.knightWeapon === 'sword';
+      const reach = isSword ? 64 : 48;
+      const plan = this.findTeleportPathEnemies(fromX, fromY, toX, toY, reach, this.facing);
+      this.teleportStrikeActive = Boolean(plan.mode);
+      this.teleportStrikeStarted = false;
+      this.teleportStrikeHitDone = false;
+      this.teleportStrikeMode = plan.mode;
+      this.teleportStrikeWeapon = isSword ? 'sword' : 'unarmed';
+      this.teleportStrikeTargets = plan.targets;
+      this.teleportStrikeX = plan.strikeX;
+      this.teleportStrikeY = plan.strikeY;
+      this.teleportStrikeFacing = plan.facing;
+      this.teleportDuration = plan.mode ? 0.72 : 0.36;
+
+      // Bersihkan status gerak, serang, & tangkis saat mulai teleportasi (simpan status auto-run agar berlanjut mulus)
+      const preserveAutoRun = !isSword && this.dashAutoRunTimer > 0 && this.runLatchedDir !== 0;
+      this.teleportPreserveAutoRun = preserveAutoRun;
+      this.teleportPreserveRunDir = preserveAutoRun ? this.runLatchedDir : 0;
+      this.isBlocking = false;
+      this.blockImpactTimer = 0;
+      this.isDashing = false;
+      this.dashTimer = 0;
+      this.dashAutoRunTimer = 0;
+      if (this.knightDashSprite) {
+        this.knightDashSprite.anims.stop();
+        this.knightDashSprite.setFrame(0);
+      }
+      this.isKnightFighting = false;
+      this.knightPunchBuffered = false;
+      this.knightWalkPhase = 'idle';
+      this.shootAnimTimer = 0;
+      this.pointerShootHeld = false;
+      if (this.knightSwordPhase === 'slashing' || this.knightSwordPhase === 'summoning' || this.knightSwordPhase === 'sheathing') {
+        this.knightSwordPhase = appState.knightWeapon === 'sword' ? 'ready' : 'idle';
+      }
+      this.player.setVelocity(0, 0);
+      this.playerVy = 0;
+      this.playerInvulnTimer = Math.max(this.playerInvulnTimer, this.teleportStrikeActive ? 0.8 : 0.42);
+
+      const fromDepthOffset = (fromY - C.ROAD_MIN_Y) * 0.01;
+      const flipRight = this.facing === 1;
+
+      this.knightTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromY));
+      this.knightTeleportOutSprite.setFlipX(flipRight);
+      this.knightTeleportOutSprite.setAlpha(1);
+      this.knightTeleportOutSprite.setDepth(4.02 + fromDepthOffset);
+      this.knightTeleportOutSprite.setVisible(true);
+      if (this.anims.exists('knight-teleport-out')) {
+        this.knightTeleportOutSprite.play('knight-teleport-out', true);
+      } else {
+        this.knightTeleportOutSprite.setFrame(0);
+      }
+
+      if (this.teleportGlowOut) {
+        this.teleportGlowOut.setPosition(Math.round(fromX), Math.round(fromY));
+        this.teleportGlowOut.setFlipX(flipRight);
+        this.teleportGlowOut.setAlpha(0.65);
+        this.teleportGlowOut.setDepth(4.01 + fromDepthOffset);
+        this.teleportGlowOut.setVisible(true);
+        if (this.anims.exists('knight-teleport-glow-out')) {
+          this.teleportGlowOut.play('knight-teleport-glow-out', true);
+        } else {
+          this.teleportGlowOut.setFrame(0);
+        }
+      }
+
+      this.knightTeleportInSprite.setVisible(false);
+      if (this.teleportGlowIn) {
+        this.teleportGlowIn.anims.stop();
+        this.teleportGlowIn.setVisible(false);
+      }
+
+      this.spawnTeleportSparks(fromX, fromY - 20, 10);
+      this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
+
+      appState.actionLabel = 'TELEPORT';
+      PG.audio.playSfx('teleport');
+      PG.hud.syncHud();
+      return true;
+    },
+
+    updateKnightTeleport(dt) {
+      if (!this.isTeleporting) return;
+
+      this.teleportTimer += dt;
+      const t = this.teleportTimer;
+      const fromX = this.teleportFromX;
+      const fromY = this.teleportFromY;
+      const toX = this.teleportToX;
+      const toY = this.teleportToY;
+      const fromDepthOffset = (fromY - C.ROAD_MIN_Y) * 0.01;
+      const toDepthOffset = (toY - C.ROAD_MIN_Y) * 0.01;
+
+      const isPassStrike = this.teleportStrikeActive && this.teleportStrikeMode === 'passthrough';
+      const isArrivalStrike = this.teleportStrikeActive && this.teleportStrikeMode === 'arrival';
+      const isSwordStrike = this.teleportStrikeWeapon === 'sword';
+      const strikeStartT = isPassStrike ? 0.04 : 0.09;
+      const strikeHitT = strikeStartT + 0.2;
+      const arriveT = isPassStrike ? 0.36 : 0.09;
+
+      const startStrikeVisual = (sx, sy, sFacing) => {
+        this.teleportStrikeStarted = true;
+        const strikeSprite = isSwordStrike
+          ? this.knightTeleportSwordSprite
+          : this.knightTeleportPunchSprite;
+        const strikeGlow = isSwordStrike
+          ? this.knightTeleportSwordGlow
+          : this.knightTeleportPunchGlow;
+        const strikeDepthOffset = (sy - C.ROAD_MIN_Y) * 0.01;
+
+        if (strikeSprite) {
+          strikeSprite.setPosition(Math.round(sx), Math.round(sy));
+          strikeSprite.setFlipX(sFacing === 1);
+          strikeSprite.setAlpha(1);
+          strikeSprite.setDepth(4 + strikeDepthOffset + 0.0004);
+          strikeSprite.setVisible(true);
+          strikeSprite.anims.stop();
+          strikeSprite.setFrame(0);
+          strikeSprite.setX(Math.round(sx - sFacing * 2));
+          if (strikeGlow) {
+            strikeGlow.setVisible(false);
+          }
+          this.spawnTeleportSparks(sx, sy - 14, 8);
+          return true;
+        }
+        return false;
+      };
+
+      // Mode berpapasan (A -> B -> C): tampilkan adegan tebasan/pukulan menyala tepat di titik B
+      if (isPassStrike && !this.teleportStrikeStarted && t >= strikeStartT) {
+        startStrikeVisual(this.teleportStrikeX, this.teleportStrikeY, this.teleportStrikeFacing);
+      }
+
+      // Mulai animasi kedatangan di titik tujuan C
+      if (!this.teleportArrived && t >= arriveT) {
+        this.teleportArrived = true;
+        this.facing = isArrivalStrike
+          ? this.teleportStrikeFacing
+          : isPassStrike
+            ? this.getNearestEnemyFacing(toX, toY, this.teleportStrikeFacing)
+            : this.getNearestEnemyFacing(toX, toY, this.facing);
+        this.playerGroundY = toY;
+        this.playerJumpZ = 0;
+        this.playerJumpVz = 0;
+        this.playerVy = 0;
+        this.player.setPosition(toX, toY);
+
+        let hidTeleportIn = false;
+        if (isArrivalStrike && !this.teleportStrikeStarted) {
+          hidTeleportIn = startStrikeVisual(toX, toY, this.teleportStrikeFacing);
+        }
+
+        if (hidTeleportIn) {
+          this.knightTeleportInSprite.setVisible(false);
+          if (this.teleportGlowIn) {
+            this.teleportGlowIn.anims.stop();
+            this.teleportGlowIn.setVisible(false);
+          }
+        } else {
+          const resumeMove = !this.teleportStrikeActive ? this.getKnightTeleportMoveState() : null;
+          if (resumeMove && resumeMove.moveLen > 0) {
+            // Langsung lanjutkan jalan/lari di titik tujuan tanpa jeda; biarkan efek siluet/cincin merah memudar di belakang
+            this.isTeleporting = false;
+            this.teleportTrailActive = true;
+            this.teleportTrailArriveT = arriveT;
+            this.knightTeleportInSprite.anims.stop();
+            this.knightTeleportInSprite.setVisible(false);
+            if (this.teleportGlowIn) {
+              this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toY));
+              this.teleportGlowIn.setFlipX(this.facing === 1);
+              this.teleportGlowIn.setAlpha(0.68);
+              this.teleportGlowIn.setDepth(4.03 + toDepthOffset);
+              this.teleportGlowIn.setVisible(true);
+              if (this.anims.exists('knight-teleport-glow-in')) {
+                this.teleportGlowIn.play('knight-teleport-glow-in', true);
+              } else {
+                this.teleportGlowIn.setFrame(4);
+              }
+            }
+            this.spawnTeleportSparks(toX, toY - 14, 12);
+            this.resumeKnightMovementAfterTeleport(resumeMove);
+            this.teleportPreserveAutoRun = false;
+            this.teleportPreserveRunDir = 0;
+            PG.hud.syncHud();
+            return;
+          }
+          this.knightTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
+          this.knightTeleportInSprite.setFlipX(this.facing === 1);
+          this.knightTeleportInSprite.setAlpha(1);
+          this.knightTeleportInSprite.setDepth(4.04 + toDepthOffset);
+          this.knightTeleportInSprite.setVisible(true);
+          if (this.anims.exists('knight-teleport-in')) {
+            this.knightTeleportInSprite.play('knight-teleport-in', true);
+          } else {
+            this.knightTeleportInSprite.setFrame(4);
+          }
+
+          if (this.teleportGlowIn) {
+            this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toY));
+            this.teleportGlowIn.setFlipX(this.facing === 1);
+            this.teleportGlowIn.setAlpha(0.7);
+            this.teleportGlowIn.setDepth(4.03 + toDepthOffset);
+            this.teleportGlowIn.setVisible(true);
+            if (this.anims.exists('knight-teleport-glow-in')) {
+              this.teleportGlowIn.play('knight-teleport-glow-in', true);
+            } else {
+              this.teleportGlowIn.setFrame(4);
+            }
+          }
+
+          this.spawnTeleportSparks(toX, toY - 14, 12);
+        }
+      }
+
+      // Sinkronkan glow serangan teleport menyala & lepaskan damage pada frame benturan
+      if (this.teleportStrikeActive && this.teleportStrikeStarted) {
+        if (!this.teleportStrikeHitDone && t >= strikeHitT) {
+          this.teleportStrikeHitDone = true;
+          this.executeTeleportStrikeHit(
+            this.teleportStrikeX,
+            this.teleportStrikeY,
+            this.teleportStrikeFacing,
+            isSwordStrike,
+            this.teleportStrikeTargets,
+          );
+        }
+        const strikeSprite = isSwordStrike
+          ? this.knightTeleportSwordSprite
+          : this.knightTeleportPunchSprite;
+        const strikeGlow = isSwordStrike
+          ? this.knightTeleportSwordGlow
+          : this.knightTeleportPunchGlow;
+        const strikeDur = 0.62;
+        const elapsed = t - strikeStartT;
+        if (strikeSprite && strikeSprite.visible) {
+          if (elapsed >= strikeDur) {
+            strikeSprite.setVisible(false);
+            if (strikeGlow) strikeGlow.setVisible(false);
+          } else {
+            const baseX = isPassStrike ? this.teleportStrikeX : toX;
+            const baseY = isPassStrike ? this.teleportStrikeY : toY;
+            const sf = this.teleportStrikeFacing;
+            let frameIdx = 0;
+            let alpha = 1;
+            let jitterX = 0;
+            if (isSwordStrike) {
+              // Koreografi 6-frame glitch flicker & tebasan pedang merah di posisi target:
+              // 0=glitch, 1=lunge merah, 2=bulan sabit merah, 3=X-slash impact, 4=slice glitch, 5=follow-through
+              if (elapsed < 0.06) {
+                frameIdx = 0; alpha = 1; jitterX = -sf * 2;
+              } else if (elapsed < 0.11) {
+                frameIdx = 1; alpha = 0.96; jitterX = sf * 1;
+              } else if (elapsed < 0.16) {
+                frameIdx = 4; alpha = 1; jitterX = -sf * 3;
+              } else if (elapsed < 0.2) {
+                frameIdx = 0; alpha = 0.45; jitterX = sf * 2;
+              } else if (elapsed < 0.3) {
+                frameIdx = 2; alpha = 1; jitterX = 0;
+              } else if (elapsed < 0.4) {
+                frameIdx = 3; alpha = 1; jitterX = sf * 1;
+              } else if (elapsed < 0.45) {
+                frameIdx = 4; alpha = 0.92; jitterX = -sf * 2;
+              } else if (elapsed < 0.52) {
+                frameIdx = 5; alpha = 0.95; jitterX = sf * 1;
+              } else if (elapsed < 0.57) {
+                frameIdx = 4; alpha = 0.58; jitterX = -sf * 1;
+              } else {
+                frameIdx = 5;
+                alpha = Math.max(0, 0.78 * (1 - (elapsed - 0.57) / 0.05));
+                jitterX = sf * 2;
+              }
+            } else {
+              // Koreografi 5-frame glitch flicker & pukulan merah di posisi target:
+              // 0=glitch, 1=lunge punch, 2=hook/uppercut arc merah, 3=slice glitch, 4=impact burst
+              if (elapsed < 0.06) {
+                frameIdx = 0; alpha = 1; jitterX = -sf * 2;
+              } else if (elapsed < 0.11) {
+                frameIdx = 1; alpha = 0.96; jitterX = sf * 1;
+              } else if (elapsed < 0.16) {
+                frameIdx = 3; alpha = 1; jitterX = -sf * 3;
+              } else if (elapsed < 0.2) {
+                frameIdx = 0; alpha = 0.45; jitterX = sf * 2;
+              } else if (elapsed < 0.31) {
+                frameIdx = 4; alpha = 1; jitterX = sf * 1;
+              } else if (elapsed < 0.42) {
+                frameIdx = 2; alpha = 1; jitterX = 0;
+              } else if (elapsed < 0.47) {
+                frameIdx = 3; alpha = 0.92; jitterX = -sf * 2;
+              } else if (elapsed < 0.53) {
+                frameIdx = 2; alpha = 0.95; jitterX = sf * 1;
+              } else if (elapsed < 0.57) {
+                frameIdx = 3; alpha = 0.58; jitterX = -sf * 1;
+              } else {
+                frameIdx = 2;
+                alpha = Math.max(0, 0.78 * (1 - (elapsed - 0.57) / 0.05));
+                jitterX = sf * 2;
+              }
+            }
+            strikeSprite.setFrame(frameIdx);
+            strikeSprite.setAlpha(alpha);
+            strikeSprite.setPosition(Math.round(baseX + jitterX), Math.round(baseY));
+          }
+        }
+
+        // Efek flicker pada target yang terkena serangan teleport (pedang maupun pukulan)
+        if (this.teleportStrikeHitDone && this.teleportStrikeTargets) {
+          const hitElapsed = t - strikeHitT;
+          const flickerDur = 0.28;
+          for (let i = 0; i < this.teleportStrikeTargets.length; i += 1) {
+            const item = this.teleportStrikeTargets[i];
+            const spr = item.type === 'monster' ? this.monsterSprite : (item.enemy ? item.enemy.sprite : null);
+            const isDead = item.type === 'monster'
+              ? this.monsterState === 'death'
+              : (item.enemy && item.enemy.state === 'death');
+            if (!spr || !spr.visible || isDead) continue;
+            if (hitElapsed >= flickerDur) {
+              spr.setAlpha(1);
+              spr.clearTint();
+            } else {
+              const step = Math.floor(hitElapsed / 0.04);
+              if (step % 3 === 0) {
+                spr.setTintFill(0xffffff);
+                spr.setAlpha(0.95);
+              } else if (step % 3 === 1) {
+                spr.setTintFill(0xff2e4c);
+                spr.setAlpha(0.45);
+              } else {
+                spr.clearTint();
+                spr.setAlpha(0.75);
+              }
+            }
+          }
+        }
+      }
+
+      // Haluskan fade glow siluet di titik asal
+      if (this.teleportGlowOut) {
+        if (t < 0.24) {
+          const outProg = t / 0.24;
+          this.teleportGlowOut.setAlpha(0.65 * (1 - outProg * 0.65));
+        } else {
+          this.teleportGlowOut.setVisible(false);
+        }
+      }
+
+      if (t >= 0.24 && this.knightTeleportOutSprite && this.knightTeleportOutSprite.visible) {
+        this.knightTeleportOutSprite.setVisible(false);
+      }
+
+      // Haluskan fade glow siluet di titik tujuan (sembunyikan hanya saat arrival strike menggantikan teleport-in)
+      if (this.teleportGlowIn && this.teleportArrived && !isArrivalStrike) {
+        const inProg = Phaser.Math.Clamp((t - arriveT) / (this.teleportDuration - arriveT), 0, 1);
+        const fade = 1 - inProg;
+        this.teleportGlowIn.setAlpha(0.7 * fade);
+        this.teleportGlowIn.setVisible(fade > 0.03);
+      }
+
+      // Cincin portal tipis di permukaan jalan + kilatan garis tebasan merah saat berpapasan A -> B -> C
+      if (this.teleportGfx) {
+        const g = this.teleportGfx;
+        g.clear();
+        g.setDepth(3.5 + (this.teleportArrived ? toDepthOffset : fromDepthOffset));
+
+        // Kilatan efek benturan melintasi target saat teleport mengenai musuh (X-slash untuk pedang, shockwave untuk punch)
+        if (this.teleportStrikeHitDone) {
+          const hitElapsed = t - strikeHitT;
+          const hitFxDur = 0.24;
+          if (hitElapsed >= 0 && hitElapsed < hitFxDur) {
+            const sp = hitElapsed / hitFxDur;
+            const sa = 1 - sp;
+            const sx = Math.round(isPassStrike ? this.teleportStrikeX : toX);
+            const sy = Math.round((isPassStrike ? this.teleportStrikeY : toY) - 18);
+            const prevDepth = 4 + ((isPassStrike ? this.teleportStrikeY : toY) - C.ROAD_MIN_Y) * 0.01 + 0.0004;
+            g.setDepth(prevDepth);
+            if (isSwordStrike) {
+              const reachX = 28 + sp * 18;
+              const reachY = 12 + sp * 6;
+              g.lineStyle(5 * sa + 1, 0xdc2626, sa * 0.52);
+              g.beginPath();
+              g.moveTo(sx - reachX, sy + reachY * 0.45);
+              g.lineTo(sx + reachX, sy - reachY * 0.45);
+              g.strokePath();
+              g.lineStyle(2.2 * sa + 0.5, 0xff4d6d, sa * 0.92);
+              g.beginPath();
+              g.moveTo(sx - reachX * 0.92, sy + reachY * 0.4);
+              g.lineTo(sx + reachX * 0.92, sy - reachY * 0.4);
+              g.strokePath();
+              g.lineStyle(1, 0xfff1f2, sa);
+              g.beginPath();
+              g.moveTo(sx - reachX * 0.78, sy + reachY * 0.34);
+              g.lineTo(sx + reachX * 0.78, sy - reachY * 0.34);
+              g.strokePath();
+              g.lineStyle(3.2 * sa + 0.6, 0xef4444, sa * 0.7);
+              g.beginPath();
+              g.moveTo(sx - reachX * 0.55, sy - reachY * 0.78);
+              g.lineTo(sx + reachX * 0.55, sy + reachY * 0.78);
+              g.strokePath();
+              g.lineStyle(1, 0xfff1f2, sa * 0.95);
+              g.beginPath();
+              g.moveTo(sx - reachX * 0.45, sy - reachY * 0.65);
+              g.lineTo(sx + reachX * 0.45, sy + reachY * 0.65);
+              g.strokePath();
+            } else {
+              // Shockwave ring + starburst punch merah-putih di posisi benturan
+              const px = Math.round(sx + this.teleportStrikeFacing * 10);
+              const r = 10 + sp * 22;
+              g.lineStyle(4 * sa + 1, 0xdc2626, sa * 0.55);
+              g.strokeCircle(px, sy, r);
+              g.lineStyle(1.8 * sa + 0.4, 0xff4d6d, sa * 0.95);
+              g.strokeCircle(px, sy, r * 0.88);
+              g.lineStyle(1, 0xfff1f2, sa);
+              g.strokeCircle(px, sy, r * 0.74);
+              for (let k = 0; k < 4; k += 1) {
+                const ang = (k * Math.PI) / 4;
+                const r1 = 4 + sp * 6;
+                const r2 = 16 + sp * 18;
+                g.lineStyle(k % 2 === 0 ? 1.8 : 1.1, k % 2 === 0 ? 0xfff1f2 : 0xff4d6d, sa * 0.95);
+                g.beginPath();
+                g.moveTo(px + Math.cos(ang) * r1, sy + Math.sin(ang) * r1);
+                g.lineTo(px + Math.cos(ang) * r2, sy + Math.sin(ang) * r2);
+                g.moveTo(px - Math.cos(ang) * r1, sy - Math.sin(ang) * r1);
+                g.lineTo(px - Math.cos(ang) * r2, sy - Math.sin(ang) * r2);
+                g.strokePath();
+              }
+            }
+          }
+        }
+
+        if (isPassStrike && t < 0.46) {
+          const trailEnd = 0.42;
+          const trailP = Phaser.Math.Clamp((t - 0.04) / trailEnd, 0, 1);
+          const trailA = (1 - trailP) * 0.88;
+          const sy1 = Math.round(fromY - 18);
+          const sy2 = Math.round(toY - 18);
+          g.lineStyle(5 * (1 - trailP * 0.45), 0xdc2626, trailA * 0.28);
+          g.beginPath();
+          g.moveTo(Math.round(fromX), sy1);
+          g.lineTo(Math.round(toX), sy2);
+          g.strokePath();
+          g.lineStyle(2.2 * (1 - trailP * 0.5), 0xff4d5e, trailA * 0.72);
+          g.beginPath();
+          g.moveTo(Math.round(fromX), sy1);
+          g.lineTo(Math.round(toX), sy2);
+          g.strokePath();
+          g.lineStyle(1, 0xffd6db, trailA);
+          g.beginPath();
+          g.moveTo(Math.round(fromX), sy1);
+          g.lineTo(Math.round(toX), sy2);
+          g.strokePath();
+        }
+
+        if (t < 0.24) {
+          const p = t / 0.24;
+          const ringA = (1 - p) * 0.55;
+          const rx = 10 + p * 16;
+          const ry = 2.8 + p * 4;
+          g.lineStyle(1.2, 0xef4444, ringA);
+          g.strokeEllipse(Math.round(fromX), Math.round(fromY), rx * 2, ry * 2);
+        }
+
+        if (this.teleportArrived) {
+          const p = Phaser.Math.Clamp((t - arriveT) / (this.teleportDuration - arriveT), 0, 1);
+          const ringA = (1 - p) * 0.6;
+          const rx = 9 + p * 18;
+          const ry = 2.5 + p * 4.5;
+          g.lineStyle(1.2, 0xef4444, ringA);
+          g.strokeEllipse(Math.round(toX), Math.round(toY), rx * 2, ry * 2);
+        }
+      }
+
+      // Perbarui posisi & transparansi bayangan kaki
+      if (this.playerShadow) {
+        if (!this.teleportArrived) {
+          const fadeOut = Math.max(0.1, 1 - t / arriveT);
+          this.playerShadow.setPosition(Math.round(fromX), Math.round(fromY) + 1);
+          this.playerShadow.setDepth(3 + fromDepthOffset);
+          this.playerShadow.setScale((22 * fadeOut) / 48, 0.5 * fadeOut);
+          this.playerShadow.setAlpha(0.82 * fadeOut);
+        } else {
+          const fadeIn = Math.min(1, (t - arriveT) / 0.15);
+          this.playerShadow.setPosition(Math.round(toX), Math.round(toY) + 1);
+          this.playerShadow.setDepth(3 + toDepthOffset);
+          this.playerShadow.setScale((22 * (0.4 + 0.6 * fadeIn)) / 48, 0.5 * (0.4 + 0.6 * fadeIn));
+          this.playerShadow.setAlpha(0.82 * fadeIn);
+        }
+      }
+
+      if (t >= this.teleportDuration) {
+        if (this.teleportStrikeActive && !this.teleportStrikeHitDone) {
+          this.teleportStrikeHitDone = true;
+          this.executeTeleportStrikeHit(
+            this.teleportStrikeX,
+            this.teleportStrikeY,
+            this.teleportStrikeFacing,
+            isSwordStrike,
+            this.teleportStrikeTargets,
+          );
+        }
+        const savedAutoRun = this.teleportPreserveAutoRun;
+        const savedRunDir = this.teleportPreserveRunDir;
+        this.resetKnightTeleport();
+        this.teleportPreserveAutoRun = savedAutoRun;
+        this.teleportPreserveRunDir = savedRunDir;
+        this.resumeKnightMovementAfterTeleport();
+        this.teleportPreserveAutoRun = false;
+        this.teleportPreserveRunDir = 0;
+        PG.hud.syncHud();
+      }
+    },
+
+  };
+})();

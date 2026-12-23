@@ -1,0 +1,1487 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+  const C = PG.constants;
+  const S = PG.sprites;
+  const appState = PG.state;
+  PG.sceneMixins = PG.sceneMixins || {};
+
+  PG.sceneMixins.visualSync = {
+    getAnimPrefix() {
+      return appState.weapon === 'knife' ? 'player-knife' : 'player';
+    },
+
+    getActiveDisplaySprite() {
+      if (appState.form === 'knight') {
+        if (this.knightDetransformRunSprite && this.knightDetransformRunSprite.visible) {
+          return this.knightDetransformRunSprite;
+        }
+        if (this.knightDetransformWalkSprite && this.knightDetransformWalkSprite.visible) {
+          return this.knightDetransformWalkSprite;
+        }
+        if (this.knightDetransformIdleSprite && this.knightDetransformIdleSprite.visible) {
+          return this.knightDetransformIdleSprite;
+        }
+        if (this.knightDashSprite && this.knightDashSprite.visible) {
+          return this.knightDashSprite;
+        }
+        if (this.knightBlockSprite && this.knightBlockSprite.visible) {
+          return this.knightBlockSprite;
+        }
+        if (this.knightSwordWalkSprite && this.knightSwordWalkSprite.visible) {
+          return this.knightSwordWalkSprite;
+        }
+        if (this.knightSwordCarrySprite && this.knightSwordCarrySprite.visible) {
+          return this.knightSwordCarrySprite;
+        }
+        if (this.knightSwordSprite && this.knightSwordSprite.visible) {
+          return this.knightSwordSprite;
+        }
+        if (this.knightPunchWalkSprite && this.knightPunchWalkSprite.visible) {
+          return this.knightPunchWalkSprite;
+        }
+        if (this.knightFightSprite && this.knightFightSprite.visible) {
+          return this.knightFightSprite;
+        }
+        if (this.knightRunSprite && this.knightRunSprite.visible) {
+          return this.knightRunSprite;
+        }
+        if (this.knightSprite) {
+          return this.knightSprite;
+        }
+      }
+      if (this.humanDeathSprite && this.humanDeathSprite.visible) {
+        return this.humanDeathSprite;
+      }
+      if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
+        return this.humanTransformRunSprite;
+      }
+      if (this.humanTransformWalkSprite && this.humanTransformWalkSprite.visible) {
+        return this.humanTransformWalkSprite;
+      }
+      if (this.humanTransformIdleSprite && this.humanTransformIdleSprite.visible) {
+        return this.humanTransformIdleSprite;
+      }
+      if (this.humanDashSprite && this.humanDashSprite.visible) {
+        return this.humanDashSprite;
+      }
+      if (this.humanBlockSprite && this.humanBlockSprite.visible) {
+        return this.humanBlockSprite;
+      }
+      if (this.humanPunchWalkSprite && this.humanPunchWalkSprite.visible) {
+        return this.humanPunchWalkSprite;
+      }
+      if (this.humanPunchSprite && this.humanPunchSprite.visible) {
+        return this.humanPunchSprite;
+      }
+      if (this.humanKnifeWalkSprite && this.humanKnifeWalkSprite.visible) {
+        return this.humanKnifeWalkSprite;
+      }
+      if (this.humanKnifeCarrySprite && this.humanKnifeCarrySprite.visible) {
+        return this.humanKnifeCarrySprite;
+      }
+      if (this.humanKnifeSprite && this.humanKnifeSprite.visible) {
+        return this.humanKnifeSprite;
+      }
+      if (this.humanPistolWalkSprite && this.humanPistolWalkSprite.visible) {
+        return this.humanPistolWalkSprite;
+      }
+      if (this.humanPistolCarrySprite && this.humanPistolCarrySprite.visible) {
+        return this.humanPistolCarrySprite;
+      }
+      if (this.humanPistolSprite && this.humanPistolSprite.visible) {
+        return this.humanPistolSprite;
+      }
+      if (this.humanRunSprite && this.humanRunSprite.visible) {
+        return this.humanRunSprite;
+      }
+      if (this.humanSprite && this.humanSprite.visible) {
+        return this.humanSprite;
+      }
+      if (this.humanIdleSprite) {
+        return this.humanIdleSprite;
+      }
+      if (this.humanSprite) {
+        return this.humanSprite;
+      }
+      return this.player;
+    },
+
+    syncActiveFormSprite(timeSec, onGround, vx, isRunning = false) {
+      const isKnight = appState.form === 'knight' && Boolean(this.knightSprite);
+      const isKnightSwordAction =
+        isKnight &&
+        Boolean(this.knightSwordSprite) &&
+        (this.knightSwordPhase === 'summoning' ||
+          this.knightSwordPhase === 'sheathing' ||
+          this.knightSwordPhase === 'slashing');
+      const useKnightDetransformSheet =
+        isKnight &&
+        this.transformTimer > 0 &&
+        this.transformPhase === 'detransform' &&
+        !this.transformSwapped &&
+        Boolean(
+          this.knightDetransformIdleSprite ||
+            this.knightDetransformWalkSprite ||
+            this.knightDetransformRunSprite,
+        );
+      const detransformSprite = useKnightDetransformSheet
+        ? Math.abs(vx) > 8 && isRunning
+          ? this.knightDetransformRunSprite ||
+            this.knightDetransformWalkSprite ||
+            this.knightDetransformIdleSprite
+          : Math.abs(vx) > 8
+            ? this.knightDetransformWalkSprite ||
+              this.knightDetransformRunSprite ||
+              this.knightDetransformIdleSprite
+            : this.knightDetransformIdleSprite ||
+              this.knightDetransformWalkSprite ||
+              this.knightDetransformRunSprite
+        : null;
+      const useKnightDashSheet =
+        isKnight &&
+        !useKnightDetransformSheet &&
+        Boolean(this.knightDashSprite) &&
+        this.isDashing;
+      const useKnightBlockSheet =
+        isKnight &&
+        !useKnightDashSheet &&
+        Boolean(this.knightBlockSprite) &&
+        this.isBlocking;
+      const isKnightWalking = Boolean(this.isMoveInputHeld && Math.hypot(vx, this.playerVy || 0) > 8);
+      const useKnightPunchWalkSheet =
+        isKnight &&
+        !useKnightDashSheet &&
+        !this.isBlocking &&
+        !isKnightSwordAction &&
+        Boolean(this.knightPunchWalkSprite) &&
+        appState.knightWeapon === 'unarmed' &&
+        onGround &&
+        isKnightWalking &&
+        (this.isKnightFighting || this.shootAnimTimer > 0);
+      const useKnightFightSheet =
+        isKnight &&
+        !useKnightDashSheet &&
+        !this.isBlocking &&
+        !isKnightSwordAction &&
+        !useKnightPunchWalkSheet &&
+        Boolean(this.knightFightSprite) &&
+        this.isKnightFighting;
+      const useKnightSwordWalkSheet =
+        isKnight &&
+        !this.isBlocking &&
+        !useKnightPunchWalkSheet &&
+        !useKnightFightSheet &&
+        Boolean(this.knightSwordWalkSprite) &&
+        appState.knightWeapon === 'sword' &&
+        onGround &&
+        isKnightWalking &&
+        (this.knightSwordPhase === 'slashing' || this.shootAnimTimer > 0) &&
+        this.knightSwordPhase !== 'summoning' &&
+        this.knightSwordPhase !== 'sheathing';
+      const useKnightSwordCarrySheet =
+        isKnight &&
+        !useKnightDashSheet &&
+        !this.isBlocking &&
+        !useKnightPunchWalkSheet &&
+        !useKnightFightSheet &&
+        !useKnightSwordWalkSheet &&
+        !isKnightSwordAction &&
+        Boolean(this.knightSwordCarrySprite) &&
+        appState.knightWeapon === 'sword' &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        Math.abs(vx) > 8;
+      const useKnightSwordSheet =
+        isKnight &&
+        !this.isBlocking &&
+        !useKnightPunchWalkSheet &&
+        !useKnightFightSheet &&
+        !useKnightSwordWalkSheet &&
+        !useKnightSwordCarrySheet &&
+        Boolean(this.knightSwordSprite) &&
+        (isKnightSwordAction ||
+          (appState.knightWeapon === 'sword' &&
+            (Math.abs(vx) <= 8 || !onGround || this.shootAnimTimer > 0)));
+      const isKnightMoving =
+        isKnight &&
+        !this.isBlocking &&
+        !useKnightPunchWalkSheet &&
+        !useKnightFightSheet &&
+        !useKnightSwordWalkSheet &&
+        !useKnightSwordCarrySheet &&
+        !useKnightSwordSheet &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        Math.abs(vx) > 8;
+      const useKnightRunSheet =
+        isKnight &&
+        !this.isBlocking &&
+        !useKnightPunchWalkSheet &&
+        !useKnightFightSheet &&
+        !useKnightSwordWalkSheet &&
+        !useKnightSwordCarrySheet &&
+        !useKnightSwordSheet &&
+        Boolean(this.knightRunSprite) &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        ((isKnightMoving && isRunning) ||
+          this.knightWalkPhase === 'starting-run' ||
+          this.knightWalkPhase === 'stopping-run' ||
+          (this.knightWalkPhase === 'running' && Math.abs(vx) <= 8));
+      const isPistolAction =
+        !isKnight &&
+        Boolean(this.humanPistolSprite) &&
+        (this.humanPistolPhase === 'drawing' ||
+          this.humanPistolPhase === 'holstering' ||
+          this.humanPistolPhase === 'shooting');
+      const isKnifeAction =
+        !isKnight &&
+        Boolean(this.humanKnifeSprite) &&
+        (this.humanKnifePhase === 'drawing' ||
+          this.humanKnifePhase === 'sheathing' ||
+          this.humanKnifePhase === 'slashing');
+      const useHumanDeathSheet =
+        !isKnight &&
+        Boolean(this.humanDeathSprite) &&
+        this.isPlayerDying;
+      const useHumanTransformSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        this.transformTimer > 0 &&
+        this.transformMode !== 'armor-break' &&
+        this.transformTargetForm === 'knight' &&
+        !this.transformSwapped &&
+        Boolean(
+          this.humanTransformIdleSprite ||
+            this.humanTransformWalkSprite ||
+            this.humanTransformRunSprite,
+        );
+      const transformSprite = useHumanTransformSheet
+        ? Math.abs(vx) > 8 && isRunning
+          ? this.humanTransformRunSprite ||
+            this.humanTransformWalkSprite ||
+            this.humanTransformIdleSprite
+          : Math.abs(vx) > 8
+            ? this.humanTransformWalkSprite ||
+              this.humanTransformRunSprite ||
+              this.humanTransformIdleSprite
+            : this.humanTransformIdleSprite ||
+              this.humanTransformWalkSprite ||
+              this.humanTransformRunSprite
+        : null;
+      const useHumanDashSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        Boolean(this.humanDashSprite) &&
+        this.isDashing;
+      const useHumanBlockSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        Boolean(this.humanBlockSprite) &&
+        this.isBlocking;
+      const useHumanPunchWalkSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        Boolean(this.humanPunchWalkSprite) &&
+        appState.weapon === 'unarmed' &&
+        onGround &&
+        Boolean(this.isMoveInputHeld && Math.abs(vx) > 8) &&
+        (this.isPunching || this.shootAnimTimer > 0) &&
+        this.humanPistolPhase !== 'holstering' &&
+        this.humanKnifePhase !== 'sheathing';
+      const useHumanPunchSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        Boolean(this.humanPunchSprite) &&
+        appState.weapon === 'unarmed' &&
+        (this.isPunching || this.shootAnimTimer > 0) &&
+        this.humanPistolPhase !== 'holstering' &&
+        this.humanKnifePhase !== 'sheathing';
+      const useHumanKnifeWalkSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        Boolean(this.humanKnifeWalkSprite) &&
+        !isPistolAction &&
+        appState.weapon === 'knife' &&
+        onGround &&
+        Boolean(this.isMoveInputHeld && Math.abs(vx) > 8) &&
+        (this.humanKnifePhase === 'slashing' || this.shootAnimTimer > 0) &&
+        this.humanKnifePhase !== 'drawing' &&
+        this.humanKnifePhase !== 'sheathing';
+      const useHumanKnifeCarrySheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !isKnifeAction &&
+        !isPistolAction &&
+        Boolean(this.humanKnifeCarrySprite) &&
+        appState.weapon === 'knife' &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        Math.abs(vx) > 8;
+      const useHumanKnifeSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        Boolean(this.humanKnifeSprite) &&
+        (isKnifeAction ||
+          (!isPistolAction &&
+            appState.weapon === 'knife' &&
+            (Math.abs(vx) <= 8 || !onGround || this.shootAnimTimer > 0)));
+      const useHumanPistolWalkSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        !useHumanKnifeSheet &&
+        Boolean(this.humanPistolWalkSprite) &&
+        appState.weapon === 'pistol' &&
+        onGround &&
+        Boolean(this.isMoveInputHeld && Math.abs(vx) > 8) &&
+        this.shootAnimTimer > 0 &&
+        this.humanPistolPhase !== 'drawing' &&
+        this.humanPistolPhase !== 'holstering';
+      const useHumanPistolCarrySheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        !useHumanKnifeSheet &&
+        !useHumanPistolWalkSheet &&
+        !isPistolAction &&
+        Boolean(this.humanPistolCarrySprite) &&
+        appState.weapon === 'pistol' &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        Math.abs(vx) > 8;
+      const useHumanPistolSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        !useHumanKnifeSheet &&
+        !useHumanPistolWalkSheet &&
+        !useHumanPistolCarrySheet &&
+        Boolean(this.humanPistolSprite) &&
+        (isPistolAction ||
+          (appState.weapon === 'pistol' &&
+            (Math.abs(vx) <= 8 || !onGround || this.shootAnimTimer > 0)));
+      const useHumanRunSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        !useHumanKnifeSheet &&
+        !useHumanPistolWalkSheet &&
+        !useHumanPistolCarrySheet &&
+        !useHumanPistolSheet &&
+        Boolean(this.humanRunSprite) &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        ((Math.abs(vx) > 8 && isRunning) ||
+          this.humanRunPhase === 'starting-run' ||
+          this.humanRunPhase === 'stopping-run' ||
+          (this.humanRunPhase === 'running' && Math.abs(vx) <= 8));
+      const isHumanWalking =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanDashSheet &&
+        !useHumanBlockSheet &&
+        !useHumanPunchWalkSheet &&
+        !useHumanPunchSheet &&
+        !useHumanKnifeWalkSheet &&
+        !useHumanKnifeCarrySheet &&
+        !useHumanKnifeSheet &&
+        !useHumanPistolWalkSheet &&
+        !useHumanPistolSheet &&
+        !useHumanRunSheet &&
+        onGround &&
+        this.shootAnimTimer <= 0 &&
+        Math.abs(vx) > 8 &&
+        Boolean(this.humanSprite);
+      const activeSprite = isKnight
+        ? useKnightDetransformSheet
+          ? detransformSprite
+          : useKnightDashSheet
+          ? this.knightDashSprite
+          : useKnightBlockSheet
+            ? this.knightBlockSprite
+          : useKnightPunchWalkSheet
+            ? this.knightPunchWalkSprite
+            : useKnightFightSheet
+              ? this.knightFightSprite
+              : useKnightSwordWalkSheet
+                ? this.knightSwordWalkSprite
+                : useKnightSwordCarrySheet
+                  ? this.knightSwordCarrySprite
+                  : useKnightSwordSheet
+                    ? this.knightSwordSprite
+                    : useKnightRunSheet
+                      ? this.knightRunSprite
+                      : this.knightSprite
+        : useHumanDeathSheet
+          ? this.humanDeathSprite
+          : useHumanTransformSheet
+            ? transformSprite
+            : useHumanDashSheet
+            ? this.humanDashSprite
+            : useHumanBlockSheet
+              ? this.humanBlockSprite
+            : useHumanPunchWalkSheet
+              ? this.humanPunchWalkSprite
+              : useHumanPunchSheet
+                ? this.humanPunchSprite
+                : useHumanKnifeWalkSheet
+                  ? this.humanKnifeWalkSprite
+                  : useHumanKnifeCarrySheet
+                    ? this.humanKnifeCarrySprite
+                    : useHumanKnifeSheet
+                      ? this.humanKnifeSprite
+                      : useHumanPistolWalkSheet
+                        ? this.humanPistolWalkSprite
+                        : useHumanPistolCarrySheet
+                          ? this.humanPistolCarrySprite
+                          : useHumanPistolSheet
+                            ? this.humanPistolSprite
+                            : useHumanRunSheet
+                              ? this.humanRunSprite
+                              : isHumanWalking
+                                ? this.humanSprite
+                                : this.humanIdleSprite || this.humanSprite;
+
+      if (this.isTeleporting) {
+        if (this.knightSprite) this.knightSprite.setVisible(false);
+        if (this.knightRunSprite) this.knightRunSprite.setVisible(false);
+        if (this.knightFightSprite) this.knightFightSprite.setVisible(false);
+        if (this.knightPunchWalkSprite) this.knightPunchWalkSprite.setVisible(false);
+        if (this.knightSwordSprite) this.knightSwordSprite.setVisible(false);
+        if (this.knightSwordGlow) this.knightSwordGlow.setVisible(false);
+        if (this.knightSwordWalkSprite) this.knightSwordWalkSprite.setVisible(false);
+        if (this.knightSwordWalkGlow) this.knightSwordWalkGlow.setVisible(false);
+        if (this.knightSwordCarrySprite) this.knightSwordCarrySprite.setVisible(false);
+        if (this.knightSwordCarryGlow) this.knightSwordCarryGlow.setVisible(false);
+        if (this.knightBlockSprite) this.knightBlockSprite.setVisible(false);
+        if (this.knightDashSprite) this.knightDashSprite.setVisible(false);
+        if (this.knightDetransformIdleSprite) this.knightDetransformIdleSprite.setVisible(false);
+        if (this.knightDetransformWalkSprite) this.knightDetransformWalkSprite.setVisible(false);
+        if (this.knightDetransformRunSprite) this.knightDetransformRunSprite.setVisible(false);
+        if (this.knightShieldGlow) this.knightShieldGlow.setVisible(false);
+        if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
+        if (this.transformEyeFlareNear) this.transformEyeFlareNear.setVisible(false);
+        if (this.transformEyeFlareFar) this.transformEyeFlareFar.setVisible(false);
+        if (this.humanIdleSprite) this.humanIdleSprite.setVisible(false);
+        if (this.humanSprite) this.humanSprite.setVisible(false);
+        if (this.humanRunSprite) this.humanRunSprite.setVisible(false);
+        if (this.humanTransformIdleSprite) this.humanTransformIdleSprite.setVisible(false);
+        if (this.humanTransformWalkSprite) this.humanTransformWalkSprite.setVisible(false);
+        if (this.humanTransformRunSprite) this.humanTransformRunSprite.setVisible(false);
+        if (this.humanPistolSprite) this.humanPistolSprite.setVisible(false);
+        if (this.humanPistolWalkSprite) this.humanPistolWalkSprite.setVisible(false);
+        if (this.humanPistolCarrySprite) this.humanPistolCarrySprite.setVisible(false);
+        if (this.humanKnifeSprite) this.humanKnifeSprite.setVisible(false);
+        if (this.humanKnifeWalkSprite) this.humanKnifeWalkSprite.setVisible(false);
+        if (this.humanKnifeCarrySprite) this.humanKnifeCarrySprite.setVisible(false);
+        if (this.humanPunchSprite) this.humanPunchSprite.setVisible(false);
+        if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(false);
+        if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
+        if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
+        if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
+        this.player.setVisible(false);
+        return;
+      }
+
+      if (this.knightSprite) this.knightSprite.setVisible(activeSprite === this.knightSprite);
+      if (this.knightRunSprite) this.knightRunSprite.setVisible(activeSprite === this.knightRunSprite);
+      if (this.knightFightSprite) this.knightFightSprite.setVisible(activeSprite === this.knightFightSprite);
+      if (this.knightPunchWalkSprite) this.knightPunchWalkSprite.setVisible(activeSprite === this.knightPunchWalkSprite);
+      if (this.knightSwordSprite) this.knightSwordSprite.setVisible(activeSprite === this.knightSwordSprite);
+      if (this.knightSwordWalkSprite) this.knightSwordWalkSprite.setVisible(activeSprite === this.knightSwordWalkSprite);
+      if (this.knightSwordCarrySprite) this.knightSwordCarrySprite.setVisible(activeSprite === this.knightSwordCarrySprite);
+      if (this.knightBlockSprite) this.knightBlockSprite.setVisible(activeSprite === this.knightBlockSprite);
+      if (this.knightDashSprite) this.knightDashSprite.setVisible(activeSprite === this.knightDashSprite);
+      if (this.knightDetransformIdleSprite) {
+        this.knightDetransformIdleSprite.setVisible(activeSprite === this.knightDetransformIdleSprite);
+      }
+      if (this.knightDetransformWalkSprite) {
+        this.knightDetransformWalkSprite.setVisible(activeSprite === this.knightDetransformWalkSprite);
+      }
+      if (this.knightDetransformRunSprite) {
+        this.knightDetransformRunSprite.setVisible(activeSprite === this.knightDetransformRunSprite);
+      }
+      if (this.humanIdleSprite) this.humanIdleSprite.setVisible(activeSprite === this.humanIdleSprite);
+      if (this.humanSprite) this.humanSprite.setVisible(activeSprite === this.humanSprite);
+      if (this.humanRunSprite) this.humanRunSprite.setVisible(activeSprite === this.humanRunSprite);
+      if (this.humanTransformIdleSprite) {
+        this.humanTransformIdleSprite.setVisible(activeSprite === this.humanTransformIdleSprite);
+      }
+      if (this.humanTransformWalkSprite) {
+        this.humanTransformWalkSprite.setVisible(activeSprite === this.humanTransformWalkSprite);
+      }
+      if (this.humanTransformRunSprite) {
+        this.humanTransformRunSprite.setVisible(activeSprite === this.humanTransformRunSprite);
+      }
+      // Transisi silang halus (cross-fade) dari wujud manusia normal ke aura merah saat awal transform
+      const transformPreProg = Math.max(0, Math.min(1, this.transformPreProgress || 0));
+      const isTransformIgniting =
+        useHumanTransformSheet && this.transformPhase === 'pre' && transformPreProg < 0.42;
+      const transformBaseSprite = isTransformIgniting
+        ? Math.abs(vx) > 8 && isRunning
+          ? this.humanRunSprite || this.humanSprite || this.humanIdleSprite
+          : Math.abs(vx) > 8
+            ? this.humanSprite || this.humanIdleSprite
+            : this.humanIdleSprite || this.humanSprite
+        : null;
+      if (transformBaseSprite && transformBaseSprite !== activeSprite) {
+        transformBaseSprite.setVisible(true);
+      }
+      if (this.humanPistolSprite) this.humanPistolSprite.setVisible(activeSprite === this.humanPistolSprite);
+      if (this.humanPistolWalkSprite) this.humanPistolWalkSprite.setVisible(activeSprite === this.humanPistolWalkSprite);
+      if (this.humanPistolCarrySprite) this.humanPistolCarrySprite.setVisible(activeSprite === this.humanPistolCarrySprite);
+      if (this.humanKnifeSprite) this.humanKnifeSprite.setVisible(activeSprite === this.humanKnifeSprite);
+      if (this.humanKnifeWalkSprite) this.humanKnifeWalkSprite.setVisible(activeSprite === this.humanKnifeWalkSprite);
+      if (this.humanKnifeCarrySprite) this.humanKnifeCarrySprite.setVisible(activeSprite === this.humanKnifeCarrySprite);
+      if (this.humanPunchSprite) this.humanPunchSprite.setVisible(activeSprite === this.humanPunchSprite);
+      if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(activeSprite === this.humanPunchWalkSprite);
+      if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
+      if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
+      if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
+      this.player.setVisible(!activeSprite);
+
+      if (!activeSprite) return;
+
+      const baseScale = isKnight
+        ? S.KNIGHT_BASE_SCALE
+        : !useHumanTransformSheet && (useHumanPistolSheet || useHumanPistolWalkSheet)
+          ? S.HUMAN_PISTOL_SCALE
+          : !useHumanTransformSheet && useHumanKnifeCarrySheet
+            ? S.HUMAN_KNIFE_CARRY_SCALE
+            : S.HUMAN_BASE_SCALE;
+      const isLeftDefaultSheet =
+        activeSprite === this.humanSprite ||
+        activeSprite === this.humanRunSprite ||
+        activeSprite === this.humanTransformIdleSprite ||
+        activeSprite === this.humanTransformWalkSprite ||
+        activeSprite === this.humanTransformRunSprite ||
+        activeSprite === this.humanPistolSprite ||
+        activeSprite === this.humanPistolWalkSprite ||
+        activeSprite === this.humanPistolCarrySprite ||
+        activeSprite === this.humanKnifeSprite ||
+        activeSprite === this.humanKnifeWalkSprite ||
+        activeSprite === this.humanKnifeCarrySprite ||
+        activeSprite === this.humanPunchSprite ||
+        activeSprite === this.humanPunchWalkSprite ||
+        activeSprite === this.humanDeathSprite ||
+        activeSprite === this.knightSprite ||
+        activeSprite === this.knightRunSprite ||
+        activeSprite === this.knightFightSprite ||
+        activeSprite === this.knightPunchWalkSprite ||
+        activeSprite === this.knightSwordSprite ||
+        activeSprite === this.knightSwordWalkSprite ||
+        activeSprite === this.knightSwordCarrySprite ||
+        activeSprite === this.knightBlockSprite ||
+        activeSprite === this.knightDetransformIdleSprite ||
+        activeSprite === this.knightDetransformWalkSprite ||
+        activeSprite === this.knightDetransformRunSprite;
+      // 'player_walk', 'human_run', 'human_pistol', 'human_knife', 'human_punch', 'knight', 'knight_run', 'knight_fight', & 'knight_sword' hadap kiri default
+      activeSprite.setFlipX(isLeftDefaultSheet ? this.facing === 1 : this.facing === -1);
+      let offsetX = 0;
+      let offsetY = 0;
+      let scaleX = baseScale;
+      let scaleY = baseScale;
+      let angle = 0;
+
+      if (isKnight && this.knightSprite && this.transformTimer <= 0) {
+        if (this.isBlocking && !this.knightBlockSprite) {
+          this.knightSprite.setTint(0x93c5fd);
+        } else {
+          this.knightSprite.clearTint();
+        }
+      }
+
+      if (!isKnight) {
+        if (useHumanDeathSheet) {
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+        } else if (useHumanTransformSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite && this.humanRunSprite !== transformBaseSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite && this.humanSprite !== transformBaseSprite) {
+            this.humanSprite.anims.timeScale = 1;
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          const frameCount = S.HUMAN_TRANSFORM_FRAME_COUNT || 10;
+          const maxFrame = frameCount - 1;
+          let preFrame = maxFrame;
+          if (this.transformPhase === 'pre') {
+            const p = transformPreProg;
+            if (p < 0.25) {
+              preFrame = 0;
+            } else {
+              const animT = (p - 0.25) / 0.75;
+              preFrame = Math.min(maxFrame, Math.floor(animT * frameCount));
+            }
+          }
+          activeSprite.anims.stop();
+          activeSprite.setFrame(preFrame);
+          if (isTransformIgniting) {
+            const igniteT = Math.min(1, transformPreProg / 0.42);
+            const ease = igniteT * igniteT * (3 - 2 * igniteT);
+            activeSprite.setAlpha(ease);
+            const igniteScale = 1.04 - ease * 0.04;
+            scaleX = baseScale * igniteScale;
+            scaleY = baseScale * igniteScale;
+          } else {
+            activeSprite.setAlpha(1);
+          }
+        } else if (useHumanDashSheet) {
+          offsetX = -this.facing * 4;
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+        } else if (useHumanBlockSheet) {
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+        } else if (useHumanPunchWalkSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          this.isPunching = false;
+          if (this.humanPunchSprite) {
+            this.humanPunchSprite.anims.stop();
+            this.humanPunchSprite.setFrame(0);
+          }
+          if (this.anims.exists('punch-walk')) {
+            activeSprite.anims.timeScale = 1;
+            activeSprite.play('punch-walk', true);
+          }
+        } else if (useHumanPunchSheet) {
+          offsetX = this.facing * 1.6;
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+        } else if (useHumanKnifeWalkSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          if (this.humanKnifePhase === 'slashing') {
+            this.humanKnifePhase = 'ready';
+          }
+          if (this.humanKnifeSprite) {
+            this.humanKnifeSprite.anims.stop();
+            this.humanKnifeSprite.setFrame(3);
+          }
+          if (this.anims.exists('knife-walk-slash')) {
+            activeSprite.anims.timeScale = 1;
+            activeSprite.play('knife-walk-slash', true);
+          }
+        } else if (useHumanKnifeCarrySheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          if (this.humanKnifeSprite) {
+            this.humanKnifeSprite.anims.stop();
+            this.humanKnifeSprite.setFrame(3);
+          }
+          if (this.anims.exists('knife-carry-walk')) {
+            activeSprite.anims.timeScale = isRunning ? 1.45 : 0.72;
+            activeSprite.play('knife-carry-walk', true);
+          }
+        } else if (useHumanKnifeSheet) {
+          activeSprite.anims.timeScale = 1;
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          this.humanRunPhase = 'idle';
+          if (this.humanKnifePhase === 'ready' || this.humanKnifePhase === 'idle') {
+            activeSprite.anims.stop();
+            activeSprite.setFrame(3);
+            if (!onGround) {
+              angle = this.facing * -3;
+            } else {
+              // Efek bernafas halus saat siaga memegang pisau
+              const breath = Math.sin(timeSec * 3.1);
+              scaleY = baseScale * (1 + breath * 0.018);
+              scaleX = baseScale * (1 - breath * 0.008);
+            }
+          }
+        } else if (useHumanPistolWalkSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          if (this.humanPistolPhase === 'shooting') {
+            this.humanPistolPhase = 'aiming';
+          }
+          if (this.humanPistolSprite) {
+            this.humanPistolSprite.anims.stop();
+            this.humanPistolSprite.setFrame(2);
+          }
+          if (this.anims.exists('pistol-walk-shoot')) {
+            activeSprite.anims.timeScale = 1;
+            activeSprite.play('pistol-walk-shoot', true);
+          }
+        } else if (useHumanPistolCarrySheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          if (this.humanPistolSprite) {
+            this.humanPistolSprite.anims.stop();
+            this.humanPistolSprite.setFrame(2);
+          }
+          if (this.anims.exists('pistol-carry-walk')) {
+            activeSprite.anims.timeScale = isRunning ? 1.45 : 0.85;
+            activeSprite.play('pistol-carry-walk', true);
+          }
+        } else if (useHumanPistolSheet) {
+          // Koreksi offset horizontal karena sel pistol lebih lebar di sisi laras & kilatan api
+          offsetX = this.facing * 1.6;
+          activeSprite.anims.timeScale = 1;
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          this.humanRunPhase = 'idle';
+          if (
+            this.humanPistolPhase === 'aiming' ||
+            this.humanPistolPhase === 'idle'
+          ) {
+            activeSprite.anims.stop();
+            activeSprite.setFrame(2);
+            if (!onGround) {
+              angle = this.facing * -3;
+            } else {
+              // Efek bernafas halus saat membidik pistol
+              const breath = Math.sin(timeSec * 3.1);
+              scaleY = baseScale * (1 + breath * 0.02);
+              scaleX = baseScale * (1 - breath * 0.008);
+            }
+          }
+        } else if (useHumanRunSheet) {
+          if (this.humanSprite) {
+            this.humanSprite.anims.timeScale = 1;
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          activeSprite.anims.timeScale = 1;
+          if (Math.abs(vx) > 8 && isRunning) {
+            // Transisi lari manusia: idle(0) -> mulai lari(1) -> loop lari(2..5)
+            if (this.humanRunPhase === 'idle' || this.humanRunPhase === 'stopping-run') {
+              this.humanRunPhase = 'starting-run';
+              if (this.anims.exists('human-start-run')) {
+                activeSprite.play('human-start-run', true);
+              }
+            } else if (
+              this.humanRunPhase === 'running' &&
+              this.anims.exists('human-run') &&
+              activeSprite.anims.currentAnim?.key !== 'human-run'
+            ) {
+              activeSprite.play('human-run', true);
+            }
+          } else if (this.humanRunPhase === 'running' || this.humanRunPhase === 'starting-run') {
+            // Transisi berhenti dari lari: (6, 7) -> kembali idle
+            this.humanRunPhase = 'stopping-run';
+            if (this.anims.exists('human-stop-run')) {
+              activeSprite.play('human-stop-run', true);
+            } else {
+              this.humanRunPhase = 'idle';
+              activeSprite.setFrame(0);
+            }
+          }
+        } else if (isHumanWalking) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.anims.exists('walk')) {
+            activeSprite.play('walk', true);
+            activeSprite.anims.timeScale = 0.65;
+          }
+        } else {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.timeScale = 1;
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          if (this.shootAnimTimer > 0) {
+            if (appState.weapon === 'pistol') {
+              offsetX = this.facing * -1.5;
+              angle = this.facing * -2;
+              scaleX = baseScale * 0.98;
+              scaleY = baseScale * 1.02;
+            } else {
+              offsetX = this.facing * 4;
+              angle = this.facing * 9;
+              scaleX = baseScale * 1.07;
+              scaleY = baseScale * 0.96;
+            }
+          } else if (!onGround) {
+            angle = this.facing * -4;
+            scaleX = baseScale * 0.98;
+            scaleY = baseScale * 1.03;
+          } else {
+            // Pose idle/siaga sesuai gambar referensi + efek bernafas halus
+            const breath = Math.sin(timeSec * 3.1);
+            scaleY = baseScale * (1 + breath * 0.025);
+            scaleX = baseScale * (1 - breath * 0.01);
+          }
+        }
+      } else if (useKnightDetransformSheet) {
+        this.knightWalkPhase = 'idle';
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        const frameCount = S.KNIGHT_DETRANSFORM_FRAME_COUNT || 20;
+        const maxFrame = frameCount - 1;
+        const p = Math.max(0, Math.min(1, this.transformDetransformProgress || 0));
+        const frameIdx = Math.min(maxFrame, Math.floor(p * frameCount));
+        activeSprite.anims.stop();
+        activeSprite.setFrame(frameIdx);
+        activeSprite.setAlpha(1);
+        activeSprite.clearTint();
+      } else if (useKnightDashSheet) {
+        offsetX = -this.facing * 2.8;
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+      } else if (useKnightBlockSheet) {
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        if (this.blockImpactTimer > 0) {
+          const t = Math.min(1, this.blockImpactTimer / 0.28);
+          offsetX = -this.facing * 2.2 * t;
+          scaleX = baseScale * (1 - 0.05 * t);
+          scaleY = baseScale * (1 + 0.04 * t);
+        }
+      } else if (useKnightSwordWalkSheet) {
+        this.knightWalkPhase = 'idle';
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        if (this.knightSwordPhase === 'slashing') {
+          this.knightSwordPhase = 'ready';
+        }
+        if (this.knightSwordSprite) {
+          this.knightSwordSprite.anims.stop();
+          this.knightSwordSprite.setTexture('knight_sword', 5);
+        }
+        if (this.anims.exists('knight-sword-walk')) {
+          activeSprite.anims.timeScale = 1;
+          activeSprite.play('knight-sword-walk', true);
+        }
+      } else if (useKnightSwordCarrySheet) {
+        this.knightWalkPhase = 'idle';
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        if (this.knightSwordSprite) {
+          this.knightSwordSprite.anims.stop();
+          this.knightSwordSprite.setTexture('knight_sword', 5);
+        }
+        if (this.anims.exists('knight-sword-carry-walk')) {
+          activeSprite.anims.timeScale = isRunning ? 1.45 : 0.85;
+          activeSprite.play('knight-sword-carry-walk', true);
+        }
+      } else if (useKnightSwordSheet) {
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        if (this.knightSwordPhase === 'ready' || this.knightSwordPhase === 'idle') {
+          activeSprite.anims.stop();
+          activeSprite.setFrame(5);
+          if (!onGround) {
+            angle = this.facing * -3;
+          } else {
+            // Efek bernafas halus saat siaga memegang pedang
+            const breath = Math.sin(timeSec * 3.1);
+            scaleY = baseScale * (1 + breath * 0.02);
+            scaleX = baseScale * (1 - breath * 0.008);
+          }
+        }
+      } else if (useKnightPunchWalkSheet) {
+        this.knightWalkPhase = 'idle';
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+        if (this.knightFightSprite) {
+          this.knightFightSprite.anims.stop();
+          this.knightFightSprite.setFrame(0);
+        }
+        if (this.anims.exists('knight-punch-walk')) {
+          activeSprite.anims.timeScale = 1;
+          activeSprite.play('knight-punch-walk', true);
+        }
+      } else if (useKnightFightSheet) {
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        if (this.knightSprite) {
+          this.knightSprite.anims.stop();
+          this.knightSprite.setFrame(0);
+        }
+        if (this.knightRunSprite) {
+          this.knightRunSprite.anims.stop();
+          this.knightRunSprite.setFrame(0);
+        }
+      } else if (this.shootAnimTimer > 0) {
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        activeSprite.anims.stop();
+        activeSprite.setFrame(0);
+        offsetX = this.facing * 4;
+        angle = this.facing * 9;
+        scaleX = baseScale * 1.07;
+        scaleY = baseScale * 0.96;
+      } else if (!onGround) {
+        this.knightWalkPhase = 'idle';
+        activeSprite.anims.timeScale = 1;
+        activeSprite.anims.stop();
+        activeSprite.setFrame(2);
+        angle = this.facing * -5;
+        scaleX = baseScale * 0.97;
+        scaleY = baseScale * 1.04;
+      } else if (Math.abs(vx) > 8 && isRunning && this.knightRunSprite) {
+        // Transisi lari: idle(0) -> mulai lari(1) -> loop lari(2..5)
+        activeSprite.anims.timeScale = 1;
+        if (this.knightWalkPhase === 'walking' || this.knightWalkPhase === 'starting-walk') {
+          this.knightWalkPhase = 'running';
+          if (this.anims.exists('knight-run')) {
+            activeSprite.play('knight-run', true);
+          }
+        } else if (
+          this.knightWalkPhase === 'idle' ||
+          this.knightWalkPhase === 'stopping-walk' ||
+          this.knightWalkPhase === 'stopping-run'
+        ) {
+          this.knightWalkPhase = 'starting-run';
+          if (this.anims.exists('knight-start-run')) {
+            activeSprite.play('knight-start-run', true);
+          }
+        } else if (
+          this.knightWalkPhase === 'running' &&
+          this.anims.exists('knight-run') &&
+          activeSprite.anims.currentAnim?.key !== 'knight-run'
+        ) {
+          activeSprite.play('knight-run', true);
+        }
+      } else if (Math.abs(vx) > 8) {
+        // Transisi jalan: idle(0) -> mulai jalan(1) -> loop jalan(2..5)
+        activeSprite.anims.timeScale = isRunning ? 1.55 : 0.65;
+        if (this.knightWalkPhase === 'running' || this.knightWalkPhase === 'starting-run') {
+          this.knightWalkPhase = 'walking';
+          if (this.anims.exists('knight-walk')) {
+            activeSprite.play('knight-walk', true);
+          }
+        } else if (
+          this.knightWalkPhase === 'idle' ||
+          this.knightWalkPhase === 'stopping-walk' ||
+          this.knightWalkPhase === 'stopping-run'
+        ) {
+          this.knightWalkPhase = 'starting-walk';
+          if (this.anims.exists('knight-start-walk')) {
+            activeSprite.play('knight-start-walk', true);
+          }
+        } else if (
+          this.knightWalkPhase === 'walking' &&
+          this.anims.exists('knight-walk') &&
+          activeSprite.anims.currentAnim?.key !== 'knight-walk'
+        ) {
+          activeSprite.play('knight-walk', true);
+        }
+      } else if (this.knightWalkPhase === 'running' || this.knightWalkPhase === 'starting-run') {
+        // Transisi berhenti dari lari: (6, 7) -> idle(0)
+        activeSprite.anims.timeScale = 1;
+        this.knightWalkPhase = 'stopping-run';
+        if (this.anims.exists('knight-stop-run')) {
+          activeSprite.play('knight-stop-run', true);
+        } else {
+          this.knightWalkPhase = 'idle';
+          activeSprite.setFrame(0);
+        }
+      } else if (this.knightWalkPhase === 'walking' || this.knightWalkPhase === 'starting-walk') {
+        // Transisi berhenti dari jalan: (6, 7) -> idle(0)
+        activeSprite.anims.timeScale = 1;
+        this.knightWalkPhase = 'stopping-walk';
+        if (this.anims.exists('knight-stop-walk')) {
+          activeSprite.play('knight-stop-walk', true);
+        } else {
+          this.knightWalkPhase = 'idle';
+          activeSprite.setFrame(0);
+        }
+      } else if (this.knightWalkPhase === 'idle') {
+        activeSprite.anims.timeScale = 1;
+        activeSprite.anims.stop();
+        activeSprite.setFrame(0);
+        // Efek bernafas halus untuk wujud Knight (kaki tetap menapak di tanah)
+        const breath = Math.sin(timeSec * 3.1);
+        scaleY = baseScale * (1 + breath * 0.025);
+        scaleX = baseScale * (1 - breath * 0.01);
+      }
+
+      activeSprite.setPosition(
+        this.player.x + offsetX,
+        this.player.y + offsetY,
+      );
+      activeSprite.setScale(scaleX, scaleY);
+      activeSprite.setAngle(angle);
+      const playerDepthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
+      activeSprite.setDepth(4 + playerDepthOffset + (isTransformIgniting ? 0.0002 : 0));
+
+      // Sinkronkan pose & pewarnaan panas pada wujud manusia normal saat cross-fade
+      if (isTransformIgniting && transformBaseSprite) {
+        const igniteT = Math.min(1, transformPreProg / 0.42);
+        const ease = igniteT * igniteT * (3 - 2 * igniteT);
+        const baseIsLeft =
+          transformBaseSprite === this.humanSprite || transformBaseSprite === this.humanRunSprite;
+        transformBaseSprite.setFlipX(baseIsLeft ? this.facing === 1 : this.facing === -1);
+        transformBaseSprite.setPosition(this.player.x, this.player.y);
+        transformBaseSprite.setScale(S.HUMAN_BASE_SCALE, S.HUMAN_BASE_SCALE);
+        transformBaseSprite.setAngle(0);
+        transformBaseSprite.setDepth(4 + playerDepthOffset);
+        transformBaseSprite.setAlpha(1);
+        if (transformBaseSprite === this.humanSprite && this.anims.exists('walk')) {
+          transformBaseSprite.play('walk', true);
+          transformBaseSprite.anims.timeScale = 0.65;
+        } else if (transformBaseSprite === this.humanRunSprite && this.anims.exists('human-run')) {
+          transformBaseSprite.play('human-run', true);
+          transformBaseSprite.anims.timeScale = 1;
+        }
+        const gCh = Math.round(255 - ease * 195);
+        const bCh = Math.round(255 - ease * 210);
+        transformBaseSprite.setTint(Phaser.Display.Color.GetColor(255, gCh, bCh));
+      } else if (!useHumanTransformSheet && this.transformTimer <= 0) {
+        if (this.humanIdleSprite && this.humanIdleSprite.alpha !== 1) this.humanIdleSprite.setAlpha(1);
+        if (this.humanTransformIdleSprite && this.humanTransformIdleSprite.alpha !== 1) {
+          this.humanTransformIdleSprite.setAlpha(1);
+        }
+        if (this.humanTransformWalkSprite && this.humanTransformWalkSprite.alpha !== 1) {
+          this.humanTransformWalkSprite.setAlpha(1);
+        }
+        if (this.humanTransformRunSprite && this.humanTransformRunSprite.alpha !== 1) {
+          this.humanTransformRunSprite.setAlpha(1);
+        }
+      }
+
+      if (this.knightShieldGlow) {
+        const curBlockFrame = Number(activeSprite.frame?.name ?? 0);
+        const showShieldGlow =
+          activeSprite === this.knightBlockSprite && curBlockFrame === 3;
+        if (showShieldGlow) {
+          const isImpact = this.blockImpactTimer > 0;
+          const pulse = Math.sin(timeSec * (isImpact ? 24 : 11));
+          const glowScale = isImpact
+            ? 1.18 + Math.max(0, pulse) * 0.16
+            : 0.98 + pulse * 0.06;
+          const glowAlpha = isImpact
+            ? 0.85 + Math.max(0, pulse) * 0.15
+            : 0.62 + pulse * 0.14;
+          this.knightShieldGlow.setPosition(
+            this.player.x + offsetX + this.facing * 9.5,
+            this.player.y - 17,
+          );
+          this.knightShieldGlow.setScale(glowScale * 0.95, glowScale);
+          this.knightShieldGlow.setAlpha(glowAlpha);
+          this.knightShieldGlow.setDepth(activeSprite.depth + 0.0004);
+          this.knightShieldGlow.setVisible(true);
+        } else {
+          this.knightShieldGlow.setVisible(false);
+        }
+      }
+
+      if (this.transformEyeFlareNear && this.transformEyeFlareFar) {
+        const showEyeFlare =
+          useHumanTransformSheet &&
+          this.transformPhase === 'pre' &&
+          !this.isTeleporting &&
+          (transformPreProg > 0.06);
+        if (showEyeFlare) {
+          const pNorm = Math.min(1, Math.max(0, (transformPreProg - 0.06) / 0.94));
+          const intensity = Math.pow(pNorm, 0.72);
+          const pulse = 0.92 + Math.sin(timeSec * 28) * 0.08;
+          const flareAlpha = Math.min(1, intensity * pulse);
+          const frameIdx = Number(activeSprite.frame?.name ?? 0);
+          const isRunSpr = activeSprite === this.humanTransformRunSprite;
+          const isWalkSpr = activeSprite === this.humanTransformWalkSprite;
+          // Exact eye coordinates from sprite origin (0.5, 114/120), facing default LEFT
+          // (-0.5px Y optical lift balances ADD bloom over dark upper lid vs bright cheek)
+          let nearDx = -3.0;
+          let farDx = -12.0;
+          let eyeDy = -74.5;
+          if (isWalkSpr) {
+            nearDx = -4.0;
+            farDx = -13.0;
+            eyeDy = frameIdx % 4 === 0 ? -75.5 : -74.5;
+          } else if (isRunSpr) {
+            const pose = frameIdx % 4;
+            if (pose === 0) {
+              nearDx = -10.0;
+              farDx = -18.0;
+              eyeDy = -72.5;
+            } else if (pose === 1) {
+              nearDx = -12.0;
+              farDx = -20.0;
+              eyeDy = -74.5;
+            } else if (pose === 2) {
+              nearDx = -7.0;
+              farDx = -15.0;
+              eyeDy = -74.5;
+            } else {
+              nearDx = -9.0;
+              farDx = -17.0;
+              eyeDy = -71.5;
+            }
+          }
+          const dirSign = this.facing === 1 ? -1 : 1;
+          const eyeScaleX = Math.abs(activeSprite.scaleX);
+          const eyeScaleY = Math.abs(activeSprite.scaleY);
+          const baseX = activeSprite.x;
+          const baseY = activeSprite.y;
+          const nearX = baseX + nearDx * eyeScaleX * dirSign;
+          const farX = baseX + farDx * eyeScaleX * dirSign;
+          const eyeY = baseY + eyeDy * eyeScaleY;
+          const flareDepth = activeSprite.depth + 0.0003;
+
+          const nearSc = (0.095 + intensity * 0.085) * (0.95 + Math.sin(timeSec * 32) * 0.05);
+          const farSc = nearSc * 0.86;
+          this.transformEyeFlareNear.setPosition(nearX, eyeY);
+          this.transformEyeFlareNear.setScale(nearSc * 1.15, nearSc);
+          this.transformEyeFlareNear.setAlpha(flareAlpha);
+          this.transformEyeFlareNear.setDepth(flareDepth);
+          this.transformEyeFlareNear.setVisible(true);
+
+          this.transformEyeFlareFar.setPosition(farX, eyeY);
+          this.transformEyeFlareFar.setScale(farSc * 1.1, farSc);
+          this.transformEyeFlareFar.setAlpha(flareAlpha * 0.94);
+          this.transformEyeFlareFar.setDepth(flareDepth);
+          this.transformEyeFlareFar.setVisible(true);
+        } else {
+          this.transformEyeFlareNear.setVisible(false);
+          this.transformEyeFlareFar.setVisible(false);
+        }
+        if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
+      }
+
+      if (this.knightSwordGlow) {
+        const showSwordGlow =
+          activeSprite === this.knightSwordSprite &&
+          activeSprite.texture.key === 'knight_sword' &&
+          this.knightSwordPhase === 'slashing';
+        if (showSwordGlow) {
+          const curFrame = Number(activeSprite.frame?.name ?? 5);
+          const isPeakArc =
+            curFrame === 8 ||
+            curFrame === 9 ||
+            curFrame === 13 ||
+            curFrame === 17 ||
+            curFrame === 19;
+          const glowAlpha = (isPeakArc ? 0.62 : 0.36) + Math.sin(timeSec * 22) * 0.05;
+          this.knightSwordGlow.setFrame(curFrame);
+          this.knightSwordGlow.setPosition(activeSprite.x, activeSprite.y);
+          this.knightSwordGlow.setScale(scaleX, scaleY);
+          this.knightSwordGlow.setAngle(angle);
+          this.knightSwordGlow.setFlipX(activeSprite.flipX);
+          this.knightSwordGlow.setAlpha(glowAlpha);
+          this.knightSwordGlow.setDepth(activeSprite.depth + 0.0002);
+          this.knightSwordGlow.setVisible(true);
+        } else {
+          this.knightSwordGlow.setVisible(false);
+        }
+      }
+
+      if (this.knightSwordWalkGlow) {
+        const showSwordWalkGlow = activeSprite === this.knightSwordWalkSprite;
+        if (showSwordWalkGlow) {
+          const curFrame = Number(activeSprite.frame?.name ?? 0);
+          const isPeakArc = curFrame === 3 || curFrame === 4;
+          const glowAlpha = (isPeakArc ? 0.62 : 0.36) + Math.sin(timeSec * 22) * 0.05;
+          this.knightSwordWalkGlow.setFrame(curFrame);
+          this.knightSwordWalkGlow.setPosition(activeSprite.x, activeSprite.y);
+          this.knightSwordWalkGlow.setScale(scaleX, scaleY);
+          this.knightSwordWalkGlow.setAngle(angle);
+          this.knightSwordWalkGlow.setFlipX(activeSprite.flipX);
+          this.knightSwordWalkGlow.setAlpha(glowAlpha);
+          this.knightSwordWalkGlow.setDepth(activeSprite.depth + 0.0002);
+          this.knightSwordWalkGlow.setVisible(true);
+        } else {
+          this.knightSwordWalkGlow.setVisible(false);
+        }
+      }
+
+      if (this.knightSwordCarryGlow) {
+        const showSwordCarryGlow = activeSprite === this.knightSwordCarrySprite;
+        if (showSwordCarryGlow) {
+          const curFrame = Number(activeSprite.frame?.name ?? 0);
+          const glowAlpha = 0.28 + Math.sin(timeSec * 12) * 0.06;
+          this.knightSwordCarryGlow.setFrame(curFrame);
+          this.knightSwordCarryGlow.setPosition(activeSprite.x, activeSprite.y);
+          this.knightSwordCarryGlow.setScale(scaleX, scaleY);
+          this.knightSwordCarryGlow.setAngle(angle);
+          this.knightSwordCarryGlow.setFlipX(activeSprite.flipX);
+          this.knightSwordCarryGlow.setAlpha(glowAlpha);
+          this.knightSwordCarryGlow.setDepth(activeSprite.depth + 0.0002);
+          this.knightSwordCarryGlow.setVisible(true);
+        } else {
+          this.knightSwordCarryGlow.setVisible(false);
+        }
+      }
+    },
+
+    showEmergencyWarning(message) {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) {
+        this.showNotice(message);
+        return;
+      }
+      if (!this.emergencyWarningEl || this.emergencyWarningEl.parentNode !== stageEl) {
+        const el = document.createElement('div');
+        el.className = 'emergency-warning';
+        el.setAttribute('role', 'alert');
+        el.setAttribute('aria-live', 'assertive');
+        el.innerHTML =
+          '<img class="emergency-warning__img" src="assets/ui/knight-transform-denied.png" alt="" draggable="false">';
+        el.hidden = true;
+        stageEl.appendChild(el);
+        this.emergencyWarningEl = el;
+      }
+      const el = this.emergencyWarningEl;
+      el.setAttribute('aria-label', message);
+      if (this.emergencyWarningTimer) {
+        clearTimeout(this.emergencyWarningTimer);
+        this.emergencyWarningTimer = null;
+      }
+      if (this.emergencyWarningHideTimer) {
+        clearTimeout(this.emergencyWarningHideTimer);
+        this.emergencyWarningHideTimer = null;
+      }
+      if (el.hidden) {
+        el.hidden = false;
+        el.classList.remove('is-active');
+        void el.offsetWidth;
+      }
+      el.classList.add('is-active');
+      this.emergencyWarningTimer = setTimeout(() => {
+        this.hideEmergencyWarning();
+      }, 2600);
+    },
+
+    hideEmergencyWarning(immediate = false) {
+      if (this.emergencyWarningTimer) {
+        clearTimeout(this.emergencyWarningTimer);
+        this.emergencyWarningTimer = null;
+      }
+      if (this.emergencyWarningHideTimer) {
+        clearTimeout(this.emergencyWarningHideTimer);
+        this.emergencyWarningHideTimer = null;
+      }
+      const el = this.emergencyWarningEl;
+      if (!el) return;
+      el.classList.remove('is-active');
+      if (immediate || el.hidden) {
+        el.hidden = true;
+        return;
+      }
+      this.emergencyWarningHideTimer = setTimeout(() => {
+        this.emergencyWarningHideTimer = null;
+        if (this.emergencyWarningEl === el && !el.classList.contains('is-active')) {
+          el.hidden = true;
+        }
+      }, 420);
+    },
+
+    showNotice(message) {
+      if (this.noticeText) {
+        this.noticeText.destroy();
+        this.noticeText = null;
+      }
+      if (this.noticeTween) {
+        this.noticeTween.stop();
+        this.noticeTween = null;
+      }
+      const txt = this.add.text(this.scale.width / 2, 24, message, {
+        fontFamily: 'monospace',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: 'rgba(9, 11, 18, 0.88)',
+        padding: { x: 8, y: 4 },
+        align: 'center',
+      });
+      txt.setOrigin(0.5, 0.5);
+      txt.setScrollFactor(0);
+      txt.setDepth(30);
+      txt.setResolution(2);
+      this.noticeText = txt;
+
+      this.noticeTween = this.tweens.add({
+        targets: txt,
+        y: 18,
+        alpha: 0,
+        delay: 1100,
+        duration: 380,
+        ease: 'Quad.Out',
+        onComplete: () => {
+          if (this.noticeText === txt) {
+            this.noticeText = null;
+            this.noticeTween = null;
+          }
+          txt.destroy();
+        },
+      });
+    },
+
+  };
+})();

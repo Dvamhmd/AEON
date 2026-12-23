@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Pixel Gunner — Jalan, Lompat &amp; Tembak</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Creepster&family=Press+Start+2P&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <main class="arcade-shell">
+    <section class="stage-frame" aria-label="Area Game Pixel Layar Penuh">
+      <div class="hud-top">
+        <header class="hud-bar" aria-label="Status Permainan">
+          <div class="hud-stats">
+            <div class="hud-group hud-group--bar">
+              <span class="hud-label">HP</span>
+              <div id="hp-bar" class="hud-meter" role="progressbar" aria-label="HP Pemain" aria-valuemin="0"
+                aria-valuemax="100" aria-valuenow="100">
+                <div id="hp-bar-fill" class="hud-meter__fill hud-meter__fill--hp"></div>
+              </div>
+              <strong id="hp-value" class="hud-value">100</strong>
+            </div>
+            <div id="knight-hp-group" class="hud-group hud-group--bar">
+              <span class="hud-label">KNIGHT</span>
+              <div id="knight-hp-bar" class="hud-meter hud-meter--knight" role="progressbar" aria-label="HP Knight"
+                aria-valuemin="0" aria-valuemax="200" aria-valuenow="200">
+                <div id="knight-hp-bar-fill" class="hud-meter__fill hud-meter__fill--knight"></div>
+              </div>
+              <strong id="knight-hp-value" class="hud-value">200</strong>
+            </div>
+            <div class="hud-group">
+              <span class="hud-label">KILL</span>
+              <strong id="kills-value" class="hud-value">0</strong>
+            </div>
+          </div>
+          <div class="hud-actions">
+            <button id="master-control-toggle" class="pixel-btn pixel-btn--small hud-action-btn hud-action-btn--master"
+              type="button" aria-pressed="false" title="Master Control: Bebas transform Knight kapanpun tanpa syarat">
+              MASTER: OFF
+            </button>
+            <button id="location-toggle" class="pixel-btn pixel-btn--small hud-action-btn" type="button"
+              title="Ganti Lokasi Latar Belakang">
+              LOKASI: KOTA
+            </button>
+            <button id="spawn-monster-btn" class="pixel-btn pixel-btn--small hud-action-btn" type="button"
+              title="Panggil Monster (Shortcut: M)">
+              + MONSTER [M]
+            </button>
+          </div>
+        </header>
+
+        <div id="weapon-indicator" class="weapon-indicator" aria-live="polite" aria-label="Indikator senjata aktif">
+          <span id="weapon-icon" class="weapon-indicator__icon" aria-hidden="true"></span>
+          <strong id="weapon-ammo" class="weapon-indicator__ammo" hidden>12/12</strong>
+          <strong id="weapon-indicator-num" class="weapon-indicator__num">1</strong>
+        </div>
+      </div>
+
+      <div id="game-stage" class="game-stage" tabindex="0"
+        aria-label="Kanvas game pixel laki-laki berbaju hitam dengan pistol"></div>
+
+      <div id="overlay-screen" class="overlay-card" role="dialog" aria-labelledby="overlay-title">
+        <p class="overlay-badge">ARCADE 8-BIT</p>
+        <h1 id="overlay-title" class="overlay-title">PIXEL GUNNER</h1>
+        <p id="overlay-subtitle" class="overlay-subtitle">
+          Uji kontrol dasar: berjalan ke kiri &amp; kanan, melompat, menembakkan pistol, dan menebas dengan pisau.
+        </p>
+        <button id="start-btn" class="pixel-btn pixel-btn--primary" type="button">
+          MULAI MAIN
+        </button>
+        <button id="overlay-load-btn" class="pixel-btn" type="button" hidden>
+          LOAD GAME TERAKHIR
+        </button>
+        <p class="controls-hint">
+          Tekan <kbd>Esc</kbd> atau <kbd>P</kbd> saat bermain untuk jeda &amp; panduan tombol
+        </p>
+      </div>
+
+      <div id="save-toast" class="save-toast" role="status" aria-live="polite" hidden>
+        Progress tersimpan
+      </div>
+
+      <div id="pause-screen" class="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="pause-card">
+          <header class="pause-header">
+            <span class="overlay-badge">JEDA</span>
+            <h2 id="pause-title" class="pause-title">GAME DIJEDA</h2>
+            <p id="pause-subtitle" class="pause-subtitle">Pilih menu permainan</p>
+          </header>
+
+          <div id="pause-main-view" class="pause-view">
+            <div class="pause-menu-actions">
+              <button id="pause-resume-btn" class="pixel-btn pixel-btn--primary" type="button">
+                LANJUTKAN
+              </button>
+              <button id="pause-load-btn" class="pixel-btn" type="button">
+                LOAD GAME TERAKHIR
+              </button>
+              <button id="pause-restart-btn" class="pixel-btn" type="button">
+                RESTART GAME
+              </button>
+              <button id="pause-tutorial-btn" class="pixel-btn" type="button">
+                TUTORIAL
+              </button>
+            </div>
+            <div class="pause-actions">
+              <div class="pause-secondary-actions">
+                <button id="sound-toggle" class="pixel-btn pixel-btn--small" type="button" aria-pressed="true">
+                  SFX: ON
+                </button>
+                <button id="fullscreen-toggle" class="pixel-btn pixel-btn--small" type="button" aria-pressed="false"
+                  title="Mode Fullscreen Browser">
+                  ⛶ FULL
+                </button>
+                <button id="dev-mode-btn" class="pixel-btn pixel-btn--small" type="button"
+                  title="Mode Dev: Klik area hijau yang bisa diakses MC di kamar">
+                  DEV: EDIT AREA
+                </button>
+              </div>
+              <p class="pause-save-hint">Tekan <kbd>Ctrl</kbd> + <kbd>S</kbd> kapan saja untuk menyimpan progress</p>
+            </div>
+          </div>
+
+          <div id="pause-tutorial-view" class="pause-view" hidden>
+            <dl class="controls-grid" aria-label="Daftar tombol permainan">
+              <div class="control-row">
+                <dt class="control-label">Gerak (8 Arah / Serong)</dt>
+                <dd class="control-keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / <kbd>↑</kbd> <kbd>←</kbd>
+                  <kbd>↓</kbd> <kbd>→</kbd>
+                </dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Lari Cepat</dt>
+                <dd class="control-keys"><kbd>Shift</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Lompat</dt>
+                <dd class="control-keys"><kbd>K</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Serang / Tembak</dt>
+                <dd class="control-keys"><kbd>Spasi</kbd> / <kbd>J</kbd> / <kbd>Klik</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Tangkis / Guard</dt>
+                <dd class="control-keys"><kbd>Alt</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Ganti Senjata</dt>
+                <dd class="control-keys"><kbd>Tab</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Slot Senjata</dt>
+                <dd class="control-keys"><kbd>1</kbd> Kosong <kbd>2</kbd> Pisau <kbd>3</kbd> Pistol</dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Transform Knight</dt>
+                <dd class="control-keys"><kbd>CapsLock</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Panggil Monster</dt>
+                <dd class="control-keys"><kbd>M</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Simpan Progress</dt>
+                <dd class="control-keys"><kbd>Ctrl</kbd> + <kbd>S</kbd></dd>
+              </div>
+              <div class="control-row">
+                <dt class="control-label">Jeda / Lanjutkan</dt>
+                <dd class="control-keys"><kbd>Esc</kbd> / <kbd>P</kbd></dd>
+              </div>
+            </dl>
+            <div class="pause-actions">
+              <button id="pause-tutorial-back-btn" class="pixel-btn pixel-btn--primary" type="button">
+                KEMBALI
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="begal-cutscene" class="comic-cutscene" role="dialog" aria-modal="true" aria-label="Cutscene Pembegalan"
+        hidden>
+        <div class="comic-cutscene__backdrop" aria-hidden="true"></div>
+        <div class="comic-cutscene__vignette" aria-hidden="true"></div>
+        <div class="comic-cutscene__bar comic-cutscene__bar--top" aria-hidden="true"></div>
+        <div class="comic-cutscene__stage">
+          <div class="comic-panel-frame">
+            <div class="comic-panel-clip">
+              <img class="comic-panel-img" src="assets/cutscenes/begal-comic.jpg" alt="Adegan komik pembegalan"
+                draggable="false">
+            </div>
+            <div class="comic-eye-flare" aria-hidden="true" hidden></div>
+          </div>
+        </div>
+        <div class="comic-cutscene__bar comic-cutscene__bar--bottom" aria-hidden="true"></div>
+        <div class="comic-cutscene__flash" aria-hidden="true"></div>
+        <div class="comic-cutscene__ui">
+          <div class="comic-cutscene__pips" aria-hidden="true"></div>
+          <div class="comic-cutscene__controls">
+            <span class="comic-cutscene__hint">KLIK / SPASI: LANJUT</span>
+            <button id="cutscene-skip-btn" class="pixel-btn pixel-btn--small comic-cutscene__skip" type="button">
+              LEWATI [ESC]
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="npc-dialogue" class="npc-dialogue" role="dialog" aria-modal="true" aria-label="Dialog karakter"
+        data-speaker="pm" hidden>
+        <div class="npc-dialogue__shade" aria-hidden="true"></div>
+        <div class="npc-dialogue__frame">
+          <div class="npc-dialogue__portrait-wrap" aria-hidden="true">
+            <canvas id="npc-dialogue-portrait" class="npc-dialogue__portrait" width="408" height="396"></canvas>
+          </div>
+          <div class="npc-dialogue__box">
+            <div class="npc-dialogue__header">
+              <strong id="npc-dialogue-name" class="npc-dialogue__name"></strong>
+            </div>
+            <p id="npc-dialogue-text" class="npc-dialogue__text"></p>
+            <div class="npc-dialogue__footer" aria-hidden="true">
+              <span class="npc-dialogue__hint">KLIK / SPASI / ENTER</span>
+              <span id="npc-dialogue-next" class="npc-dialogue__next"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+  <script defer src="src/config.js"></script>
+  <script defer src="assets/sprites/human-sprites.js"></script>
+  <script defer src="assets/sprites/human-transform-sprites.js"></script>
+  <script defer src="assets/sprites/knight-detransform-sprites.js"></script>
+  <script defer src="assets/sprites/knight-sprites.js"></script>
+  <script defer src="assets/sprites/monster-sprites.js"></script>
+  <script defer src="assets/sprites/motorcycle-sprites.js"></script>
+  <script defer src="assets/sprites/begal-sprites.js"></script>
+  <script defer src="assets/sprites/burning-tire-sprites.js"></script>
+  <script defer src="src/pixel-art.js"></script>
+  <script defer src="src/audio.js"></script>
+  <script defer src="src/hud.js"></script>
+  <script defer src="src/cutscene.js"></script>
+  <script defer src="src/dialogue.js"></script>
+  <script defer src="src/scene/sprite-setup.js"></script>
+  <script defer src="src/scene/visual-sync.js"></script>
+  <script defer src="src/scene/combat.js"></script>
+  <script defer src="src/scene/monster.js"></script>
+  <script defer src="src/scene/main-scene.js"></script>
+  <script defer src="src/dev-walkable.js"></script>
+  <script defer src="src/input.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,449 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+  const DOM = PG.dom;
+  const appState = PG.state;
+  const DASH_DOUBLE_TAP_MS = (PG.constants && PG.constants.DASH_DOUBLE_TAP_MS) || 260;
+  let lastDashTapLeft = 0;
+  let lastDashTapRight = 0;
+
+function clearAllInputs() {
+  lastDashTapLeft = 0;
+  lastDashTapRight = 0;
+  appState.keyLeft = false;
+  appState.keyRight = false;
+  appState.keyUp = false;
+  appState.keyDown = false;
+  appState.keyRun = false;
+  appState.keyJump = false;
+  appState.keyShoot = false;
+  appState.keyBlock = false;
+  appState.touchLeft = false;
+  appState.touchRight = false;
+  appState.touchRun = false;
+  appState.touchJump = false;
+  appState.touchShoot = false;
+  if (PG.activeScene && PG.activeScene.cancelKnightTeleportAim) {
+    PG.activeScene.cancelKnightTeleportAim();
+  }
+  if (PG.activeScene && PG.activeScene.cancelPistolAim) {
+    PG.activeScene.cancelPistolAim();
+  }
+}
+
+// Pelacakan keyboard langsung lewat window agar A/D/W/Spasi selalu responsif
+window.addEventListener('keydown', (event) => {
+  const code = event.code;
+  const key = (event.key || '').toLowerCase();
+
+  if ((event.ctrlKey || event.metaKey) && (code === 'KeyS' || key === 's')) {
+    event.preventDefault();
+    if (!event.repeat && PG.activeScene && PG.activeScene.saveGame) {
+      PG.activeScene.saveGame();
+    }
+    return;
+  }
+
+  if (PG.dialogue && PG.dialogue.isActive()) {
+    if (event.repeat) return;
+    if (
+      code === 'Space' ||
+      code === 'Enter' ||
+      code === 'KeyJ' ||
+      code === 'ArrowRight' ||
+      key === ' ' ||
+      key === 'enter' ||
+      key === 'j' ||
+      key === 'arrowright'
+    ) {
+      event.preventDefault();
+      PG.dialogue.advance();
+    }
+    return;
+  }
+
+  if (PG.cutscene && PG.cutscene.isActive()) {
+    if (event.repeat) return;
+    if (code === 'Escape' || key === 'escape') {
+      event.preventDefault();
+      PG.cutscene.skip();
+    } else if (
+      code === 'Space' ||
+      code === 'Enter' ||
+      code === 'KeyJ' ||
+      code === 'ArrowRight' ||
+      key === ' ' ||
+      key === 'enter' ||
+      key === 'j' ||
+      key === 'arrowright'
+    ) {
+      event.preventDefault();
+      PG.cutscene.advance();
+    }
+    return;
+  }
+
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    PG.devWalkable &&
+    PG.devWalkable.isOpen &&
+    PG.devWalkable.isOpen()
+  ) {
+    if (code === 'Equal' || code === 'NumpadAdd' || key === '+' || key === '=') {
+      event.preventDefault();
+      PG.devWalkable.zoomBy(1.25);
+      return;
+    }
+    if (code === 'Minus' || code === 'NumpadSubtract' || key === '-' || key === '_') {
+      event.preventDefault();
+      PG.devWalkable.zoomBy(1 / 1.25);
+      return;
+    }
+    if (code === 'Digit0' || code === 'Numpad0' || key === '0') {
+      event.preventDefault();
+      PG.devWalkable.resetZoom();
+      return;
+    }
+    if (!event.repeat && !event.shiftKey && (code === 'KeyZ' || key === 'z')) {
+      event.preventDefault();
+      PG.devWalkable.undo();
+      return;
+    }
+  }
+
+  if (
+    !event.repeat &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    (code === 'KeyV' || key === 'v') &&
+    PG.devWalkable &&
+    PG.devWalkable.isOpen &&
+    PG.devWalkable.isOpen()
+  ) {
+    event.preventDefault();
+    PG.devWalkable.togglePan();
+    return;
+  }
+
+  if (!event.repeat && (code === 'Escape' || code === 'KeyP' || key === 'escape' || key === 'p')) {
+    if (PG.devWalkable && PG.devWalkable.isOpen && PG.devWalkable.isOpen()) {
+      event.preventDefault();
+      PG.devWalkable.closeEditor(false);
+      return;
+    }
+    if (PG.activeScene && PG.activeScene.isPlaying) {
+      event.preventDefault();
+      if (
+        PG.activeScene.isPaused &&
+        PG.activeScene.pauseView === 'tutorial' &&
+        (code === 'Escape' || key === 'escape')
+      ) {
+        PG.activeScene.setPauseView('main');
+      } else {
+        PG.activeScene.togglePause();
+      }
+    }
+    return;
+  }
+
+  if (PG.activeScene && PG.activeScene.isPaused) {
+    if (!event.repeat && (code === 'Enter' || key === 'enter')) {
+      event.preventDefault();
+      if (PG.activeScene.pauseView === 'tutorial') {
+        PG.activeScene.setPauseView('main');
+      } else {
+        PG.activeScene.resumeGame();
+      }
+    }
+    return;
+  }
+
+  // Nonaktifkan semua tombol gerak & aksi player saat kamera fokus ke pengendara (player di luar layar)
+  // atau saat player sudah berhenti menunggu cutscene pembegalan dimulai.
+  if (
+    PG.activeScene &&
+    PG.activeScene.isPlaying &&
+    PG.activeScene.isPlayerControlLocked &&
+    PG.activeScene.isPlayerControlLocked()
+  ) {
+    if (code === 'Space' || key === ' ' || code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  if (code === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'arrowleft') {
+    appState.keyLeft = true;
+    if (!event.repeat && (code === 'KeyA' || key === 'a')) {
+      const now = performance.now();
+      if (now - lastDashTapLeft <= DASH_DOUBLE_TAP_MS) {
+        lastDashTapLeft = 0;
+        if (PG.activeScene && PG.activeScene.startDash) {
+          PG.activeScene.startDash(-1);
+        }
+      } else {
+        lastDashTapLeft = now;
+        lastDashTapRight = 0;
+      }
+    }
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'ArrowRight' || code === 'KeyD' || key === 'd' || key === 'arrowright') {
+    appState.keyRight = true;
+    if (!event.repeat && (code === 'KeyD' || key === 'd')) {
+      const now = performance.now();
+      if (now - lastDashTapRight <= DASH_DOUBLE_TAP_MS) {
+        lastDashTapRight = 0;
+        if (PG.activeScene && PG.activeScene.startDash) {
+          PG.activeScene.startDash(1);
+        }
+      } else {
+        lastDashTapRight = now;
+        lastDashTapLeft = 0;
+      }
+    }
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+    appState.keyRun = true;
+  } else if (code === 'ArrowUp' || code === 'KeyW' || key === 'w' || key === 'arrowup') {
+    appState.keyUp = true;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's' || key === 'arrowdown') {
+    appState.keyDown = true;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'KeyK' || key === 'k') {
+    appState.keyJump = true;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+    appState.keyBlock = true;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (
+    code === 'Space' ||
+    code === 'KeyJ' ||
+    code === 'KeyF' ||
+    code === 'KeyZ' ||
+    key === ' ' ||
+    key === 'j' ||
+    key === 'f' ||
+    key === 'z'
+  ) {
+    appState.keyShoot = true;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (code === 'Tab' || key === 'tab') {
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+    if (!event.repeat) {
+      PG.audio.ensureAudio();
+      PG.hud.switchWeapon();
+    }
+  } else if (!event.repeat && (code === 'Digit1' || key === '1')) {
+    PG.audio.ensureAudio();
+    PG.hud.switchWeapon('unarmed');
+  } else if (!event.repeat && (code === 'Digit2' || key === '2')) {
+    PG.audio.ensureAudio();
+    PG.hud.switchWeapon('knife');
+  } else if (!event.repeat && (code === 'Digit3' || key === '3')) {
+    PG.audio.ensureAudio();
+    PG.hud.switchWeapon('pistol');
+  } else if (!event.repeat && (code === 'CapsLock' || key === 'capslock')) {
+    PG.audio.ensureAudio();
+    PG.hud.toggleTransform();
+  } else if (!event.repeat && (code === 'KeyM' || key === 'm')) {
+    if (PG.activeScene && PG.activeScene.isPlaying) {
+      PG.audio.ensureAudio();
+      PG.activeScene.summonMonster();
+      event.preventDefault();
+    }
+  } else if (
+    !event.repeat &&
+    (code === 'KeyC' || key === 'c' || code === 'KeyE' || key === 'e') &&
+    PG.activeScene &&
+    PG.activeScene.isPlaying
+  ) {
+    if (PG.activeScene.inBedroom && PG.activeScene.tryExitBedroom && PG.activeScene.tryExitBedroom()) {
+      event.preventDefault();
+    } else if (
+      (code === 'KeyC' || key === 'c') &&
+      PG.activeScene.tryOpenRiderDialogue &&
+      PG.activeScene.tryOpenRiderDialogue()
+    ) {
+      event.preventDefault();
+    }
+  } else if ((code === 'Enter' || key === 'enter') && PG.activeScene && !PG.activeScene.isPlaying) {
+    PG.audio.ensureAudio();
+    PG.activeScene.startNewGame();
+  }
+});
+
+window.addEventListener('keyup', (event) => {
+  const code = event.code;
+  const key = (event.key || '').toLowerCase();
+
+  if (code === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'arrowleft') {
+    appState.keyLeft = false;
+  } else if (code === 'ArrowRight' || code === 'KeyD' || key === 'd' || key === 'arrowright') {
+    appState.keyRight = false;
+  } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+    appState.keyRun = false;
+  } else if (code === 'ArrowUp' || code === 'KeyW' || key === 'w' || key === 'arrowup') {
+    appState.keyUp = false;
+  } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's' || key === 'arrowdown') {
+    appState.keyDown = false;
+  } else if (code === 'KeyK' || key === 'k') {
+    appState.keyJump = false;
+  } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+    appState.keyBlock = false;
+    if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (
+    code === 'Space' ||
+    code === 'KeyJ' ||
+    code === 'KeyF' ||
+    code === 'KeyZ' ||
+    key === ' ' ||
+    key === 'j' ||
+    key === 'f' ||
+    key === 'z'
+  ) {
+    appState.keyShoot = false;
+  }
+});
+
+window.addEventListener('blur', clearAllInputs);
+
+DOM.startBtn.addEventListener('click', () => {
+  DOM.startBtn.blur();
+  PG.audio.ensureAudio();
+  if (PG.activeScene) {
+    PG.activeScene.startNewGame();
+  }
+});
+
+if (DOM.overlayLoadBtn) {
+  DOM.overlayLoadBtn.addEventListener('click', () => {
+    DOM.overlayLoadBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene && PG.activeScene.loadSavedGame) {
+      PG.activeScene.loadSavedGame();
+    }
+  });
+}
+
+if (DOM.pauseResumeBtn) {
+  DOM.pauseResumeBtn.addEventListener('click', () => {
+    DOM.pauseResumeBtn.blur();
+    if (PG.activeScene) {
+      PG.activeScene.resumeGame();
+    }
+  });
+}
+
+if (DOM.pauseLoadBtn) {
+  DOM.pauseLoadBtn.addEventListener('click', () => {
+    DOM.pauseLoadBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene && PG.activeScene.loadSavedGame) {
+      PG.activeScene.loadSavedGame();
+    }
+  });
+}
+
+if (DOM.pauseRestartBtn) {
+  DOM.pauseRestartBtn.addEventListener('click', () => {
+    DOM.pauseRestartBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene) {
+      PG.activeScene.startNewGame();
+    }
+  });
+}
+
+if (DOM.pauseTutorialBtn) {
+  DOM.pauseTutorialBtn.addEventListener('click', () => {
+    DOM.pauseTutorialBtn.blur();
+    if (PG.activeScene && PG.activeScene.setPauseView) {
+      PG.activeScene.setPauseView('tutorial');
+    }
+  });
+}
+
+if (DOM.pauseTutorialBackBtn) {
+  DOM.pauseTutorialBackBtn.addEventListener('click', () => {
+    DOM.pauseTutorialBackBtn.blur();
+    if (PG.activeScene && PG.activeScene.setPauseView) {
+      PG.activeScene.setPauseView('main');
+    }
+  });
+}
+
+if (DOM.devModeBtn) {
+  DOM.devModeBtn.addEventListener('click', () => {
+    DOM.devModeBtn.blur();
+    if (PG.devWalkable && PG.devWalkable.openEditor) {
+      PG.devWalkable.openEditor();
+    }
+  });
+}
+
+if (DOM.spawnMonsterBtn) {
+  DOM.spawnMonsterBtn.addEventListener('click', () => {
+    DOM.spawnMonsterBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene) {
+      PG.activeScene.summonMonster();
+    }
+  });
+}
+
+if (DOM.masterControlToggleBtn) {
+  DOM.masterControlToggleBtn.addEventListener('click', () => {
+    DOM.masterControlToggleBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.hud && PG.hud.toggleMasterControl) {
+      PG.hud.toggleMasterControl();
+    }
+  });
+}
+
+if (DOM.locationToggleBtn) {
+  DOM.locationToggleBtn.addEventListener('click', () => {
+    DOM.locationToggleBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.hud && PG.hud.toggleLocation) {
+      PG.hud.toggleLocation();
+    }
+  });
+}
+
+DOM.soundToggleBtn.addEventListener('click', () => {
+  DOM.soundToggleBtn.blur();
+  appState.soundEnabled = !appState.soundEnabled;
+  DOM.soundToggleBtn.textContent = appState.soundEnabled ? 'SFX: ON' : 'SFX: OFF';
+  DOM.soundToggleBtn.setAttribute('aria-pressed', String(appState.soundEnabled));
+  if (appState.soundEnabled) PG.audio.ensureAudio();
+});
+
+if (DOM.fullscreenToggleBtn) {
+  if (!document.fullscreenEnabled) {
+    DOM.fullscreenToggleBtn.hidden = true;
+  } else {
+    const syncFullscreenBtn = () => {
+      const isFs = Boolean(document.fullscreenElement);
+      DOM.fullscreenToggleBtn.textContent = isFs ? '✕ EXIT' : '⛶ FULL';
+      DOM.fullscreenToggleBtn.setAttribute('aria-pressed', String(isFs));
+    };
+
+    DOM.fullscreenToggleBtn.addEventListener('click', () => {
+      DOM.fullscreenToggleBtn.blur();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenBtn);
+    syncFullscreenBtn();
+  }
+}
+
+  PG.input = { clearAllInputs };
+})();

@@ -1,0 +1,375 @@
+(() => {
+  'use strict';
+  const PG = (window.PixelGunner = window.PixelGunner || {});
+  const C = PG.constants;
+  const DOM = PG.dom;
+  const appState = PG.state;
+  const playSfx = PG.audio.playSfx;
+
+  const WEAPON_ICONS = {
+    'normal:unarmed': '<img src="icon-unarmed.png" alt="" draggable="false">',
+    'normal:knife': '<img src="icon-knife.png" alt="" draggable="false">',
+    'normal:pistol': '<img src="icon-pistol.png" alt="" draggable="false">',
+    'knight:unarmed': '<img src="icon-knight-unarmed.png" alt="" draggable="false">',
+    'knight:sword': '<img src="icon-knight-sword.png" alt="" draggable="false">',
+  };
+  let lastWeaponIconKey = '';
+  let lastAmmoStr = '';
+  let lastAmmoVisible = null;
+  let lastAmmoState = '';
+  let lastShotsStr = '';
+  let lastHpStr = '';
+  let lastHpTier = '';
+  let lastHpRatio = '';
+  let lastHpMax = 0;
+  let lastKnightHpStr = '';
+  let lastKnightHpRatio = '';
+  let lastKnightHpVisible = null;
+  let lastKnightHpLocked = null;
+  let lastKillsStr = '';
+
+  function syncHud() {
+    const isKnight = appState.form === 'knight';
+    const isKnightSword = isKnight && appState.knightWeapon === 'sword';
+    const isKnife = appState.weapon === 'knife';
+    const isPistol = appState.weapon === 'pistol';
+    const weaponLabel = isKnight
+      ? isKnightSword
+        ? 'PEDANG'
+        : 'KOSONG'
+      : isKnife
+        ? 'PISAU'
+        : isPistol
+          ? 'PISTOL'
+          : 'KOSONG';
+    if (DOM.actionEl && DOM.actionEl.textContent !== appState.actionLabel) {
+      DOM.actionEl.textContent = appState.actionLabel;
+    }
+    if (DOM.weaponEl && DOM.weaponEl.textContent !== weaponLabel) {
+      DOM.weaponEl.textContent = weaponLabel;
+    }
+    const weaponIconKey = isKnight
+      ? `knight:${isKnightSword ? 'sword' : 'unarmed'}`
+      : `normal:${isKnife ? 'knife' : isPistol ? 'pistol' : 'unarmed'}`;
+    if (weaponIconKey !== lastWeaponIconKey) {
+      lastWeaponIconKey = weaponIconKey;
+      if (DOM.weaponIconEl) {
+        DOM.weaponIconEl.innerHTML = WEAPON_ICONS[weaponIconKey] || WEAPON_ICONS['normal:unarmed'];
+      }
+      if (DOM.weaponIndicatorEl) {
+        DOM.weaponIndicatorEl.classList.toggle('is-knight', isKnight);
+        DOM.weaponIndicatorEl.classList.toggle('is-asset', true);
+      }
+      if (DOM.weaponIndicatorNumEl) {
+        DOM.weaponIndicatorNumEl.textContent = isKnight
+          ? isKnightSword
+            ? '2'
+            : '1'
+          : isKnife
+            ? '2'
+            : isPistol
+              ? '3'
+              : '1';
+      }
+    }
+    if (DOM.weaponAmmoEl) {
+      const showAmmo = !isKnight && isPistol;
+      if (showAmmo !== lastAmmoVisible) {
+        lastAmmoVisible = showAmmo;
+        DOM.weaponAmmoEl.hidden = !showAmmo;
+      }
+      if (showAmmo) {
+        const isInfinite = Boolean(appState.masterControl);
+        const ammo = Math.max(0, appState.ammo);
+        const ammoStr = isInfinite ? '∞' : `${ammo}/${C.PISTOL_MAX_AMMO}`;
+        if (ammoStr !== lastAmmoStr) {
+          lastAmmoStr = ammoStr;
+          DOM.weaponAmmoEl.textContent = ammoStr;
+        }
+        const ammoState = isInfinite ? 'ok' : ammo === 0 ? 'empty' : ammo <= 3 ? 'low' : 'ok';
+        if (ammoState !== lastAmmoState) {
+          lastAmmoState = ammoState;
+          DOM.weaponAmmoEl.classList.toggle('is-empty', ammoState === 'empty');
+          DOM.weaponAmmoEl.classList.toggle('is-low', ammoState === 'low');
+        }
+      }
+    }
+    if (DOM.shotsEl) {
+      const shotsStr = String(appState.shotsCount);
+      if (shotsStr !== lastShotsStr) {
+        lastShotsStr = shotsStr;
+        DOM.shotsEl.textContent = shotsStr;
+      }
+    }
+    if (DOM.hpEl || DOM.hpBarFillEl) {
+      const clampedHp = Math.max(0, appState.hp);
+      const maxHp = isKnight ? C.KNIGHT_MAX_HP : C.PLAYER_MAX_HP;
+      const hpStr = String(clampedHp);
+      if (hpStr !== lastHpStr) {
+        lastHpStr = hpStr;
+        if (DOM.hpEl) DOM.hpEl.textContent = hpStr;
+        if (DOM.hpBarEl) DOM.hpBarEl.setAttribute('aria-valuenow', String(Math.round(clampedHp)));
+      }
+      const ratio = Math.min(1, clampedHp / maxHp);
+      const ratioStr = ratio.toFixed(3);
+      if (DOM.hpBarFillEl && ratioStr !== lastHpRatio) {
+        lastHpRatio = ratioStr;
+        DOM.hpBarFillEl.style.transform = `scaleX(${ratioStr})`;
+      }
+      if (DOM.hpBarEl && maxHp !== lastHpMax) {
+        lastHpMax = maxHp;
+        DOM.hpBarEl.setAttribute('aria-valuemax', String(maxHp));
+      }
+      const tier = appState.hp <= maxHp * 0.3 ? 'low' : appState.hp <= maxHp * 0.6 ? 'mid' : 'high';
+      if (tier !== lastHpTier) {
+        lastHpTier = tier;
+        if (DOM.hpEl) {
+          DOM.hpEl.classList.toggle('is-low', tier === 'low');
+          DOM.hpEl.classList.toggle('is-mid', tier === 'mid');
+        }
+        if (DOM.hpBarFillEl) {
+          DOM.hpBarFillEl.classList.toggle('is-low', tier === 'low');
+          DOM.hpBarFillEl.classList.toggle('is-mid', tier === 'mid');
+        }
+      }
+    }
+    if (DOM.knightHpGroupEl && (DOM.knightHpEl || DOM.knightHpBarFillEl)) {
+      const showKnightHp = !isKnight;
+      if (showKnightHp !== lastKnightHpVisible) {
+        lastKnightHpVisible = showKnightHp;
+        DOM.knightHpGroupEl.hidden = !showKnightHp;
+      }
+      if (showKnightHp) {
+        const displayKnightHp = Math.floor(Math.max(0, appState.knightHp));
+        const knightHpStr = String(displayKnightHp);
+        if (DOM.knightHpEl && knightHpStr !== lastKnightHpStr) {
+          lastKnightHpStr = knightHpStr;
+          DOM.knightHpEl.textContent = knightHpStr;
+        }
+        const knightRatio = Math.min(1, Math.max(0, appState.knightHp) / C.KNIGHT_MAX_HP);
+        const knightRatioStr = knightRatio.toFixed(3);
+        if (DOM.knightHpBarFillEl && knightRatioStr !== lastKnightHpRatio) {
+          lastKnightHpRatio = knightRatioStr;
+          DOM.knightHpBarFillEl.style.transform = `scaleX(${knightRatioStr})`;
+          if (DOM.knightHpBarEl) {
+            DOM.knightHpBarEl.setAttribute('aria-valuenow', String(displayKnightHp));
+          }
+        }
+        const isLocked = !appState.masterControl && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP;
+        if (isLocked !== lastKnightHpLocked) {
+          lastKnightHpLocked = isLocked;
+          if (DOM.knightHpEl) {
+            DOM.knightHpEl.classList.toggle('is-low', isLocked);
+          }
+          if (DOM.knightHpBarFillEl) {
+            DOM.knightHpBarFillEl.classList.toggle('is-low', isLocked);
+          }
+        }
+      }
+    }
+    if (DOM.killsEl) {
+      const killStr = String(appState.kills);
+      if (killStr !== lastKillsStr) {
+        lastKillsStr = killStr;
+        DOM.killsEl.textContent = killStr;
+      }
+    }
+  }
+
+  function resetHudCache() {
+    lastWeaponIconKey = '';
+    lastAmmoStr = '';
+    lastAmmoVisible = null;
+    lastAmmoState = '';
+    lastShotsStr = '';
+    lastHpStr = '';
+    lastHpTier = '';
+    lastHpRatio = '';
+    lastHpMax = 0;
+    lastKnightHpStr = '';
+    lastKnightHpRatio = '';
+    lastKnightHpVisible = null;
+    lastKnightHpLocked = null;
+    lastKillsStr = '';
+  }
+
+  function toggleTransform() {
+    if (
+      !PG.activeScene ||
+      PG.activeScene.isPaused ||
+      PG.activeScene.transformTimer > 0 ||
+      (PG.activeScene.isPlayerControlLocked && PG.activeScene.isPlayerControlLocked())
+    ) {
+      return;
+    }
+    const nextForm = appState.form === 'knight' ? 'normal' : 'knight';
+    if (nextForm === 'knight' && PG.activeScene.inBedroom && !appState.masterControl) {
+      if (PG.activeScene.showNotice) {
+        PG.activeScene.showNotice('Tidak perlu berubah di dalam kamar.');
+      }
+      playSfx('switch-unarmed');
+      return;
+    }
+    if (
+      !appState.masterControl &&
+      nextForm === 'knight' &&
+      PG.activeScene.isKnightTransformBlocked &&
+      PG.activeScene.isKnightTransformBlocked()
+    ) {
+      if (PG.activeScene.showEmergencyWarning) {
+        PG.activeScene.showEmergencyWarning('Knight Access Denied');
+      } else if (PG.activeScene.showNotice) {
+        PG.activeScene.showNotice('Knight Access Denied');
+      }
+      playSfx('switch-unarmed');
+      return;
+    }
+    if (!appState.masterControl && nextForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) {
+      const displayHp = Math.floor(Math.max(0, appState.knightHp));
+      const waitSec = Math.ceil(
+        (C.KNIGHT_MIN_TRANSFORM_HP - appState.knightHp) / C.KNIGHT_REGEN_PER_SEC,
+      );
+      if (PG.activeScene.showNotice) {
+        PG.activeScene.showNotice(
+          `HP Knight ${displayHp}/${C.KNIGHT_MIN_TRANSFORM_HP} (tunggu ${waitSec}d)`,
+        );
+      }
+      playSfx('switch-unarmed');
+      return;
+    }
+    PG.activeScene.startTransform(nextForm);
+  }
+
+  function switchWeapon(targetWeapon = null) {
+    if (
+      PG.activeScene &&
+      (PG.activeScene.isPaused ||
+        PG.activeScene.transformTimer > 0 ||
+        (PG.activeScene.isPlayerControlLocked && PG.activeScene.isPlayerControlLocked()))
+    ) {
+      return;
+    }
+    const order = ['unarmed', 'knife', 'pistol'];
+    const nextWeapon =
+      order.includes(targetWeapon)
+        ? targetWeapon
+        : order[(order.indexOf(appState.weapon) + 1) % order.length];
+    const wasKnight = appState.form === 'knight';
+    if (wasKnight) {
+      if (targetWeapon === 'pistol') {
+        if (PG.activeScene && PG.activeScene.showNotice) {
+          PG.activeScene.showNotice('Knight belum memiliki pistol');
+        }
+        playSfx('switch-unarmed');
+        return;
+      }
+      const nextKnightWeapon =
+        targetWeapon === 'knife'
+          ? 'sword'
+          : targetWeapon === 'unarmed'
+            ? 'unarmed'
+            : appState.knightWeapon === 'sword'
+              ? 'unarmed'
+              : 'sword';
+      if (nextKnightWeapon === appState.knightWeapon) return;
+      if (nextKnightWeapon === 'unarmed') {
+        if (PG.activeScene && PG.activeScene.beginKnightSwordSheathe && PG.activeScene.beginKnightSwordSheathe('unarmed')) {
+          playSfx('switch-unarmed');
+          return;
+        }
+        appState.knightWeapon = 'unarmed';
+        playSfx('switch-unarmed');
+      } else {
+        appState.knightWeapon = 'sword';
+        if (PG.activeScene && PG.activeScene.beginKnightSwordSummon) {
+          PG.activeScene.beginKnightSwordSummon();
+        }
+        playSfx('switch-knife');
+      }
+      syncHud();
+      return;
+    }
+    if (nextWeapon === appState.weapon) return;
+
+    const prevWeapon = appState.weapon;
+    if (PG.activeScene && prevWeapon === 'pistol' && nextWeapon !== 'pistol' && PG.activeScene.beginPistolHolster) {
+      if (PG.activeScene.beginPistolHolster(nextWeapon)) {
+        playSfx(nextWeapon === 'knife' ? 'switch-knife' : 'switch-unarmed');
+        return;
+      }
+    }
+    if (PG.activeScene && prevWeapon === 'knife' && nextWeapon !== 'knife' && PG.activeScene.beginKnifeSheathe) {
+      if (PG.activeScene.beginKnifeSheathe(nextWeapon)) {
+        playSfx(nextWeapon === 'pistol' ? 'switch-pistol' : 'switch-unarmed');
+        return;
+      }
+    }
+
+    appState.weapon = nextWeapon;
+    if (PG.activeScene) {
+      PG.activeScene.onWeaponChanged(prevWeapon);
+    }
+    playSfx(
+      nextWeapon === 'knife'
+        ? 'switch-knife'
+        : nextWeapon === 'pistol'
+          ? 'switch-pistol'
+          : 'switch-unarmed',
+    );
+    syncHud();
+  }
+
+
+  function toggleLocation() {
+    if (PG.activeScene && PG.activeScene.inBedroom) {
+      if (PG.activeScene.exitBedroomToCity) {
+        PG.activeScene.exitBedroomToCity();
+      }
+      return;
+    }
+    const locations = (C && C.LOCATIONS) || [
+      { id: 'city', label: 'KOTA MALAM', shortLabel: 'KOTA' },
+      { id: 'desert', label: 'GURUN SIANG', shortLabel: 'GURUN' },
+    ];
+    const curIdx = locations.findIndex((loc) => loc.id === appState.location);
+    const nextLoc = locations[(curIdx + 1) % locations.length];
+    appState.location = nextLoc.id;
+    if (DOM.locationToggleBtn) {
+      DOM.locationToggleBtn.textContent = `LOKASI: ${nextLoc.shortLabel}`;
+      DOM.locationToggleBtn.setAttribute('aria-label', `Lokasi saat ini: ${nextLoc.label}. Klik untuk mengganti.`);
+    }
+    if (PG.activeScene && PG.activeScene.applyLocation) {
+      PG.activeScene.applyLocation();
+    }
+    if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.showNotice) {
+      PG.activeScene.showNotice(`LOKASI: ${nextLoc.label}`);
+    }
+  }
+
+  function toggleMasterControl() {
+    appState.masterControl = !appState.masterControl;
+    if (DOM.masterControlToggleBtn) {
+      DOM.masterControlToggleBtn.textContent = appState.masterControl ? 'MASTER: ON' : 'MASTER: OFF';
+      DOM.masterControlToggleBtn.setAttribute('aria-pressed', String(appState.masterControl));
+      DOM.masterControlToggleBtn.classList.toggle('is-active', appState.masterControl);
+    }
+    syncHud();
+    if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.showNotice) {
+      PG.activeScene.showNotice(
+        appState.masterControl
+          ? 'MASTER CONTROL ON: Knight bebas & peluru tak terbatas'
+          : 'MASTER CONTROL OFF: Syarat Knight & peluru normal',
+      );
+    }
+  }
+
+  PG.hud = {
+    WEAPON_ICONS,
+    syncHud,
+    resetHudCache,
+    toggleTransform,
+    switchWeapon,
+    toggleLocation,
+    toggleMasterControl,
+  };
+})();
