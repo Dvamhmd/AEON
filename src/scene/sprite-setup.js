@@ -225,14 +225,13 @@
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const viewWorldW = safeW / zoom;
-      if (this.inBedroom || this.inKompleks) {
-        const roomW = this.inBedroom ? C.BEDROOM_WORLD_W : C.KOMPLEKS_WORLD_W;
-        const startX = this.inBedroom ? C.BEDROOM_START_X : C.KOMPLEKS_START_X;
+      if (this.inBedroom) {
+        const roomW = C.BEDROOM_WORLD_W;
         let roomTargetX;
         if (viewWorldW >= roomW) {
           roomTargetX = roomW * 0.5;
         } else {
-          const rawX = this.player ? this.player.x : startX;
+          const rawX = this.player ? this.player.x : C.BEDROOM_START_X;
           roomTargetX = Phaser.Math.Clamp(rawX, viewWorldW * 0.5, roomW - viewWorldW * 0.5);
         }
         if (snap || dt <= 0 || !Number.isFinite(this.cameraX)) {
@@ -250,14 +249,18 @@
         this.updateScrollingBackground();
         return;
       }
-      const LOOKAHEAD_RATIO = 0.25;
+      // Aturan kamera 30/70: karakter berada di 30% dari tepi belakang hadapan (70% jarak pandang ke depan)
+      const LOOKAHEAD_RATIO = 0.2;
       const isMotoFocus =
+        !this.inKompleks &&
         this.motorcycleSprite &&
         this.motorcycleSprite.visible &&
         (this.motorcyclePhase === 'camera-focus-ride' ||
           (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0));
       const dialogueLeash =
-        !isMotoFocus && this.getRiderDialogueLeash ? this.getRiderDialogueLeash() : null;
+        !this.inKompleks && !isMotoFocus && this.getRiderDialogueLeash
+          ? this.getRiderDialogueLeash()
+          : null;
       const isDialogueFocus = Boolean(dialogueLeash);
       const isLockedFocus = isMotoFocus || isDialogueFocus;
       const startedMotoReturn = Boolean(
@@ -279,21 +282,24 @@
         }
       }
       const hasActiveMonster = Boolean(
-        !isLockedFocus &&
+        !this.inKompleks &&
+          !isLockedFocus &&
           this.player &&
           this.monsterSprite &&
           this.monsterSprite.visible &&
           this.monsterState !== 'death',
       );
       const hasActiveBegal = Boolean(
-        !isLockedFocus &&
+        !this.inKompleks &&
+          !isLockedFocus &&
           !hasActiveMonster &&
           this.player &&
           this.hasActiveBegalEnemies &&
           this.hasActiveBegalEnemies(),
       );
       const hasTeleportKillHold = Boolean(
-        !isLockedFocus &&
+        !this.inKompleks &&
+          !isLockedFocus &&
           !hasActiveMonster &&
           !hasActiveBegal &&
           this.player &&
@@ -305,7 +311,7 @@
       let targetX;
       if (isMotoFocus) {
         // Posisikan pengendara motor sekitar 30% dari tepi belakang hadapan (30/70)
-        targetX = this.motorcycleSprite.x + this.motorcycleDir * (viewWorldW * 0.2);
+        targetX = this.motorcycleSprite.x + this.motorcycleDir * (viewWorldW * LOOKAHEAD_RATIO);
         this.cameraWalkHoldTimer = 0;
         this.cameraOffsetVel = 0;
       } else if (isDialogueFocus) {
@@ -376,23 +382,30 @@
           }
         }
 
-        // Posisikan karakter di ~25% dari sisi belakang hadapan (75% jarak pandang ke depan)
+        // Posisikan karakter di 30% dari sisi belakang hadapan (70% jarak pandang ke depan)
         targetX = this.player
           ? this.player.x + viewWorldW * this.cameraOffsetRatio
           : viewWorldW * 0.5;
       }
 
-      const minCityCamX =
-        !this.inBedroom &&
-        !this.inKompleks &&
+      let minCamX = -Infinity;
+      let maxCamX = Infinity;
+      if (this.inKompleks) {
+        if (viewWorldW >= C.KOMPLEKS_WORLD_W) {
+          minCamX = C.KOMPLEKS_WORLD_W * 0.5;
+          maxCamX = minCamX;
+        } else {
+          minCamX = viewWorldW * 0.5;
+          maxCamX = C.KOMPLEKS_WORLD_W - viewWorldW * 0.5;
+        }
+      } else if (
         PG.state &&
         PG.state.location === 'city' &&
         this.getCityKompleksReturnX
-          ? this.getCityKompleksReturnX() - 36 + viewWorldW * 0.5
-          : -Infinity;
-      if (targetX < minCityCamX) {
-        targetX = minCityCamX;
+      ) {
+        minCamX = this.getCityKompleksReturnX() - 36 + viewWorldW * 0.5;
       }
+      targetX = Phaser.Math.Clamp(targetX, minCamX, maxCamX);
 
       if (startedMotoReturn) {
         this.cameraReturnActive = true;
@@ -428,8 +441,9 @@
         }
       }
 
-      if (this.cameraX < minCityCamX) {
-        this.cameraX = minCityCamX;
+      const clampedCamX = Phaser.Math.Clamp(this.cameraX, minCamX, maxCamX);
+      if (clampedCamX !== this.cameraX) {
+        this.cameraX = clampedCamX;
         if (this.cameraReturnActive) {
           this.cameraReturnOffset = 0;
           this.cameraReturnVel = 0;
@@ -438,13 +452,14 @@
       }
 
       const cam = this.cameras.main;
+      const camY = this.inKompleks ? C.BASE_HEIGHT - (safeH * 0.5) / zoom : C.BASE_HEIGHT / 2;
       if (cam) {
-        this.cameraY = C.BASE_HEIGHT / 2;
+        this.cameraY = camY;
         cam.centerOn(this.cameraX, this.cameraY);
       }
 
       if (this.lightningFlash) {
-        this.lightningFlash.setPosition(this.cameraX, C.BASE_HEIGHT / 2);
+        this.lightningFlash.setPosition(this.cameraX, camY);
       }
 
       this.updateScrollingBackground();

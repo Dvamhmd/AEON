@@ -17,7 +17,7 @@
       this.cameraZoom = 1;
       this.cameraX = 160;
       this.cameraLookDir = 1;
-      this.cameraOffsetRatio = 0.25;
+      this.cameraOffsetRatio = 0.2;
       this.cameraOffsetVel = 0;
       this.cameraWalkHoldTimer = 0;
       this.monsterActive = C.MONSTER_ENABLED;
@@ -4142,7 +4142,7 @@
       this.playerStartX = Number.isFinite(p.startX) ? p.startX : px;
       this.cameraX = Number.isFinite(p.cameraX) ? p.cameraX : px;
       this.cameraLookDir = p.cameraLookDir === -1 ? -1 : 1;
-      this.cameraOffsetRatio = Number.isFinite(p.cameraOffsetRatio) ? p.cameraOffsetRatio : 0.25;
+      this.cameraOffsetRatio = Number.isFinite(p.cameraOffsetRatio) ? p.cameraOffsetRatio : 0.2;
       this.humanPistolPhase = p.humanPistolPhase || (appState.weapon === 'pistol' ? 'aiming' : 'idle');
       this.humanKnifePhase = p.humanKnifePhase || (appState.weapon === 'knife' ? 'ready' : 'idle');
       this.knightSwordPhase = p.knightSwordPhase || (appState.knightWeapon === 'sword' ? 'ready' : 'idle');
