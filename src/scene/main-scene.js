@@ -5232,13 +5232,18 @@
         this.bedroomIntroTimer = Math.max(0, this.bedroomIntroTimer - dt);
         if (this.bedroomIntroTimer === 0) {
           this.bedroomIntroPlayed = true;
-          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio');
-          if (PG.dialogue && PG.dialogue.BEDROOM_INTRO_LINES) {
-            PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, {
-              onComplete: () => {
-                if (this.showNotice) this.showNotice('Jalan ke pintu kanan untuk keluar [E]');
-              },
-            });
+          const finishIntro = () => {
+            this.stopPlayerMotionAndActions();
+            if (this.showNotice) this.showNotice('Jalan ke pintu kanan untuk keluar [E]');
+            const stageEl = document.getElementById('game-stage');
+            if (stageEl) stageEl.focus({ preventScroll: true });
+          };
+          if (PG.cutscene && PG.cutscene.playKosanCutscene) {
+            this.stopPlayerMotionAndActions();
+            PG.cutscene.playKosanCutscene(finishIntro);
+          } else if (PG.dialogue && PG.dialogue.BEDROOM_INTRO_LINES) {
+            if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio');
+            PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, { onComplete: finishIntro });
           }
         }
       }

@@ -957,18 +957,24 @@ kbd {
 
 /* Kilatan merah natural pada mata di scene klimaks (Panel 6) */
 .comic-eye-flare {
+  --eye-l-x: 57.9%;
+  --eye-l-y: 47.5%;
+  --eye-r-x: 69.9%;
+  --eye-r-y: 46.9%;
+  --eye-m-x: 63.9%;
+  --eye-m-y: 47.2%;
   position: absolute;
   inset: 0;
   pointer-events: none;
   mix-blend-mode: screen;
-  transform-origin: 63.9% 47.2%;
+  transform-origin: var(--eye-m-x) var(--eye-m-y);
   background:
-    radial-gradient(ellipse 3.2% 3.6% at 57.9% 47.5%, rgba(255, 225, 228, 0.72) 0%, rgba(255, 52, 68, 0.45) 42%, transparent 100%),
-    radial-gradient(ellipse 3.2% 3.6% at 69.9% 46.9%, rgba(255, 225, 228, 0.72) 0%, rgba(255, 52, 68, 0.45) 42%, transparent 100%),
-    radial-gradient(ellipse 9% 11% at 57.9% 47.5%, rgba(255, 36, 54, 0.42) 0%, rgba(220, 12, 32, 0.16) 52%, transparent 100%),
-    radial-gradient(ellipse 9% 11% at 69.9% 46.9%, rgba(255, 36, 54, 0.42) 0%, rgba(220, 12, 32, 0.16) 52%, transparent 100%),
-    radial-gradient(ellipse 34% 1.1% at 63.9% 47.2%, rgba(255, 195, 202, 0.6) 0%, rgba(255, 38, 56, 0.34) 40%, transparent 100%),
-    radial-gradient(ellipse 38% 3.8% at 63.9% 47.2%, rgba(255, 24, 44, 0.28) 0%, rgba(180, 0, 22, 0.1) 52%, transparent 100%);
+    radial-gradient(ellipse 3.2% 3.6% at var(--eye-l-x) var(--eye-l-y), rgba(255, 225, 228, 0.72) 0%, rgba(255, 52, 68, 0.45) 42%, transparent 100%),
+    radial-gradient(ellipse 3.2% 3.6% at var(--eye-r-x) var(--eye-r-y), rgba(255, 225, 228, 0.72) 0%, rgba(255, 52, 68, 0.45) 42%, transparent 100%),
+    radial-gradient(ellipse 9% 11% at var(--eye-l-x) var(--eye-l-y), rgba(255, 36, 54, 0.42) 0%, rgba(220, 12, 32, 0.16) 52%, transparent 100%),
+    radial-gradient(ellipse 9% 11% at var(--eye-r-x) var(--eye-r-y), rgba(255, 36, 54, 0.42) 0%, rgba(220, 12, 32, 0.16) 52%, transparent 100%),
+    radial-gradient(ellipse 34% 1.1% at var(--eye-m-x) var(--eye-m-y), rgba(255, 195, 202, 0.6) 0%, rgba(255, 38, 56, 0.34) 40%, transparent 100%),
+    radial-gradient(ellipse 38% 3.8% at var(--eye-m-x) var(--eye-m-y), rgba(255, 24, 44, 0.28) 0%, rgba(180, 0, 22, 0.1) 52%, transparent 100%);
   filter: blur(1px);
   animation: eyeFlarePulse 1100ms ease-in-out infinite alternate;
 }

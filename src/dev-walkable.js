@@ -4,6 +4,8 @@
   const C = PG.constants;
 
   const STORAGE_KEY = 'pixelGunner_bedroomWalkable_v1';
+  const DEFAULT_WALKABLE_RLE =
+    '0:80819,1:59,0:71,1:12,0:25,1:70,0:188,1:62,0:70,1:14,0:23,1:72,0:185,1:64,0:69,1:15,0:22,1:73,0:182,1:68,0:6,1:4,0:57,1:16,0:20,1:76,0:179,1:79,0:57,1:18,0:16,1:80,0:176,1:80,0:14,1:14,0:29,1:114,0:175,1:255,0:171,1:257,0:1,1:2,0:165,1:264,0:161,1:267,0:159,1:272,0:5,1:12,0:137,1:290,0:136,1:293,0:133,1:298,0:128,1:301,0:125,1:303,0:123,1:306,0:67,1:363,0:61,1:368,0:56,1:372,0:53,1:376,0:49,1:380,0:45,1:385,0:40,1:389,0:36,1:393,0:33,1:396,0:28,1:400,0:26,1:404,0:22,1:407,0:15,1:412,0:13,1:414,0:11,1:416,0:10,1:8103';
   const W = C.BEDROOM_WORLD_W;
   const H = C.BASE_HEIGHT;
   const SIZE = W * H;
@@ -52,6 +54,7 @@
   }
 
   function fillDefaultMask(mask) {
+    if (decodeRle(DEFAULT_WALKABLE_RLE, mask)) return;
     mask.fill(0);
     const bedLeft = C.BEDROOM_BED_MIN_X;
     const bedFrontY = C.BEDROOM_BED_MAX_Y;
@@ -181,7 +184,7 @@
   }
 
   function hasCustomMask() {
-    return state.hasCustom;
+    return true;
   }
 
   function isWalkable(x, y) {

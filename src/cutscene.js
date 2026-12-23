@@ -2,12 +2,15 @@
   'use strict';
   const PG = (window.PixelGunner = window.PixelGunner || {});
 
-  const COMIC_SRC = 'assets/cutscenes/begal-comic.jpg';
-  const IMG_W = 1500;
-  const IMG_H = 2000;
+  const BEGAL_COMIC_SRC = 'assets/cutscenes/begal-comic.jpg';
+  const BEGAL_IMG_W = 1500;
+  const BEGAL_IMG_H = 2000;
+  const KOSAN_COMIC_SRC = 'assets/cutscenes/kosan-comic.jpg';
+  const KOSAN_IMG_W = 1498;
+  const KOSAN_IMG_H = 2000;
   const EXIT_MS = 420;
 
-  // Tiap panel dipotong langsung dari 1 gambar komik (1500x2000) dengan polygon presisi
+  // Tiap panel dipotong langsung dari 1 gambar komik dengan polygon presisi
   // agar efek pop-out rambut & balon dialog tetap utuh tanpa tepi putih.
   const BEGAL_SCENES = [
     {
@@ -108,45 +111,164 @@
       ],
       sfx: 'climax-boom',
       redEyeFlare: true,
+      eyeFlare: {
+        lx: '57.9%',
+        ly: '47.5%',
+        rx: '69.9%',
+        ry: '46.9%',
+        mx: '63.9%',
+        my: '47.2%',
+      },
+    },
+  ];
+
+  const KOSAN_SCENES = [
+    {
+      id: 'kosan-establishing',
+      duration: 3000,
+      anim: 'wide-push',
+      accent: 'rgba(110, 155, 235, 0.34)',
+      pts: [
+        [71, 71],
+        [1426, 71],
+        [1426, 582],
+        [71, 582],
+      ],
+      sfx: 'kosan-night',
+    },
+    {
+      id: 'kosan-radio',
+      duration: 2800,
+      anim: 'slam-left',
+      accent: 'rgba(255, 145, 52, 0.46)',
+      pts: [
+        [71, 606],
+        [867, 606],
+        [768, 988],
+        [71, 988],
+      ],
+      sfx: 'radio-static',
+    },
+    {
+      id: 'kosan-awake',
+      duration: 2500,
+      anim: 'cut-right',
+      accent: 'rgba(120, 160, 225, 0.4)',
+      pts: [
+        [883, 606],
+        [1426, 606],
+        [1426, 988],
+        [785, 988],
+      ],
+      sfx: 'tension-tick',
+    },
+    {
+      id: 'kosan-turnoff',
+      duration: 2800,
+      anim: 'fog-approach',
+      accent: 'rgba(145, 178, 222, 0.36)',
+      pts: [
+        [71, 1012],
+        [1426, 1012],
+        [1426, 1425],
+        [71, 1425],
+      ],
+      sfx: 'radio-click',
+    },
+    {
+      id: 'kosan-door',
+      duration: 2600,
+      anim: 'snap-left',
+      accent: 'rgba(255, 128, 48, 0.42)',
+      pts: [
+        [71, 1449],
+        [693, 1449],
+        [598, 1928],
+        [71, 1928],
+      ],
+      sfx: 'door-grip',
+    },
+    {
+      id: 'kosan-redeyes',
+      duration: 3500,
+      anim: 'crimson-climax',
+      accent: 'rgba(255, 26, 48, 0.62)',
+      pts: [
+        [709, 1449],
+        [1426, 1449],
+        [1426, 1928],
+        [615, 1928],
+      ],
+      sfx: 'climax-boom',
+      redEyeFlare: true,
+      eyeFlare: {
+        lx: '42.4%',
+        ly: '40.6%',
+        rx: '63.6%',
+        ry: '40.7%',
+        mx: '53.0%',
+        my: '40.7%',
+      },
     },
   ];
 
   // Precompute bounding box & CSS polygon string once
-  const PREPARED_SCENES = BEGAL_SCENES.map((scene) => {
-    let minX = IMG_W;
-    let maxX = 0;
-    let minY = IMG_H;
-    let maxY = 0;
-    for (let i = 0; i < scene.pts.length; i += 1) {
-      const [x, y] = scene.pts[i];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-    const bw = maxX - minX;
-    const bh = maxY - minY;
-    const poly = scene.pts
-      .map(([x, y]) => `${(((x - minX) / bw) * 100).toFixed(2)}% ${(((y - minY) / bh) * 100).toFixed(2)}%`)
-      .join(', ');
-    return {
-      ...scene,
-      minX,
-      minY,
-      bw,
-      bh,
-      aspect: bw / bh,
-      clipPolygon: `polygon(${poly})`,
-      imgWidthPct: (IMG_W / bw) * 100,
-      imgHeightPct: (IMG_H / bh) * 100,
-      imgLeftPct: (-minX / bw) * 100,
-      imgTopPct: (-minY / bh) * 100,
-    };
+  function prepareScenes(rawScenes, imgW, imgH) {
+    return rawScenes.map((scene) => {
+      let minX = imgW;
+      let maxX = 0;
+      let minY = imgH;
+      let maxY = 0;
+      for (let i = 0; i < scene.pts.length; i += 1) {
+        const [x, y] = scene.pts[i];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      const bw = maxX - minX;
+      const bh = maxY - minY;
+      const poly = scene.pts
+        .map(([x, y]) => `${(((x - minX) / bw) * 100).toFixed(2)}% ${(((y - minY) / bh) * 100).toFixed(2)}%`)
+        .join(', ');
+      return {
+        ...scene,
+        minX,
+        minY,
+        bw,
+        bh,
+        aspect: bw / bh,
+        clipPolygon: `polygon(${poly})`,
+        imgWidthPct: (imgW / bw) * 100,
+        imgHeightPct: (imgH / bh) * 100,
+        imgLeftPct: (-minX / bw) * 100,
+        imgTopPct: (-minY / bh) * 100,
+      };
+    });
+  }
+
+  const CUTSCENE_DEFS = {
+    begal: {
+      src: BEGAL_COMIC_SRC,
+      label: 'Cutscene Pembegalan',
+      alt: 'Adegan komik pembegalan',
+      scenes: prepareScenes(BEGAL_SCENES, BEGAL_IMG_W, BEGAL_IMG_H),
+    },
+    kosan: {
+      src: KOSAN_COMIC_SRC,
+      label: 'Cutscene Kosan',
+      alt: 'Adegan komik pembuka di kosan',
+      scenes: prepareScenes(KOSAN_SCENES, KOSAN_IMG_W, KOSAN_IMG_H),
+    },
+  };
+
+  // Preload comic images so cutscenes open instantly without flicker
+  Object.values(CUTSCENE_DEFS).forEach((def) => {
+    const img = new Image();
+    img.src = def.src;
   });
 
-  // Preload comic image so first cutscene opens instantly without flicker
-  const preloadedImg = new Image();
-  preloadedImg.src = COMIC_SRC;
+  let currentDef = CUTSCENE_DEFS.begal;
 
   let active = false;
   let exiting = false;
@@ -188,6 +310,34 @@
     if (sfx === 'standoff') {
       audio.playTone(92, 0.75, 'triangle', 0.045, 58);
       audio.playNoiseBurst(0.28, 0.03, 520);
+    } else if (sfx === 'kosan-night') {
+      audio.playTone(74, 0.9, 'sine', 0.032, 62);
+      audio.playNoiseBurst(0.22, 0.038, 1650);
+      const id = setTimeout(() => {
+        if (!active || exiting) return;
+        audio.playNoiseBurst(0.14, 0.032, 1880);
+      }, 650);
+      sfxTimers.push(id);
+    } else if (sfx === 'radio-static') {
+      if (audio.playSfx) audio.playSfx('radio');
+      audio.playNoiseBurst(0.18, 0.055, 1950);
+      audio.playTone(138, 0.24, 'triangle', 0.045, 92);
+    } else if (sfx === 'radio-click') {
+      audio.playTone(320, 0.05, 'square', 0.045, 120);
+      audio.playNoiseBurst(0.05, 0.06, 2200);
+      const id = setTimeout(() => {
+        if (!active || exiting) return;
+        audio.playTone(84, 0.65, 'triangle', 0.038, 56);
+      }, 140);
+      sfxTimers.push(id);
+    } else if (sfx === 'door-grip') {
+      audio.playTone(195, 0.14, 'triangle', 0.05, 108);
+      audio.playNoiseBurst(0.07, 0.05, 2400);
+      const id = setTimeout(() => {
+        if (!active || exiting) return;
+        audio.playTone(98, 0.42, 'sine', 0.045, 48);
+      }, 260);
+      sfxTimers.push(id);
     } else if (sfx === 'impact-low') {
       audio.playTone(125, 0.24, 'sawtooth', 0.075, 42);
       audio.playNoiseBurst(0.14, 0.065, 920);
@@ -233,8 +383,9 @@
     pipsEl = rootEl.querySelector('.comic-cutscene__pips');
     skipBtnEl = rootEl.querySelector('#cutscene-skip-btn');
 
-    if (pipsEl && pipsEl.children.length !== PREPARED_SCENES.length) {
-      pipsEl.innerHTML = PREPARED_SCENES.map(
+    const scenes = currentDef.scenes;
+    if (pipsEl && pipsEl.children.length !== scenes.length) {
+      pipsEl.innerHTML = scenes.map(
         (_, idx) => `<span class="comic-cutscene__pip" data-idx="${idx}"></span>`,
       ).join('');
     }
@@ -277,7 +428,8 @@
 
   function showScene(idx) {
     if (!active || exiting) return;
-    const scene = PREPARED_SCENES[idx];
+    const scenes = currentDef.scenes;
+    const scene = scenes[idx];
     if (!scene) {
       finishCutscene();
       return;
@@ -285,8 +437,11 @@
     sceneIndex = idx;
     clearTimers();
 
-    if (panelImgEl.getAttribute('src') !== COMIC_SRC) {
-      panelImgEl.setAttribute('src', COMIC_SRC);
+    if (panelImgEl.getAttribute('src') !== currentDef.src) {
+      panelImgEl.setAttribute('src', currentDef.src);
+    }
+    if (panelImgEl.getAttribute('alt') !== currentDef.alt) {
+      panelImgEl.setAttribute('alt', currentDef.alt);
     }
 
     rootEl.style.setProperty('--scene-accent', scene.accent);
@@ -310,6 +465,14 @@
 
     if (eyeFlareEl) {
       eyeFlareEl.hidden = !scene.redEyeFlare;
+      if (scene.redEyeFlare && scene.eyeFlare) {
+        eyeFlareEl.style.setProperty('--eye-l-x', scene.eyeFlare.lx);
+        eyeFlareEl.style.setProperty('--eye-l-y', scene.eyeFlare.ly);
+        eyeFlareEl.style.setProperty('--eye-r-x', scene.eyeFlare.rx);
+        eyeFlareEl.style.setProperty('--eye-r-y', scene.eyeFlare.ry);
+        eyeFlareEl.style.setProperty('--eye-m-x', scene.eyeFlare.mx);
+        eyeFlareEl.style.setProperty('--eye-m-y', scene.eyeFlare.my);
+      }
     }
     if (scene.redEyeFlare) {
       triggerFlash(true);
@@ -322,7 +485,7 @@
 
     autoTimer = setTimeout(() => {
       if (!active || exiting) return;
-      if (sceneIndex < PREPARED_SCENES.length - 1) {
+      if (sceneIndex < currentDef.scenes.length - 1) {
         showScene(sceneIndex + 1);
       } else {
         finishCutscene();
@@ -354,8 +517,10 @@
     }, EXIT_MS);
   }
 
-  function playBegalCutscene(onComplete) {
+  function playCutscene(cutsceneKey, onComplete) {
     if (active) return false;
+    const def = CUTSCENE_DEFS[cutsceneKey] || CUTSCENE_DEFS.begal;
+    currentDef = def;
     if (!ensureElements()) {
       if (typeof onComplete === 'function') onComplete();
       return false;
@@ -367,6 +532,12 @@
     exiting = false;
     onCompleteCb = onComplete || null;
 
+    if (pipsEl && pipsEl.children.length !== def.scenes.length) {
+      pipsEl.innerHTML = def.scenes.map(
+        (_, idx) => `<span class="comic-cutscene__pip" data-idx="${idx}"></span>`,
+      ).join('');
+    }
+    rootEl.setAttribute('aria-label', def.label);
     rootEl.hidden = false;
     rootEl.classList.remove('is-exiting');
     void rootEl.offsetWidth;
@@ -376,9 +547,17 @@
     return true;
   }
 
+  function playBegalCutscene(onComplete) {
+    return playCutscene('begal', onComplete);
+  }
+
+  function playKosanCutscene(onComplete) {
+    return playCutscene('kosan', onComplete);
+  }
+
   function advance() {
     if (!active || exiting) return;
-    if (sceneIndex < PREPARED_SCENES.length - 1) {
+    if (sceneIndex < currentDef.scenes.length - 1) {
       showScene(sceneIndex + 1);
     } else {
       finishCutscene();
@@ -411,6 +590,7 @@
   PG.cutscene = {
     isActive,
     playBegalCutscene,
+    playKosanCutscene,
     advance,
     skip,
     reset,

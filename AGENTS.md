@@ -59,3 +59,7 @@ Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these ru
 ## 7. Story Context Trigger (`--story`)
 - When the user prompt includes `--story`, read [STORY_LORE.md](STORY_LORE.md) first (also packaged as workspace skill `.agents/skills/story-context/SKILL.md`) and follow its canon strictly. Do not load `STORY_LORE.md` on unrelated code tasks.
 
+## 8. Comic Cutscene Trigger (`--cutscene`)
+- When the user attaches a comic page image and includes `--cutscene`, follow workspace skill `.agents/skills/comic-cutscene/SKILL.md` to implement it via the shared sequential-panel overlay in `src/cutscene.js` (same format as `begal-comic.jpg` / `kosan-comic.jpg`).
+- Copy image to `assets/cutscenes/<slug>-comic.jpg`, measure exact dimensions + panel polygons + climax eye-flare `%` centers, register in `CUTSCENE_DEFS`, export `play<Name>Cutscene(onComplete)`, wire the scene trigger, and verify with `node --check` (`LF`).
+
