@@ -53,6 +53,9 @@
       if (this.humanDeathSprite && this.humanDeathSprite.visible) {
         return this.humanDeathSprite;
       }
+      if (this.humanDrinkSprite && this.humanDrinkSprite.visible) {
+        return this.humanDrinkSprite;
+      }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
       }
@@ -270,9 +273,16 @@
               this.humanTransformWalkSprite ||
               this.humanTransformRunSprite
         : null;
+      const useHumanDrinkSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanTransformSheet &&
+        Boolean(this.humanDrinkSprite) &&
+        this.isDrinking;
       const useHumanDashSheet =
         !isKnight &&
         !useHumanDeathSheet &&
+        !useHumanDrinkSheet &&
         Boolean(this.humanDashSprite) &&
         this.isDashing;
       const useHumanBlockSheet =
@@ -459,7 +469,9 @@
           ? this.humanDeathSprite
           : useHumanTransformSheet
             ? transformSprite
-            : useHumanDashSheet
+            : useHumanDrinkSheet
+              ? this.humanDrinkSprite
+              : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
               ? this.humanBlockSprite
@@ -521,6 +533,7 @@
         if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(false);
         if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
         if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
+        if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
         this.player.setVisible(false);
         return;
@@ -580,6 +593,7 @@
       if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(activeSprite === this.humanPunchWalkSprite);
       if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
       if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
+      if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
 
@@ -606,6 +620,7 @@
         activeSprite === this.humanKnifeCarrySprite ||
         activeSprite === this.humanPunchSprite ||
         activeSprite === this.humanPunchWalkSprite ||
+        activeSprite === this.humanDrinkSprite ||
         activeSprite === this.humanDeathSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
@@ -680,6 +695,25 @@
             scaleY = baseScale * igniteScale;
           } else {
             activeSprite.setAlpha(1);
+          }
+        } else if (useHumanDrinkSheet) {
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          // Efek tegukan tipis berirama (~3 tegukan selama 1.5 detik) pada frame meneguk (indeks 4)
+          const drinkFrame = Number(activeSprite.frame?.name ?? 0);
+          if (drinkFrame === 4) {
+            const gulp = Math.pow(Math.max(0, Math.sin(timeSec * Math.PI * 4.2)), 2);
+            scaleY = baseScale * (1 - gulp * 0.016);
+            scaleX = baseScale * (1 + gulp * 0.01);
+            angle = -this.facing * (0.4 + gulp * 1.4);
           }
         } else if (useHumanDashSheet) {
           offsetX = -this.facing * 4;

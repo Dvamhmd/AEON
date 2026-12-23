@@ -279,6 +279,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
     } else if (
       PG.activeScene.inBedroom &&
+      PG.activeScene.tryInteractBedroomGalon &&
+      PG.activeScene.tryInteractBedroomGalon()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inBedroom &&
       PG.activeScene.tryInteractBedroomRadio &&
       PG.activeScene.tryInteractBedroomRadio()
     ) {

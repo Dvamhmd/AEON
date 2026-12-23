@@ -63,18 +63,23 @@ Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these ru
 - When the user attaches a comic page image and includes `--cutscene`, follow workspace skill `.agents/skills/comic-cutscene/SKILL.md` to implement it via the shared sequential-panel overlay in `src/cutscene.js` (same format as `begal-comic.jpg` / `kosan-comic.jpg`).
 - Copy image to `assets/cutscenes/<slug>-comic.jpg`, measure exact dimensions + panel polygons + climax eye-flare `%` centers, register in `CUTSCENE_DEFS`, export `play<Name>Cutscene(onComplete)`, wire the scene trigger, and verify with `node --check` (`LF`).
 
-## 9. Interaction Indicator Template (Mandatory)
-For ALL new world-space text/keycap interaction prompts (doors, pickups, inspectables, radio, bed, wardrobe, NPC actions, etc.), reuse the shared `.interact-prompt` CSS template in `style.css` (do NOT create custom duplicate prompt styles):
-- **Font & style**: `Pixelify Sans` (`600`/`700`, loaded in `index.html`) — keeps unmistakable pixel-retro charm while staying cleaner/more readable than `Press Start 2P`. NEVER use `Press Start 2P` or glassy rounded pills (`border-radius: 999px`, `backdrop-filter: blur(...)`) for interaction prompts.
-- **Frame & states**: sharp `border-radius: 0`, `2px` pixel-bevel border + dark outer outline + inner highlight/bottom bevel, downward pixel pointer (`::after`), stepped bobbing (`talkBubbleBob 1.35s steps(6, end) infinite`), `z-index: 7`, `aria-disabled` toggled with proximity. Toggle `.is-near` for emerald active state (`#4ade80` border, keycap fill, glow, `cursor: pointer`, arrow nudge `▸`).
-- **Standard markup**:
-  ```html
-  <button type="button" class="interact-prompt" hidden>
-    <span class="interact-prompt__key">E</span>
-    <span class="interact-prompt__label">AKSI</span>
-    <span class="interact-prompt__arrow" aria-hidden="true">▸</span>
-  </button>
-  ```
-- Omit `__arrow` only if the action has no directional/transition feel; always keep `__key` + `__label` consistent.
+## 9. Interaction Indicator Trigger (`--interact`)
+- When the user prompt includes `--interact`, implement the interaction indicator using the existing project templates (do NOT create custom duplicate styles):
+- **Object/prop arrow indicator (default for inspectables like radio/galon)**:
+  - Render the downward pixel arrow (`depth: 2.5`) and near-glow ellipse (`depth: 2.49`) in Phaser Graphics so it stays behind the player's head, using the same `11×7` pixel grid (`p = 0.44`) and bobbing `(Math.sin((timeSec * Math.PI * 2) / 1.6) - 1) * 0.6`. Default far color is white (`O: 0x111318, W: 0xffffff, G: 0xe2e6ee`); when accessible/near (`isNear`), switch the arrow and glow to yellow (`W: 0xfacc15, G: 0xeab308`, outer glow `0xeab308` / inner `0xfacc15`).
+  - Reuse the transparent `.radio-arrow-indicator` button in `style.css` as the clickable hit-area (`z-index: 7`, toggle `.is-near` and `aria-disabled`).
+  - Hide arrow, glow, and hit-area on reset, location switch, room exit, and active cutscene/dialogue. If optional/repeatable and completed, dim alpha (`0.45` far / `0.65` near) and toggle `.is-done`.
+- **Text/keycap prompt (`.interact-prompt` — doors, transitions, or explicit labeled actions)**:
+  - **Font & style**: `Pixelify Sans` (`600`/`700`, loaded in `index.html`) — keeps unmistakable pixel-retro charm while staying cleaner/more readable than `Press Start 2P`. NEVER use `Press Start 2P` or glassy rounded pills (`border-radius: 999px`, `backdrop-filter: blur(...)`) for interaction prompts.
+  - **Frame & states**: sharp `border-radius: 0`, `2px` pixel-bevel border + dark outer outline + inner highlight/bottom bevel, downward pixel pointer (`::after`), stepped bobbing (`talkBubbleBob 1.35s steps(6, end) infinite`), `z-index: 7`, `aria-disabled` toggled with proximity. Toggle `.is-near` for yellow active state (`#facc15` border, keycap fill, glow, `cursor: pointer`, arrow nudge `▸`).
+  - **Standard markup**:
+    ```html
+    <button type="button" class="interact-prompt" hidden>
+      <span class="interact-prompt__key">E</span>
+      <span class="interact-prompt__label">AKSI</span>
+      <span class="interact-prompt__arrow" aria-hidden="true">▸</span>
+    </button>
+    ```
+  - Omit `__arrow` only if the action has no directional/transition feel; always keep `__key` + `__label` consistent.
 - **Completed conversation state (`.is-done`)**: Once an optional/repeatable NPC conversation has been completed, keep its indicator visible but semi-transparent by toggling `.is-done` (for `.talk-indicator`: `opacity: 0.42`, near `0.55`, hover `0.72`, softened glow) so players can distinguish completed talks without removing replayability.
 

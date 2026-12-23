@@ -149,6 +149,11 @@
       this.isExitingKompleks = false;
       this.isExitingCity = false;
       this.bedroomDoorEl = null;
+      this.bedroomGalonEl = null;
+      this.bedroomGalonArrowGfx = null;
+      this.bedroomGalonGlowGfx = null;
+      this.isDrinking = false;
+      this.drinkAnimTimer = 0;
       this.bedroomRadioEl = null;
       this.bedroomRadioArrowGfx = null;
       this.bedroomRadioGlowGfx = null;
@@ -364,6 +369,59 @@
           S.HUMAN_TRANSFORM_RUN_FRAME_H,
           S.HUMAN_TRANSFORM_RUN_ORIGIN_Y,
         );
+      }
+
+      // Sprite sheet animasi minum air dari galon (11 frame 68x104, hadap default kiri)
+      this.humanDrinkSprite = null;
+      if (S.HUMAN_DRINK_SHEET_DATA_URI) {
+        const attachHumanDrink = () => {
+          if (this.humanDrinkSprite || !this.textures.exists('human_drink')) return;
+          if (!this.anims.exists('human-drink')) {
+            const frameCount = S.HUMAN_DRINK_FRAME_COUNT || 11;
+            const frames = [];
+            for (let i = 0; i < frameCount; i += 1) {
+              // Tahan pose meneguk (frame indeks 4 = gambar #12) selama 1.5 detik sebelum tangan turun
+              frames.push({
+                key: 'human_drink',
+                frame: i,
+                duration: i === 4 ? 1500 : 125,
+              });
+            }
+            this.anims.create({
+              key: 'human-drink',
+              frames,
+              repeat: 0,
+            });
+          }
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_drink', 0);
+          spr.setOrigin(0.5, S.HUMAN_DRINK_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === 1);
+          spr.setVisible(false);
+          spr.on('animationcomplete', (anim) => {
+            if (anim && anim.key === 'human-drink') {
+              this.isDrinking = false;
+              this.drinkAnimTimer = 0;
+            }
+          });
+          this.humanDrinkSprite = spr;
+        };
+        if (this.textures.exists('human_drink')) {
+          attachHumanDrink();
+        } else {
+          const drinkImg = new Image();
+          drinkImg.onload = () => {
+            if (!this.textures.exists('human_drink')) {
+              this.textures.addSpriteSheet('human_drink', drinkImg, {
+                frameWidth: S.HUMAN_DRINK_FRAME_W,
+                frameHeight: S.HUMAN_DRINK_FRAME_H,
+              });
+            }
+            attachHumanDrink();
+          };
+          drinkImg.src = S.HUMAN_DRINK_SHEET_DATA_URI;
+        }
       }
 
       // Sprite sheet peralihan transformasi Knight -> Manusia (20 frame/baris: diam, jalan, lari; hadap default kiri)
@@ -3071,6 +3129,7 @@
           (PG.dialogue && PG.dialogue.isActive()) ||
           this.begalCutscenePending ||
           this.isExitingBedroom ||
+          this.isDrinking ||
           (this.inBedroom && !this.bedroomIntroPlayed && this.bedroomIntroTimer > 0) ||
           this.isPlayerOffscreenForMoto(),
       );
@@ -3227,6 +3286,15 @@
       this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
+      if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+      if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+      this.isDrinking = false;
+      this.drinkAnimTimer = 0;
+      if (this.humanDrinkSprite) {
+        this.humanDrinkSprite.anims.stop();
+        this.humanDrinkSprite.setFrame(0);
+      }
       if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
       if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
@@ -4090,6 +4158,11 @@
       this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
+      if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+      if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+      this.isDrinking = false;
+      this.drinkAnimTimer = 0;
       if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
       if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
@@ -4207,7 +4280,184 @@
 
     isNearBedroomDoor() {
       if (!this.inBedroom || !this.player) return false;
-      return this.player.x >= C.BEDROOM_DOOR_TRIGGER_X;
+      if (this.playerGroundY > C.BEDROOM_DOOR_MAX_Y) return false;
+      return (
+        this.player.x >= C.BEDROOM_DOOR_TRIGGER_X ||
+        (this.playerGroundY > C.BEDROOM_GALON_MAX_Y &&
+          this.player.x >= C.BEDROOM_DOOR_TRIGGER_X - 8)
+      );
+    }
+
+    drawBedroomArrowGfx(gfx, isNear) {
+      if (!gfx || gfx._isNear === isNear) return;
+      gfx._isNear = isNear;
+      gfx.clear();
+      const grid = [
+        'OOOOOOOOOOO',
+        'OWWWWWWWWGO',
+        '.OWWWWWWGO.',
+        '..OWWWWGO..',
+        '...OWWGO...',
+        '....OGO....',
+        '.....O.....',
+      ];
+      const colors = isNear
+        ? { O: 0x111318, W: 0xfacc15, G: 0xeab308 }
+        : { O: 0x111318, W: 0xffffff, G: 0xe2e6ee };
+      const p = 0.44;
+      const w = grid[0].length * p;
+      const h = grid.length * p;
+      for (let r = 0; r < grid.length; r += 1) {
+        for (let c = 0; c < grid[r].length; c += 1) {
+          const ch = grid[r][c];
+          if (colors[ch] === undefined) continue;
+          gfx.fillStyle(colors[ch], 1);
+          gfx.fillRect(c * p - w * 0.5, r * p - h, p, p);
+        }
+      }
+    }
+
+    ensureBedroomGalonArrowGfx() {
+      if (!this.bedroomGalonGlowGfx) {
+        const glow = this.add.graphics();
+        glow.setDepth(2.49);
+        glow.fillStyle(0xeab308, 0.24);
+        glow.fillEllipse(0, -1.6, 8.6, 6.2);
+        glow.fillStyle(0xfacc15, 0.38);
+        glow.fillEllipse(0, -1.6, 6.2, 4.4);
+        glow.setVisible(false);
+        this.bedroomGalonGlowGfx = glow;
+      }
+      if (!this.bedroomGalonArrowGfx) {
+        const gfx = this.add.graphics();
+        gfx.setDepth(2.5);
+        this.drawBedroomArrowGfx(gfx, false);
+        gfx.setVisible(false);
+        this.bedroomGalonArrowGfx = gfx;
+      }
+      return this.bedroomGalonArrowGfx;
+    }
+
+    ensureBedroomGalonEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.bedroomGalonEl && this.bedroomGalonEl.parentNode === stageEl) {
+        return this.bedroomGalonEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'radio-arrow-indicator bedroom-galon-indicator';
+      btn.setAttribute('aria-label', 'Periksa galon');
+      btn.hidden = true;
+      const handleGalonInteract = (event) => {
+        if (!this.canInteractBedroomGalon() || !this.isNearBedroomGalon()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.startBedroomGalonDrink();
+      };
+      btn.addEventListener('pointerdown', handleGalonInteract);
+      btn.addEventListener('click', handleGalonInteract);
+      stageEl.appendChild(btn);
+      this.bedroomGalonEl = btn;
+      return btn;
+    }
+
+    canInteractBedroomGalon() {
+      return Boolean(
+        this.inBedroom &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingBedroom &&
+          !this.isDrinking &&
+          this.bedroomIntroPlayed &&
+          appState.form !== 'knight' &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+    }
+
+    tryInteractBedroomGalon() {
+      if (!this.canInteractBedroomGalon() || !this.isNearBedroomGalon()) return false;
+      return this.startBedroomGalonDrink();
+    }
+
+    startBedroomGalonDrink() {
+      if (!this.canInteractBedroomGalon()) return false;
+      this.facing = C.BEDROOM_GALON_X >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      this.isDrinking = true;
+      this.drinkAnimTimer = ((S.HUMAN_DRINK_FRAME_COUNT || 11) - 1) * 0.125 + 1.5 + 0.25;
+      this.wasPlayerControlLocked = true;
+      if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
+      if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+      if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+      if (this.humanDrinkSprite && this.anims.exists('human-drink')) {
+        this.humanDrinkSprite.setVisible(true);
+        this.humanDrinkSprite.setFrame(0);
+        this.humanDrinkSprite.play('human-drink', true);
+      }
+      return true;
+    }
+
+    isNearBedroomGalon() {
+      if (!this.inBedroom || !this.player) return false;
+      const x = this.player.x;
+      const y = this.playerGroundY;
+      if (x < C.BEDROOM_GALON_X - C.BEDROOM_GALON_MAX_DX || x >= C.BEDROOM_DOOR_TRIGGER_X) {
+        return false;
+      }
+      // Di sisi kiri/depan galon (jauh dari pintu), beri toleransi Y lebih longgar
+      const maxY = x < C.BEDROOM_DOOR_TRIGGER_X - 8 ? C.BEDROOM_GALON_MAX_Y + 6 : C.BEDROOM_GALON_MAX_Y;
+      return y <= maxY;
+    }
+
+    syncBedroomGalonPrompt() {
+      if (!this.canInteractBedroomGalon()) {
+        if (this.bedroomGalonEl && !this.bedroomGalonEl.hidden) {
+          this.bedroomGalonEl.hidden = true;
+        }
+        if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+        if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+        return;
+      }
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.BEDROOM_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.BEDROOM_GALON_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.BEDROOM_GALON_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
+        if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+        if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+        return;
+      }
+      const isNear = this.isNearBedroomGalon();
+      const arrowGfx = this.ensureBedroomGalonArrowGfx();
+      const timeSec = (this.time ? this.time.now : performance.now()) * 0.001;
+      const bobOffset = (Math.sin((timeSec * Math.PI * 2) / 1.6) - 1) * 0.6;
+      const arrowY = C.BEDROOM_GALON_PROMPT_Y + bobOffset;
+      if (arrowGfx) {
+        this.drawBedroomArrowGfx(arrowGfx, isNear);
+        arrowGfx.setPosition(C.BEDROOM_GALON_X, arrowY);
+        arrowGfx.setAlpha(1);
+        arrowGfx.setVisible(true);
+      }
+      if (this.bedroomGalonGlowGfx) {
+        this.bedroomGalonGlowGfx.setPosition(C.BEDROOM_GALON_X, arrowY);
+        this.bedroomGalonGlowGfx.setAlpha(1);
+        this.bedroomGalonGlowGfx.setVisible(isNear);
+      }
+      const el = this.ensureBedroomGalonEl();
+      if (!el) return;
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-near', isNear);
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      if (el.hidden) {
+        el.hidden = false;
+      }
     }
 
     syncBedroomDoorPrompt() {
@@ -4258,9 +4508,9 @@
       if (!this.bedroomRadioGlowGfx) {
         const glow = this.add.graphics();
         glow.setDepth(2.49);
-        glow.fillStyle(0x22c55e, 0.22);
+        glow.fillStyle(0xeab308, 0.24);
         glow.fillEllipse(0, -1.6, 8.6, 6.2);
-        glow.fillStyle(0x4ade80, 0.34);
+        glow.fillStyle(0xfacc15, 0.38);
         glow.fillEllipse(0, -1.6, 6.2, 4.4);
         glow.setVisible(false);
         this.bedroomRadioGlowGfx = glow;
@@ -4268,31 +4518,7 @@
       if (!this.bedroomRadioArrowGfx) {
         const gfx = this.add.graphics();
         gfx.setDepth(2.5);
-        const grid = [
-          'OOOOOOOOOOO',
-          'OWWWWWWWWGO',
-          '.OWWWWWWGO.',
-          '..OWWWWGO..',
-          '...OWWGO...',
-          '....OGO....',
-          '.....O.....',
-        ];
-        const colors = {
-          O: 0x111318,
-          W: 0xffffff,
-          G: 0xe2e6ee,
-        };
-        const p = 0.44;
-        const w = grid[0].length * p;
-        const h = grid.length * p;
-        for (let r = 0; r < grid.length; r += 1) {
-          for (let c = 0; c < grid[r].length; c += 1) {
-            const ch = grid[r][c];
-            if (colors[ch] === undefined) continue;
-            gfx.fillStyle(colors[ch], 1);
-            gfx.fillRect(c * p - w * 0.5, r * p - h, p, p);
-          }
-        }
+        this.drawBedroomArrowGfx(gfx, false);
         gfx.setVisible(false);
         this.bedroomRadioArrowGfx = gfx;
       }
@@ -4407,6 +4633,7 @@
       const arrowY = C.BEDROOM_RADIO_PROMPT_Y + bobOffset;
       const doneAlpha = this.bedroomRadioDone ? (isNear ? 0.65 : 0.45) : 1;
       if (arrowGfx) {
+        this.drawBedroomArrowGfx(arrowGfx, isNear);
         arrowGfx.setPosition(C.BEDROOM_RADIO_X, arrowY);
         arrowGfx.setAlpha(doneAlpha);
         arrowGfx.setVisible(true);
@@ -4755,6 +4982,9 @@
       if (!this.inBedroom || this.isExitingBedroom) return;
       this.isExitingBedroom = true;
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
+      if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+      if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
       if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
       if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
@@ -6025,6 +6255,17 @@
         }
       }
 
+      if (this.isDrinking) {
+        this.drinkAnimTimer = Math.max(0, this.drinkAnimTimer - dt);
+        if (this.drinkAnimTimer <= 0) {
+          this.isDrinking = false;
+          if (this.humanDrinkSprite) {
+            this.humanDrinkSprite.anims.stop();
+            this.humanDrinkSprite.setFrame(0);
+          }
+        }
+      }
+
       const controlLocked = this.isPlayerControlLocked();
       if (controlLocked && !this.wasPlayerControlLocked) {
         this.stopPlayerMotionAndActions();
@@ -6073,6 +6314,7 @@
           }
           if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
+            this.syncBedroomGalonPrompt();
             this.syncBedroomRadioIndicator();
           } else {
             this.syncKompleksHomePrompt();
@@ -6147,6 +6389,7 @@
         if (this.inBedroom || this.inKompleks) {
           if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
+            this.syncBedroomGalonPrompt();
             this.syncBedroomRadioIndicator();
           } else {
             this.syncKompleksHomePrompt();
@@ -6782,6 +7025,7 @@
         }
         if (this.inBedroom) {
           this.syncBedroomDoorPrompt();
+          this.syncBedroomGalonPrompt();
           this.syncBedroomRadioIndicator();
         } else {
           this.syncKompleksHomePrompt();
