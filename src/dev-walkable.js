@@ -144,7 +144,7 @@
     }, 1800);
   }
 
-  function saveToStorage() {
+  function saveToStorage(silent = false) {
     try {
       const payload = {
         mode: 'bedroom_walkable',
@@ -155,10 +155,10 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       state.hasCustom = true;
       state.dirty = false;
-      toast('Area kamar tersimpan!');
+      if (!silent) toast('Area kamar tersimpan!');
       return true;
     } catch {
-      toast('Gagal menyimpan area');
+      if (!silent) toast('Gagal menyimpan area');
       return false;
     }
   }
@@ -221,14 +221,18 @@
   function resolvePosition(prevX, prevY, nextX, nextY) {
     const cx = Math.max(FOOT_RX, Math.min(W - 1 - FOOT_RX, nextX));
     const cy = Math.max(0, Math.min(H - 1, nextY));
-    if (isFootprintWalkable(cx, cy)) return { x: cx, y: cy, blockedX: false, blockedY: false };
+    const clampedX = Math.abs(cx - nextX) > 0.001;
+    const clampedY = Math.abs(cy - nextY) > 0.001;
+    if (isFootprintWalkable(cx, cy)) {
+      return { x: cx, y: cy, blockedX: clampedX, blockedY: clampedY };
+    }
     if (isFootprintWalkable(cx, prevY)) {
       const edgeY = advanceToEdge(cx, prevY, cx, cy).y;
-      return { x: cx, y: edgeY, blockedX: false, blockedY: true };
+      return { x: cx, y: edgeY, blockedX: clampedX, blockedY: true };
     }
     if (isFootprintWalkable(prevX, cy)) {
       const edgeX = advanceToEdge(prevX, cy, cx, cy).x;
-      return { x: edgeX, y: cy, blockedX: true, blockedY: false };
+      return { x: edgeX, y: cy, blockedX: true, blockedY: clampedY };
     }
     if (isFootprintWalkable(prevX, prevY)) {
       const edgeX = advanceToEdge(prevX, prevY, cx, prevY).x;
@@ -236,8 +240,8 @@
       return {
         x: edgeX,
         y: edgeY,
-        blockedX: Math.abs(edgeX - cx) > 0.01,
-        blockedY: Math.abs(edgeY - cy) > 0.01,
+        blockedX: Math.abs(edgeX - nextX) > 0.01,
+        blockedY: Math.abs(edgeY - nextY) > 0.01,
       };
     }
     // Jika MC terlanjur di luar area hijau (atau sebagian kaki keluar), cari posisi valid terdekat

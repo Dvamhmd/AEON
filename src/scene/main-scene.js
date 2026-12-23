@@ -165,6 +165,7 @@
       this.player.setOrigin(0.5, 1);
       this.player.setCollideWorldBounds(false);
       this.player.body.setAllowGravity(false);
+      this.player.body.moves = false;
       this.player.body.setSize(12, 27).setOffset(9, 7);
       this.player.play('player-idle');
 
@@ -5551,24 +5552,35 @@
       this.playerVy = vy;
       const walkMinY = this.inBedroom ? C.BEDROOM_MIN_Y : C.ROAD_MIN_Y;
       const walkMaxY = this.inBedroom ? C.BEDROOM_MAX_Y : C.ROAD_MAX_Y;
+      const prevX = this.player.x;
+      const rawNextX = prevX + vx * dt;
       const prevPlayerGroundY = this.playerGroundY;
-      this.playerGroundY = Phaser.Math.Clamp(this.playerGroundY + vy * dt, walkMinY, walkMaxY);
+      const rawNextGroundY = this.playerGroundY + vy * dt;
+      this.playerGroundY = Phaser.Math.Clamp(rawNextGroundY, walkMinY, walkMaxY);
+      if ((rawNextGroundY <= walkMinY && vy < 0) || (rawNextGroundY >= walkMaxY && vy > 0)) {
+        vy = 0;
+      }
       if (!this.isPlayerDying && this.inBedroom) {
-        const prevX = this.player.body
-          ? this.player.x - (this.player.body.x - this.player.body.prev.x)
-          : this.player.x;
-        let nextX = Phaser.Math.Clamp(this.player.x, C.BEDROOM_MIN_X, C.BEDROOM_MAX_X);
+        let nextX = Phaser.Math.Clamp(rawNextX, C.BEDROOM_MIN_X, C.BEDROOM_MAX_X);
         if (PG.devWalkable && PG.devWalkable.hasCustomMask && PG.devWalkable.hasCustomMask()) {
           const resolved = PG.devWalkable.resolvePosition(
             prevX,
             prevPlayerGroundY,
-            this.player.x,
+            rawNextX,
             this.playerGroundY,
           );
           nextX = resolved.x;
           this.playerGroundY = resolved.y;
-          if (resolved.blockedX) vx = 0;
-          if (resolved.blockedY) vy = 0;
+          if (resolved.blockedX) {
+            if (Math.abs(nextX - prevX) < 0.05) nextX = prevX;
+            vx = 0;
+          }
+          if (resolved.blockedY) {
+            if (Math.abs(this.playerGroundY - prevPlayerGroundY) < 0.05) {
+              this.playerGroundY = prevPlayerGroundY;
+            }
+            vy = 0;
+          }
         } else {
           const bedLeft = C.BEDROOM_BED_MIN_X - C.BEDROOM_BED_PLAYER_RX;
           const bedFrontY = C.BEDROOM_BED_MAX_Y;
@@ -5612,51 +5624,68 @@
               }
             }
           }
-          if ((nextX <= C.BEDROOM_MIN_X && vx < 0) || (nextX >= C.BEDROOM_MAX_X && vx > 0)) {
+          // Cegah ping-pong saat sudah menempel tepat di tepi tempat tidur atau batas ruangan
+          if (
+            this.playerGroundY < bedFrontY - 0.5 &&
+            Math.abs(nextX - bedLeft) <= 0.5 &&
+            vx > 0
+          ) {
+            vx = 0;
+          } else if (
+            this.playerGroundY < bedFrontY - 0.5 &&
+            Math.abs(nextX - getBedRight(this.playerGroundY)) <= 0.5 &&
+            vx < 0
+          ) {
+            vx = 0;
+          }
+          if (
+            nextX > bedLeft + 0.5 &&
+            nextX < getBedRight(this.playerGroundY) - 0.5 &&
+            Math.abs(this.playerGroundY - bedFrontY) <= 0.5 &&
+            vy < 0
+          ) {
+            vy = 0;
+          }
+          if (
+            (rawNextX <= C.BEDROOM_MIN_X && vx < 0) ||
+            (rawNextX >= C.BEDROOM_MAX_X && vx > 0)
+          ) {
             vx = 0;
           }
         }
-        const dx = nextX - this.player.x;
-        if (dx !== 0) {
+        if (nextX !== prevX) {
           this.player.setX(nextX);
-          if (this.player.body) {
-            this.player.body.x += dx;
-            this.player.body.prev.x += dx;
-          }
         }
       } else if (!this.isPlayerDying) {
         this.riderLeashNoticeTimer = Math.max(0, (this.riderLeashNoticeTimer || 0) - dt);
-        const prevPx = this.player.x;
+        const preResolveY = this.playerGroundY;
         const resolved = this.resolveCharacterCollision(
-          prevPx,
-          this.playerGroundY,
+          rawNextX,
+          preResolveY,
           8.5,
           4.5,
           'player',
           vx > 0 ? -1 : vx < 0 ? 1 : 0,
         );
-        if (resolved.x !== prevPx) {
-          this.player.setX(resolved.x);
-          if (this.player.body) {
-            this.player.body.x += resolved.x - prevPx;
-            this.player.body.prev.x += resolved.x - prevPx;
-          }
+        let nextX = resolved.x;
+        if ((nextX < rawNextX - 0.001 && vx > 0) || (nextX > rawNextX + 0.001 && vx < 0)) {
+          vx = 0;
+        }
+        if (
+          (resolved.y < preResolveY - 0.001 && vy > 0) ||
+          (resolved.y > preResolveY + 0.001 && vy < 0)
+        ) {
+          vy = 0;
         }
         this.playerGroundY = resolved.y;
 
         const leash = this.getRiderDialogueLeash();
         if (leash) {
-          const clampedX = Phaser.Math.Clamp(this.player.x, leash.minX, leash.maxX);
-          const wasClamped = clampedX !== this.player.x;
-          const pushingOut = (clampedX <= leash.minX && vx < 0) || (clampedX >= leash.maxX && vx > 0);
-          if (wasClamped) {
-            const dx = clampedX - this.player.x;
-            this.player.setX(clampedX);
-            if (this.player.body) {
-              this.player.body.x += dx;
-              this.player.body.prev.x += dx;
-            }
-          }
+          const clampedX = Phaser.Math.Clamp(nextX, leash.minX, leash.maxX);
+          const wasClamped = clampedX !== nextX;
+          const pushingOut =
+            (clampedX <= leash.minX + 0.5 && vx < 0) || (clampedX >= leash.maxX - 0.5 && vx > 0);
+          nextX = clampedX;
           if (wasClamped || pushingOut) {
             if (pushingOut) {
               vx = 0;
@@ -5667,7 +5696,11 @@
             }
           }
         }
+        if (nextX !== prevX) {
+          this.player.setX(nextX);
+        }
       }
+      this.playerVy = vy;
       this.player.setVelocity(vx, 0);
       this.player.setFlipX(this.facing === -1);
 

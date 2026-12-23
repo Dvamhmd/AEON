@@ -38,8 +38,24 @@ window.addEventListener('keydown', (event) => {
 
   if ((event.ctrlKey || event.metaKey) && (code === 'KeyS' || key === 's')) {
     event.preventDefault();
-    if (!event.repeat && PG.activeScene && PG.activeScene.saveGame) {
-      PG.activeScene.saveGame();
+    if (!event.repeat) {
+      const inDevEdit = Boolean(
+        PG.devWalkable && PG.devWalkable.isOpen && PG.devWalkable.isOpen(),
+      );
+      const areaSaved = inDevEdit ? Boolean(PG.devWalkable.saveToStorage(true)) : false;
+      const gameSaved =
+        PG.activeScene && PG.activeScene.saveGame ? Boolean(PG.activeScene.saveGame()) : false;
+      if (inDevEdit && PG.activeScene && PG.activeScene.showSaveToast) {
+        if (areaSaved && gameSaved) {
+          PG.activeScene.showSaveToast('Area & progress tersimpan!');
+        } else if (areaSaved) {
+          PG.activeScene.showSaveToast('Area kamar tersimpan!');
+        } else if (gameSaved) {
+          PG.activeScene.showSaveToast('Progress tersimpan, area gagal disimpan');
+        } else {
+          PG.activeScene.showSaveToast('Gagal menyimpan area & progress');
+        }
+      }
     }
     return;
   }
