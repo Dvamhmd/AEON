@@ -4332,12 +4332,14 @@
       btn.innerHTML =
         '<img class="talk-indicator__img" src="assets/ui/talk-indicator.png" alt="" draggable="false">';
       btn.hidden = true;
-      btn.addEventListener('pointerdown', (event) => {
-        if (!this.isNearVendor()) return;
+      const handleVendorInteract = (event) => {
+        if (!this.canTalkToVendor() || !this.isVendorInTalkRange()) return;
         event.preventDefault();
         event.stopPropagation();
-        this.tryOpenVendorDialogue();
-      });
+        this.openVendorDialogue();
+      };
+      btn.addEventListener('pointerdown', handleVendorInteract);
+      btn.addEventListener('click', handleVendorInteract);
       stageEl.appendChild(btn);
       this.vendorTalkEl = btn;
       return btn;
@@ -4364,8 +4366,17 @@
       return dx <= maxDx && dy <= maxDy;
     }
 
+    isVendorInTalkRange() {
+      const enterDx = C.KOMPLEKS_VENDOR_TALK_MAX_DX;
+      const enterDy = C.KOMPLEKS_VENDOR_TALK_MAX_DY;
+      return this.isNearVendor(
+        this.vendorGreeted ? enterDx + 4 : enterDx,
+        this.vendorGreeted ? enterDy + 3 : enterDy,
+      );
+    }
+
     tryOpenVendorDialogue() {
-      if (!this.canTalkToVendor() || !this.isNearVendor()) return false;
+      if (!this.canTalkToVendor() || !this.isVendorInTalkRange()) return false;
       return this.openVendorDialogue();
     }
 
@@ -4389,12 +4400,7 @@
 
     syncVendorTalkIndicator(dt = 0) {
       const canShow = this.canTalkToVendor();
-      const enterDx = C.KOMPLEKS_VENDOR_TALK_MAX_DX;
-      const enterDy = C.KOMPLEKS_VENDOR_TALK_MAX_DY;
-      const isNear = canShow && this.isNearVendor(
-        this.vendorGreeted ? enterDx + 4 : enterDx,
-        this.vendorGreeted ? enterDy + 3 : enterDy,
-      );
+      const isNear = canShow && this.isVendorInTalkRange();
       this.vendorGreeted = isNear;
       if (this.vendorSprite) {
         if (this.vendorSprite.anims && this.vendorSprite.anims.isPlaying) {
