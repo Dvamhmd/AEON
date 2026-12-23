@@ -115,7 +115,7 @@
       sy: 0,
       sw: 408,
       sh: 396,
-      flipX: false,
+      flipX: true,
     };
   }
 
