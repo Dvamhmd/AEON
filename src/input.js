@@ -284,6 +284,12 @@ window.addEventListener('keydown', (event) => {
     ) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryOpenVendorDialogue &&
+      PG.activeScene.tryOpenVendorDialogue()
+    ) {
+      event.preventDefault();
+    } else if (
       (code === 'KeyC' || key === 'c') &&
       PG.activeScene.tryOpenRiderDialogue &&
       PG.activeScene.tryOpenRiderDialogue()

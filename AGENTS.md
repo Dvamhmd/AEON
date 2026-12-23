@@ -76,4 +76,5 @@ For ALL new world-space text/keycap interaction prompts (doors, pickups, inspect
   </button>
   ```
 - Omit `__arrow` only if the action has no directional/transition feel; always keep `__key` + `__label` consistent.
+- **Completed conversation state (`.is-done`)**: Once an optional/repeatable NPC conversation has been completed, keep its indicator visible but semi-transparent by toggling `.is-done` (for `.talk-indicator`: `opacity: 0.42`, near `0.55`, hover `0.72`, softened glow) so players can distinguish completed talks without removing replayability.
 

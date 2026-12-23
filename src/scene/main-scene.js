@@ -154,6 +154,7 @@
       this.vendorShadow = null;
       this.vendorTalkEl = null;
       this.vendorGreeted = false;
+      this.vendorDialogueDone = false;
       this.vendorAnimPos = 0;
       this.vendorAnimFrame = 0;
     }
@@ -3217,6 +3218,7 @@
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      this.vendorDialogueDone = false;
       this.syncVendorVisibility();
       appState.weapon = 'unarmed';
       appState.knightWeapon = 'unarmed';
@@ -3648,6 +3650,7 @@
           inBedroom: Boolean(this.inBedroom),
           inKompleks: Boolean(this.inKompleks),
           bedroomIntroPlayed: Boolean(this.bedroomIntroPlayed),
+          vendorDialogueDone: Boolean(this.vendorDialogueDone),
           monsterActive: Boolean(this.monsterActive),
           monster:
             this.monsterActive && this.monsterSprite && this.monsterSprite.visible
@@ -4063,6 +4066,7 @@
       this.inBedroom = Boolean(w.inBedroom);
       this.inKompleks = !this.inBedroom && Boolean(w.inKompleks);
       this.bedroomIntroPlayed = w.inBedroom ? Boolean(w.bedroomIntroPlayed) : true;
+      this.vendorDialogueDone = Boolean(w.vendorDialogueDone);
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
@@ -4332,6 +4336,7 @@
         if (!this.isNearVendor()) return;
         event.preventDefault();
         event.stopPropagation();
+        this.tryOpenVendorDialogue();
       });
       stageEl.appendChild(btn);
       this.vendorTalkEl = btn;
@@ -4357,6 +4362,29 @@
       const dx = Math.abs(this.player.x - this.vendorSprite.x);
       const dy = Math.abs(this.playerGroundY - this.vendorSprite.y);
       return dx <= maxDx && dy <= maxDy;
+    }
+
+    tryOpenVendorDialogue() {
+      if (!this.canTalkToVendor() || !this.isNearVendor()) return false;
+      return this.openVendorDialogue();
+    }
+
+    openVendorDialogue() {
+      if (!this.canTalkToVendor() || !PG.dialogue || !PG.dialogue.BAKSO_DIALOGUE_LINES) return false;
+      this.facing = this.vendorSprite.x >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      if (this.vendorTalkEl) {
+        this.vendorTalkEl.hidden = true;
+      }
+      return PG.dialogue.open(PG.dialogue.BAKSO_DIALOGUE_LINES, {
+        isKnight: appState.form === 'knight',
+        onComplete: () => {
+          this.vendorDialogueDone = true;
+          this.syncVendorTalkIndicator(0);
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        },
+      });
     }
 
     syncVendorTalkIndicator(dt = 0) {
@@ -4408,6 +4436,7 @@
       el.style.left = `${Math.round(screenX)}px`;
       el.style.top = `${Math.round(screenY)}px`;
       el.classList.add('is-near');
+      el.classList.toggle('is-done', Boolean(this.vendorDialogueDone));
       el.setAttribute('aria-disabled', 'false');
       if (el.hidden) {
         el.hidden = false;

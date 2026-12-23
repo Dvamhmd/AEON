@@ -24,6 +24,18 @@
     { speaker: 'pm', name: 'PENGENDARA MOTOR', text: '....' },
     { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'Terima kasih, orang asing. Hati-hati juga di sini.' },
   ];
+  const BAKSO_DIALOGUE_LINES = [
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Malem, Mas... masih aja keluar jam segini.' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Belum tutup, Pak?' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Nanggung, Mas. Paling bentar lagi beres-beres.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Kompleks sekarang jam sembilan aja udah sepi... pada takut berita orang hilang itu.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Padahal ya, Mas, kalau dipikir-pikir... di depan komplek juga sering ada begal.' },
+    { speaker: 'mc', name: 'Player', text: 'Iya. Makanya Bapak juga jangan kemaleman.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Haha, iya Mas. Nyari rezeki aja. Mas sendiri mau ke jalan besar?' },
+    { speaker: 'mc', name: 'Player', text: 'Ada urusan sebentar.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Hati-hati ya, Mas. Kalau pulang nanti masih buka, mampir aja.' },
+  ];
 
   const portraitCache = {};
 
@@ -56,6 +68,17 @@
       return {
         key: 'radio',
         src: null,
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'bakso') {
+      return {
+        key: 'bakso',
+        src: 'assets/ui/portrait-bakso.png',
         sx: 0,
         sy: 0,
         sw: 408,
@@ -264,6 +287,7 @@
   PG.dialogue = {
     BEDROOM_INTRO_LINES,
     RIDER_DIALOGUE_LINES,
+    BAKSO_DIALOGUE_LINES,
     open,
     advance,
     close,
