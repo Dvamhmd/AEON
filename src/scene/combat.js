@@ -2242,7 +2242,10 @@
       }
       this.player.setVelocity(0, 0);
       this.playerVy = 0;
-      this.playerInvulnTimer = Math.max(this.playerInvulnTimer, this.teleportStrikeActive ? 0.8 : 0.42);
+      this.teleportInvulnTimer = Math.max(
+        this.teleportInvulnTimer || 0,
+        this.teleportStrikeActive ? 0.8 : 0.42,
+      );
 
       const fromDepthOffset = (fromY - C.ROAD_MIN_Y) * 0.01;
       const flipRight = this.facing === 1;

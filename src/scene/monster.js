@@ -598,7 +598,15 @@
     },
 
     damagePlayer(amount, attacker = null) {
-      if (!this.isPlaying || this.isPlayerDying || this.isTeleporting || this.playerInvulnTimer > 0) return;
+      if (
+        !this.isPlaying ||
+        this.isPlayerDying ||
+        this.isTeleporting ||
+        this.playerInvulnTimer > 0 ||
+        this.teleportInvulnTimer > 0
+      ) {
+        return;
+      }
       if (this.isBlocking && this.transformTimer <= 0) {
         if (attacker && attacker.sprite && attacker.sprite.visible) {
           const dx = attacker.sprite.x - this.player.x;
@@ -699,6 +707,9 @@
     },
 
     updateMonster(dt) {
+      if (this.teleportInvulnTimer > 0) {
+        this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
+      }
       // Update invulnerability blink on player
       const isArmorBreaking =
         this.transformTimer > 0 && this.transformMode === 'armor-break';
@@ -706,15 +717,25 @@
         this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
         if (!isArmorBreaking && !this.isTeleporting) {
           const activePlayer = this.getActiveDisplaySprite();
+          if (this._lastBlinkSprite && this._lastBlinkSprite !== activePlayer) {
+            if (this._lastBlinkSprite.alpha < 1) this._lastBlinkSprite.setAlpha(1);
+            this._lastBlinkSprite = null;
+          }
           if (activePlayer) {
             if (this.playerInvulnTimer > 0) {
               activePlayer.setAlpha(Math.floor(this.playerInvulnTimer * 18) % 2 === 0 ? 0.5 : 1);
+              this._lastBlinkSprite = activePlayer;
             } else {
               activePlayer.setAlpha(1);
+              this._lastBlinkSprite = null;
             }
           }
         }
       } else if (!isArmorBreaking && !this.isTeleporting) {
+        if (this._lastBlinkSprite) {
+          if (this._lastBlinkSprite.alpha < 1) this._lastBlinkSprite.setAlpha(1);
+          this._lastBlinkSprite = null;
+        }
         const activePlayer = this.getActiveDisplaySprite();
         if (activePlayer && activePlayer.alpha < 1) activePlayer.setAlpha(1);
       }

@@ -2096,6 +2096,8 @@
       this.monsterRespawnTimer = 0;
       this.monsterFlashTimer = 0;
       this.playerInvulnTimer = 0;
+      this.teleportInvulnTimer = 0;
+      this._lastBlinkSprite = null;
       this.monsterShadow = this.add.image(0, C.GROUND_Y + 1, 'monster_ground_shadow').setScale(0.76, 0.62).setAlpha(0.85).setDepth(3).setVisible(false);
       this.monsterDarkAura = null;
       this.monsterHpBg = this.add.rectangle(0, 0, 32, 4, 0x090b12, 0.85).setDepth(10).setVisible(false);
@@ -3133,6 +3135,8 @@
       appState.kills = 0;
       appState.actionLabel = 'SIAGA';
       this.playerInvulnTimer = 0;
+      this.teleportInvulnTimer = 0;
+      this._lastBlinkSprite = null;
       this.shootAnimTimer = 0;
       this.fireCooldown = 0;
       this.coyoteTimer = 0;
@@ -5291,6 +5295,9 @@
         this.playerShadow.setAlpha(0.86 * shadowScale);
         this.updateCamera(dt);
         if (this.inBedroom) {
+          if (this.teleportInvulnTimer > 0) {
+            this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
+          }
           this.syncBedroomDoorPrompt();
         } else {
           this.updateMonster(dt);
@@ -5912,6 +5919,25 @@
       }
 
       if (this.inBedroom) {
+        if (this.teleportInvulnTimer > 0) {
+          this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
+        }
+        if (this.playerInvulnTimer > 0) {
+          this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
+        }
+        if (this._lastBlinkSprite && this._lastBlinkSprite.alpha < 1) {
+          this._lastBlinkSprite.setAlpha(1);
+          this._lastBlinkSprite = null;
+        }
+        const activeBedroomSprite = this.getActiveDisplaySprite();
+        if (
+          activeBedroomSprite &&
+          activeBedroomSprite.alpha < 1 &&
+          !(this.transformTimer > 0 && this.transformMode === 'armor-break') &&
+          !this.isTeleporting
+        ) {
+          activeBedroomSprite.setAlpha(1);
+        }
         this.syncBedroomDoorPrompt();
       } else {
         this.updateMonster(dt);
