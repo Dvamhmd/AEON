@@ -4077,8 +4077,8 @@
       }
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'bedroom-door-prompt';
-      btn.textContent = 'KELUAR [E]';
+      btn.className = 'interact-prompt bedroom-door-prompt';
+      btn.innerHTML = '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">KELUAR</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
       btn.hidden = true;
       btn.addEventListener('pointerdown', (event) => {
         if (!this.isNearBedroomDoor()) return;

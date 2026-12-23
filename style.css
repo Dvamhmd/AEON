@@ -139,7 +139,7 @@ body {
 }
 
 .bg-layer[data-location="bedroom"] {
-  background: #0d1018;
+  background: #070a12;
 }
 
 .bg-layer[data-location="bedroom"] .bg-sky,
@@ -149,49 +149,164 @@ body {
 
 .bg-layer[data-location="bedroom"] .bg-bedroom-img {
   display: block;
+  filter: brightness(0.76) contrast(1.06) saturate(0.8);
 }
 
-.bedroom-door-prompt {
+.game-stage:has(.bg-layer[data-location="bedroom"]) canvas {
+  filter: brightness(0.76) contrast(1.06) saturate(0.8);
+}
+
+.game-stage:has(.bg-layer[data-location="bedroom"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 80% 74% at 50% 56%,
+      rgb(6 10 22 / 0) 0%,
+      rgb(5 8 18 / 0.18) 76%,
+      rgb(3 6 14 / 0.38) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgb(6 10 22 / 0.20) 0%,
+      rgb(10 15 30 / 0.08) 50%,
+      rgb(6 10 22 / 0.14) 100%
+    );
+}
+
+.interact-prompt {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 7;
-  padding: 6px 10px;
-  border: 2px solid #cbd5e1;
-  background: rgb(11 16 26 / 0.88);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 5px;
+  border: 2px solid #94a3b8;
+  border-radius: 0;
+  background: #101726;
   color: #e2e8f0;
-  font-family: 'Press Start 2P', 'Courier New', monospace;
-  font-size: clamp(7px, 1.35vh, 10px);
-  line-height: 1.2;
-  letter-spacing: 0.04em;
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  font-size: clamp(12px, 2.05vh, 16px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 #05080f;
   white-space: nowrap;
   cursor: default;
   pointer-events: none;
   transform: translate(-50%, -100%);
-  box-shadow: 0 3px 0 #05080f, 0 6px 14px rgb(0 0 0 / 0.55);
-  animation: talkBubbleBob 1.3s ease-in-out infinite;
-  transition: border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.14),
+    inset 0 -2px 0 rgb(0 0 0 / 0.45),
+    0 0 0 2px #05080f,
+    0 5px 0 1px rgb(5 8 15 / 0.85);
+  animation: talkBubbleBob 1.35s steps(6, end) infinite;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 
-.bedroom-door-prompt[hidden] {
+.interact-prompt::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
+  background: #101726;
+  border-right: 2px solid #94a3b8;
+  border-bottom: 2px solid #94a3b8;
+  transform: translateX(-50%) rotate(45deg);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.interact-prompt__key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45em;
+  height: 1.45em;
+  padding: 0 2px;
+  border: 2px solid #64748b;
+  border-radius: 0;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 0.86em;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-shadow: none;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 #0b1120;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.interact-prompt__arrow {
+  display: inline-block;
+  font-size: 0.9em;
+  color: #94a3b8;
+  text-shadow: 0 2px 0 #05080f;
+  transform: translateX(0);
+  transition: transform 140ms steps(2, end), color 140ms ease;
+}
+
+.interact-prompt[hidden] {
   display: none;
 }
 
-.bedroom-door-prompt.is-near {
+.interact-prompt.is-near {
   cursor: pointer;
   pointer-events: auto;
   border-color: #4ade80;
-  color: #86efac;
+  color: #dcfce7;
+  background: #0d241c;
   box-shadow:
-    0 0 8px rgb(74 222 128 / 0.85),
-    0 0 18px rgb(34 197 94 / 0.55),
-    0 3px 0 #05080f;
+    inset 0 2px 0 rgb(134 239 172 / 0.24),
+    inset 0 -2px 0 #051610,
+    0 0 0 2px #05080f,
+    0 0 12px rgb(74 222 128 / 0.5),
+    0 5px 0 1px rgb(5 8 15 / 0.9);
 }
 
-.bedroom-door-prompt.is-near:hover,
-.bedroom-door-prompt.is-near:focus-visible {
-  color: #dcfce7;
+.interact-prompt.is-near::after {
+  background: #0d241c;
+  border-right-color: #4ade80;
+  border-bottom-color: #4ade80;
+}
+
+.interact-prompt.is-near .interact-prompt__key {
+  background: #4ade80;
+  border-color: #bbf7d0;
+  color: #052e16;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.45),
+    inset 0 -2px 0 #16a34a;
+}
+
+.interact-prompt.is-near .interact-prompt__arrow {
+  color: #86efac;
+  transform: translateX(2px);
+}
+
+.interact-prompt.is-near:hover,
+.interact-prompt.is-near:focus-visible {
+  color: #ffffff;
+  border-color: #86efac;
+  box-shadow:
+    inset 0 2px 0 rgb(220 252 231 / 0.35),
+    inset 0 -2px 0 #051610,
+    0 0 0 2px #05080f,
+    0 0 16px rgb(74 222 128 / 0.72),
+    0 5px 0 1px rgb(5 8 15 / 0.9);
   outline: none;
+}
+
+.interact-prompt.is-near:hover .interact-prompt__arrow,
+.interact-prompt.is-near:focus-visible .interact-prompt__arrow {
+  transform: translateX(4px);
 }
 
 .bedroom-fade {
