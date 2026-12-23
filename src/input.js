@@ -278,9 +278,21 @@ window.addEventListener('keydown', (event) => {
     if (PG.activeScene.inBedroom && PG.activeScene.tryExitBedroom && PG.activeScene.tryExitBedroom()) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inBedroom &&
+      PG.activeScene.tryInteractBedroomRadio &&
+      PG.activeScene.tryInteractBedroomRadio()
+    ) {
+      event.preventDefault();
+    } else if (
       PG.activeScene.inKompleks &&
       PG.activeScene.tryExitKompleks &&
       PG.activeScene.tryExitKompleks()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryEnterHomeFromKompleks &&
+      PG.activeScene.tryEnterHomeFromKompleks()
     ) {
       event.preventDefault();
     } else if (
@@ -290,12 +302,29 @@ window.addEventListener('keydown', (event) => {
     ) {
       event.preventDefault();
     } else if (
+      !PG.activeScene.inBedroom &&
+      !PG.activeScene.inKompleks &&
+      PG.activeScene.tryReturnCityToKompleks &&
+      PG.activeScene.tryReturnCityToKompleks()
+    ) {
+      event.preventDefault();
+    } else if (
       (code === 'KeyC' || key === 'c') &&
       PG.activeScene.tryOpenRiderDialogue &&
       PG.activeScene.tryOpenRiderDialogue()
     ) {
       event.preventDefault();
     }
+  } else if (
+    !event.repeat &&
+    (code === 'Enter' || key === 'enter') &&
+    PG.activeScene &&
+    PG.activeScene.isPlaying &&
+    PG.activeScene.inKompleks &&
+    PG.activeScene.tryEnterHomeFromKompleks &&
+    PG.activeScene.tryEnterHomeFromKompleks()
+  ) {
+    event.preventDefault();
   } else if ((code === 'Enter' || key === 'enter') && PG.activeScene && !PG.activeScene.isPlaying) {
     PG.audio.ensureAudio();
     PG.activeScene.startNewGame();

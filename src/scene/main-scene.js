@@ -147,8 +147,17 @@
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingCity = false;
       this.bedroomDoorEl = null;
+      this.bedroomRadioEl = null;
+      this.bedroomRadioArrowGfx = null;
+      this.bedroomRadioGlowGfx = null;
+      this.bedroomRadioDone = false;
+      this.bedroomRadioNewsIndex = 0;
+      this.kompleksHomeEl = null;
       this.kompleksExitEl = null;
+      this.cityReturnEl = null;
+      this.cityReturnNoticeTimer = 0;
       this.bedroomFadeEl = null;
       this.vendorSprite = null;
       this.vendorShadow = null;
@@ -3215,9 +3224,17 @@
       this.bedroomIntroTimer = 0.35;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
+      if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+      if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+      this.bedroomRadioDone = false;
+      this.bedroomRadioNewsIndex = 0;
+      if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.vendorDialogueDone = false;
       this.syncVendorVisibility();
       appState.weapon = 'unarmed';
@@ -4070,9 +4087,15 @@
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
+      if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+      if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+      if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.syncVendorVisibility();
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
@@ -4231,6 +4254,180 @@
       return true;
     }
 
+    ensureBedroomRadioArrowGfx() {
+      if (!this.bedroomRadioGlowGfx) {
+        const glow = this.add.graphics();
+        glow.setDepth(2.49);
+        glow.fillStyle(0x22c55e, 0.22);
+        glow.fillEllipse(0, -1.6, 8.6, 6.2);
+        glow.fillStyle(0x4ade80, 0.34);
+        glow.fillEllipse(0, -1.6, 6.2, 4.4);
+        glow.setVisible(false);
+        this.bedroomRadioGlowGfx = glow;
+      }
+      if (!this.bedroomRadioArrowGfx) {
+        const gfx = this.add.graphics();
+        gfx.setDepth(2.5);
+        const grid = [
+          'OOOOOOOOOOO',
+          'OWWWWWWWWGO',
+          '.OWWWWWWGO.',
+          '..OWWWWGO..',
+          '...OWWGO...',
+          '....OGO....',
+          '.....O.....',
+        ];
+        const colors = {
+          O: 0x111318,
+          W: 0xffffff,
+          G: 0xe2e6ee,
+        };
+        const p = 0.44;
+        const w = grid[0].length * p;
+        const h = grid.length * p;
+        for (let r = 0; r < grid.length; r += 1) {
+          for (let c = 0; c < grid[r].length; c += 1) {
+            const ch = grid[r][c];
+            if (colors[ch] === undefined) continue;
+            gfx.fillStyle(colors[ch], 1);
+            gfx.fillRect(c * p - w * 0.5, r * p - h, p, p);
+          }
+        }
+        gfx.setVisible(false);
+        this.bedroomRadioArrowGfx = gfx;
+      }
+      return this.bedroomRadioArrowGfx;
+    }
+
+    ensureBedroomRadioEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.bedroomRadioEl && this.bedroomRadioEl.parentNode === stageEl) {
+        return this.bedroomRadioEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'radio-arrow-indicator';
+      btn.setAttribute('aria-label', 'Dengarkan radio');
+      btn.hidden = true;
+      const handleRadioInteract = (event) => {
+        if (!this.canInteractBedroomRadio() || !this.isNearBedroomRadio()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.openBedroomRadioDialogue();
+      };
+      btn.addEventListener('pointerdown', handleRadioInteract);
+      btn.addEventListener('click', handleRadioInteract);
+      stageEl.appendChild(btn);
+      this.bedroomRadioEl = btn;
+      return btn;
+    }
+
+    canInteractBedroomRadio() {
+      return Boolean(
+        this.inBedroom &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingBedroom &&
+          this.bedroomIntroPlayed &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+    }
+
+    isNearBedroomRadio() {
+      if (!this.inBedroom || !this.player) return false;
+      const dx = Math.abs(this.player.x - C.BEDROOM_RADIO_X);
+      return dx <= C.BEDROOM_RADIO_MAX_DX && this.playerGroundY <= C.BEDROOM_RADIO_MAX_Y;
+    }
+
+    tryInteractBedroomRadio() {
+      if (!this.canInteractBedroomRadio() || !this.isNearBedroomRadio()) return false;
+      return this.openBedroomRadioDialogue();
+    }
+
+    openBedroomRadioDialogue() {
+      const variants =
+        PG.dialogue && Array.isArray(PG.dialogue.BEDROOM_RADIO_NEWS_VARIANTS)
+          ? PG.dialogue.BEDROOM_RADIO_NEWS_VARIANTS
+          : [];
+      const fallbackLines = PG.dialogue && PG.dialogue.BEDROOM_RADIO_LINES;
+      if (!this.canInteractBedroomRadio() || (!variants.length && !fallbackLines)) {
+        return false;
+      }
+      const lines = variants.length
+        ? variants[this.bedroomRadioNewsIndex % variants.length]
+        : fallbackLines;
+      if (variants.length) {
+        this.bedroomRadioNewsIndex = (this.bedroomRadioNewsIndex + 1) % variants.length;
+      }
+      this.facing = C.BEDROOM_RADIO_X >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
+      if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+      if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+      if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio', { loop: true });
+      return PG.dialogue.open(lines, {
+        onComplete: () => {
+          if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
+          this.bedroomRadioDone = true;
+          this.syncBedroomRadioIndicator();
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        },
+      });
+    }
+
+    syncBedroomRadioIndicator() {
+      if (!this.canInteractBedroomRadio()) {
+        if (this.bedroomRadioEl && !this.bedroomRadioEl.hidden) {
+          this.bedroomRadioEl.hidden = true;
+        }
+        if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+        if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+        return;
+      }
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.BEDROOM_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.BEDROOM_RADIO_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.BEDROOM_RADIO_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
+        if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+        if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+        return;
+      }
+      const isNear = this.isNearBedroomRadio();
+      const arrowGfx = this.ensureBedroomRadioArrowGfx();
+      const timeSec = (this.time ? this.time.now : performance.now()) * 0.001;
+      const bobOffset = (Math.sin((timeSec * Math.PI * 2) / 1.6) - 1) * 0.6;
+      const arrowY = C.BEDROOM_RADIO_PROMPT_Y + bobOffset;
+      const doneAlpha = this.bedroomRadioDone ? (isNear ? 0.65 : 0.45) : 1;
+      if (arrowGfx) {
+        arrowGfx.setPosition(C.BEDROOM_RADIO_X, arrowY);
+        arrowGfx.setAlpha(doneAlpha);
+        arrowGfx.setVisible(true);
+      }
+      if (this.bedroomRadioGlowGfx) {
+        this.bedroomRadioGlowGfx.setPosition(C.BEDROOM_RADIO_X, arrowY);
+        this.bedroomRadioGlowGfx.setAlpha(doneAlpha);
+        this.bedroomRadioGlowGfx.setVisible(isNear);
+      }
+      const el = this.ensureBedroomRadioEl();
+      if (!el) return;
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-near', isNear);
+      el.classList.toggle('is-done', Boolean(this.bedroomRadioDone));
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
     ensureKompleksExitEl() {
       const stageEl = document.getElementById('game-stage');
       if (!stageEl) return null;
@@ -4255,7 +4452,7 @@
 
     isNearKompleksExit() {
       if (!this.inKompleks || !this.player) return false;
-      return this.player.x >= C.KOMPLEKS_EXIT_TRIGGER_X;
+      return Math.abs(this.player.x - C.KOMPLEKS_EXIT_X) <= C.KOMPLEKS_EXIT_TRIGGER_DX;
     }
 
     syncKompleksExitPrompt() {
@@ -4299,6 +4496,111 @@
       if (!this.isNearKompleksExit()) return false;
       this.exitKompleksToCity();
       return true;
+    }
+
+    ensureKompleksHomeEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.kompleksHomeEl && this.kompleksHomeEl.parentNode === stageEl) {
+        return this.kompleksHomeEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'interact-prompt kompleks-home-prompt';
+      btn.innerHTML = '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">RUMAH</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
+      btn.hidden = true;
+      btn.addEventListener('pointerdown', (event) => {
+        if (!this.isAtKompleksHomeEdge()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.enterBedroomFromKompleks();
+      });
+      stageEl.appendChild(btn);
+      this.kompleksHomeEl = btn;
+      return btn;
+    }
+
+    isAtKompleksHomeEdge() {
+      if (!this.inKompleks || !this.player) return false;
+      return this.player.x <= C.KOMPLEKS_HOME_TRIGGER_X;
+    }
+
+    syncKompleksHomePrompt() {
+      const canShow = Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingKompleks &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+      if (!canShow) {
+        if (this.kompleksHomeEl && !this.kompleksHomeEl.hidden) {
+          this.kompleksHomeEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureKompleksHomeEl();
+      if (!el) return;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.KOMPLEKS_HOME_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.KOMPLEKS_HOME_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      const isNear = this.isAtKompleksHomeEdge();
+      el.classList.toggle('is-near', isNear);
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      el.hidden = false;
+    }
+
+    tryEnterHomeFromKompleks() {
+      if (!this.inKompleks || this.isExitingKompleks) return false;
+      if (PG.dialogue && PG.dialogue.isActive()) return false;
+      if (!this.isAtKompleksHomeEdge()) return false;
+      this.enterBedroomFromKompleks();
+      return true;
+    }
+
+    enterBedroomFromKompleks() {
+      if (!this.inKompleks || this.isExitingKompleks) return;
+      this.isExitingKompleks = true;
+      if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
+      if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      this.stopPlayerMotionAndActions();
+      if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('door');
+      const fade = this.ensureBedroomFadeEl();
+      if (fade) fade.classList.add('is-active');
+      window.setTimeout(() => {
+        if (!this.sys || !this.sys.isActive()) return;
+        this.inKompleks = false;
+        this.inBedroom = true;
+        this.isExitingKompleks = false;
+        this.isExitingBedroom = false;
+        this.bedroomIntroPlayed = true;
+        this.bedroomIntroTimer = 0;
+        this.playerGroundY = C.BEDROOM_START_Y;
+        this.playerJumpZ = 0;
+        this.playerJumpVz = 0;
+        this.facing = -1;
+        this.player.setPosition(C.BEDROOM_DOOR_TRIGGER_X, this.playerGroundY);
+        this.player.setVelocity(0, 0);
+        this.playerStartX = this.player.x;
+        this.syncVendorVisibility();
+        this.syncLocationButtonLabel();
+        if (this.applyLocation) this.applyLocation();
+        this.updateCamera(0, true);
+        this.syncActiveFormSprite(0, true, 0);
+        PG.hud.syncHud();
+        if (fade) fade.classList.remove('is-active');
+        if (this.showNotice) this.showNotice('Kamar Kos — Malam Hari');
+      }, 400);
     }
 
     syncVendorVisibility() {
@@ -4453,6 +4755,9 @@
       if (!this.inBedroom || this.isExitingBedroom) return;
       this.isExitingBedroom = true;
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
+      if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
+      if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+      if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
       this.stopPlayerMotionAndActions();
       if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('door');
       const fade = this.ensureBedroomFadeEl();
@@ -4485,6 +4790,7 @@
     exitKompleksToCity() {
       if (!this.inKompleks || this.isExitingKompleks) return;
       this.isExitingKompleks = true;
+      if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
       this.stopPlayerMotionAndActions();
       const fade = this.ensureBedroomFadeEl();
@@ -4493,6 +4799,8 @@
         if (!this.sys || !this.sys.isActive()) return;
         this.inKompleks = false;
         this.isExitingKompleks = false;
+        this.isExitingCity = false;
+        if (this.cityReturnEl) this.cityReturnEl.hidden = true;
         appState.location = 'city';
         this.playerGroundY = C.GROUND_Y;
         this.playerJumpZ = 0;
@@ -4513,6 +4821,137 @@
         PG.hud.syncHud();
         if (fade) fade.classList.remove('is-active');
         if (this.showNotice) this.showNotice('Kota Pelajar — Malam Hari');
+      }, 400);
+    }
+
+    getCityKompleksReturnX() {
+      const originX = Number.isFinite(this.playerStartX)
+        ? this.playerStartX
+        : this.worldWidth * 0.5;
+      return originX - 46;
+    }
+
+    ensureCityReturnEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.cityReturnEl && this.cityReturnEl.parentNode === stageEl) {
+        return this.cityReturnEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'interact-prompt city-kompleks-prompt';
+      btn.innerHTML = '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">KOMPLEKS</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
+      btn.hidden = true;
+      btn.addEventListener('pointerdown', (event) => {
+        if (!this.isNearCityReturn()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.returnCityToKompleks();
+      });
+      stageEl.appendChild(btn);
+      this.cityReturnEl = btn;
+      return btn;
+    }
+
+    canReturnCityToKompleks() {
+      return Boolean(
+        !this.inBedroom &&
+          !this.inKompleks &&
+          appState.location === 'city' &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          !this.isExitingCity &&
+          !this.motorcycleActive &&
+          !this.begalCombatActive &&
+          !(PG.dialogue && PG.dialogue.isActive()) &&
+          !(this.getRiderDialogueLeash && this.getRiderDialogueLeash()),
+      );
+    }
+
+    isNearCityReturn() {
+      if (!this.canReturnCityToKompleks() || !this.player) return false;
+      const returnX = this.getCityKompleksReturnX();
+      return Math.abs(this.player.x - returnX) <= 28;
+    }
+
+    syncCityReturnPrompt() {
+      const canShow = Boolean(
+        !this.inBedroom &&
+          !this.inKompleks &&
+          appState.location === 'city' &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingCity &&
+          !this.motorcycleActive &&
+          !this.begalCombatActive &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+      if (!canShow) {
+        if (this.cityReturnEl && !this.cityReturnEl.hidden) {
+          this.cityReturnEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureCityReturnEl();
+      if (!el) return;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const returnX = this.getCityKompleksReturnX();
+      const screenX = (returnX - camX) * zoom + safeW * 0.5;
+      const screenY = (C.KOMPLEKS_EXIT_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      const isNear = this.isNearCityReturn();
+      el.classList.toggle('is-near', isNear);
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      el.hidden = false;
+    }
+
+    tryReturnCityToKompleks() {
+      if (!this.isNearCityReturn()) return false;
+      this.returnCityToKompleks();
+      return true;
+    }
+
+    returnCityToKompleks() {
+      if (!this.canReturnCityToKompleks()) return;
+      this.isExitingCity = true;
+      if (this.cityReturnEl) this.cityReturnEl.hidden = true;
+      this.stopPlayerMotionAndActions();
+      const fade = this.ensureBedroomFadeEl();
+      if (fade) fade.classList.add('is-active');
+      window.setTimeout(() => {
+        if (!this.sys || !this.sys.isActive()) return;
+        this.inKompleks = true;
+        this.isExitingCity = false;
+        this.isExitingKompleks = false;
+        if (this.monsterSprite) this.monsterSprite.setVisible(false);
+        if (this.monsterShadow) this.monsterShadow.setVisible(false);
+        if (this.monsterDarkAura) this.monsterDarkAura.setVisible(false);
+        if (this.monsterHpBg) this.monsterHpBg.setVisible(false);
+        if (this.monsterHpFill) this.monsterHpFill.setVisible(false);
+        this.playerGroundY = C.KOMPLEKS_START_Y;
+        this.playerJumpZ = 0;
+        this.playerJumpVz = 0;
+        this.facing = -1;
+        this.player.setPosition(C.KOMPLEKS_EXIT_X, this.playerGroundY);
+        this.player.setVelocity(0, 0);
+        this.syncVendorVisibility();
+        this.syncLocationButtonLabel();
+        if (this.applyLocation) this.applyLocation();
+        this.updateCamera(0, true);
+        this.syncActiveFormSprite(0, true, 0);
+        PG.hud.syncHud();
+        if (fade) fade.classList.remove('is-active');
+        if (this.showNotice) this.showNotice('Kompleks Perumahan — Malam Hari');
       }, 400);
     }
 
@@ -5542,10 +5981,11 @@
         this.bedroomIntroTimer = Math.max(0, this.bedroomIntroTimer - dt);
         if (this.bedroomIntroTimer === 0) {
           this.bedroomIntroPlayed = true;
-          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio');
+          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio', { loop: true });
           if (PG.dialogue && PG.dialogue.BEDROOM_INTRO_LINES) {
             PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, {
               onComplete: () => {
+                if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
                 if (this.showNotice) this.showNotice('Jalan ke pintu kanan untuk keluar [E]');
               },
             });
@@ -5574,8 +6014,13 @@
             this.stopPlayerMotionAndActions();
             PG.cutscene.playKosanCutscene(finishIntro);
           } else if (PG.dialogue && PG.dialogue.BEDROOM_INTRO_LINES) {
-            if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio');
-            PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, { onComplete: finishIntro });
+            if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio', { loop: true });
+            PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, {
+              onComplete: () => {
+                if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
+                finishIntro();
+              },
+            });
           }
         }
       }
@@ -5628,7 +6073,9 @@
           }
           if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
+            this.syncBedroomRadioIndicator();
           } else {
+            this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
           }
@@ -5636,6 +6083,7 @@
           this.updateMonster(dt);
           this.updateBegalEnemies(dt, timeSec);
           this.updateMotorcycle(dt, timeSec);
+          this.syncCityReturnPrompt();
         }
         return;
       }
@@ -5699,7 +6147,9 @@
         if (this.inBedroom || this.inKompleks) {
           if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
+            this.syncBedroomRadioIndicator();
           } else {
+            this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(dt);
           }
@@ -5707,6 +6157,7 @@
           this.updateMonster(dt);
           this.updateBegalEnemies(dt, timeSec);
           this.updateMotorcycle(dt, timeSec);
+          this.syncCityReturnPrompt();
         }
         return;
       }
@@ -6082,6 +6533,22 @@
               this.showNotice('Bicara dulu dengan pengendara motor!');
             }
           }
+        } else if (appState.location === 'city') {
+          this.cityReturnNoticeTimer = Math.max(0, (this.cityReturnNoticeTimer || 0) - dt);
+          const minCityX = this.getCityKompleksReturnX();
+          if (this.isExitingCity) {
+            nextX = Math.max(nextX, minCityX);
+            vx = 0;
+          } else if (nextX <= minCityX) {
+            nextX = minCityX;
+            if (vx < 0) {
+              vx = 0;
+              if ((this.motorcycleActive || this.begalCombatActive) && this.cityReturnNoticeTimer <= 0) {
+                this.cityReturnNoticeTimer = 1.6;
+                this.showNotice('Selesaikan situasi di sini dulu!');
+              }
+            }
+          }
         }
         if (nextX !== prevX) {
           this.player.setX(nextX);
@@ -6315,7 +6782,9 @@
         }
         if (this.inBedroom) {
           this.syncBedroomDoorPrompt();
+          this.syncBedroomRadioIndicator();
         } else {
+          this.syncKompleksHomePrompt();
           this.syncKompleksExitPrompt();
           this.syncVendorTalkIndicator(dt);
         }
@@ -6323,6 +6792,7 @@
         this.updateMonster(dt);
         this.updateBegalEnemies(dt, timeSec);
         this.updateMotorcycle(dt, timeSec);
+        this.syncCityReturnPrompt();
       }
 
       // Pantulan, putaran, & penyelesaian alami selongsong peluru di aspal

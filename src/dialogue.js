@@ -12,6 +12,34 @@
     { speaker: 'mc', name: 'Player', text: 'Monster atau kejahatan malam... semuanya sama saja.' },
     { speaker: 'mc', name: 'Player', text: 'Saatnya ambil jaket dan keluar lewat pintu. Kota ini harus dibersihkan.' },
   ];
+  const BEDROOM_RADIO_NEWS_VARIANTS = [
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Laporan orang hilang di Jogja kembali melonjak pekan ini.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Warga diimbau tetap berada di dalam rumah setelah larut malam.' },
+    ],
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Aksi begal kembali dilaporkan di beberapa ruas jalan sepi dan sekitar kompleks.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Pengendara diminta tidak melintas sendirian di atas pukul sepuluh malam.' },
+    ],
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Mengaku sudah jatuh cinta sejak lama...' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Seorang pria menikahi sawit.' },
+    ],
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Beberapa warga melaporkan suara geraman dan sosok tak dikenal di sekitar lahan kosong.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Sumber gangguan masih diselidiki. Masyarakat diimbau tidak mendekati lokasi.' },
+    ],
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Sejumlah kompleks dan warung malam mulai tutup lebih awal sejak pukul sembilan.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Pengurus lingkungan mengingatkan warga agar mengunci pintu dan pagar sebelum tidur.' },
+    ],
+    [
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Kebakaran hutan semakin marak terjadi di Indonesia.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Dan penyelidik masih belum menemukan tersangka aslinya.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Apakah ada sesuatu yang dirahasiakan?' },
+    ],
+  ];
+  const BEDROOM_RADIO_LINES = BEDROOM_RADIO_NEWS_VARIANTS[0];
   const RIDER_DIALOGUE_LINES = [
     { speaker: 'pm', name: 'PENGENDARA MOTOR', text: 'T-Terima kasih...' },
     { speaker: 'mc', name: 'Player', text: '....' },
@@ -105,7 +133,7 @@
         sy: 0,
         sw: 408,
         sh: 396,
-        flipX: false,
+        flipX: true,
       };
     }
     return {
@@ -275,6 +303,7 @@
 
   function reset() {
     stopTyping();
+    if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
     active = false;
     lines = [];
     lineIndex = 0;
@@ -286,6 +315,8 @@
 
   PG.dialogue = {
     BEDROOM_INTRO_LINES,
+    BEDROOM_RADIO_LINES,
+    BEDROOM_RADIO_NEWS_VARIANTS,
     RIDER_DIALOGUE_LINES,
     BAKSO_DIALOGUE_LINES,
     open,

@@ -8,6 +8,7 @@
   let monsterGritCurve = null;
   let activeMonsterAttack = null;
   const TRANSFORM_SFX_PATH = 'assets/sound/lightning.mp3';
+  const RADIO_SFX_PATH = 'assets/sound/radio.mp3';
   const SWORD_SFX_CONFIG = [
     // Trim dead silence so both clips hit immediately and peak together at ~45ms
     { path: 'assets/sound/sword_1.mp3', offset: 0.215, dur: 0.24 },
@@ -15,6 +16,19 @@
   ];
   const SWORD_POOL_SIZE = 3;
   let transformAudio = null;
+  let radioAudioPool = null;
+  let radioAudioTimer = null;
+  let radioFadeTimer = null;
+  let radioActiveDeck = 0;
+  let radioBuffer = null;
+  let radioLoopData = null;
+  let radioBufferLoading = false;
+  let activeRadioNode = null;
+  let radioLoopActive = false;
+  const RADIO_LOOP_START = 1.35;
+  const RADIO_LOOP_TAIL_TRIM = 0.14;
+  const RADIO_LOOP_END_FALLBACK = 3.34;
+  const RADIO_CROSSFADE_SEC = 0.45;
   let swordPools = null;
   let swordPoolTimers = null;
   let swordPoolCursor = [0, 0];
@@ -168,6 +182,169 @@
     }
   }
 
+  function buildRadioLoopData(ac, srcBuf) {
+    if (!ac || !srcBuf || srcBuf.duration <= 2.0) return null;
+    const sr = srcBuf.sampleRate;
+    const totalSamples = srcBuf.length;
+    const startSample = Math.floor(RADIO_LOOP_START * sr);
+    const endSample = Math.min(
+      totalSamples,
+      Math.floor(Math.max(RADIO_LOOP_START + 1.0, srcBuf.duration - RADIO_LOOP_TAIL_TRIM) * sr),
+    );
+    const segLen = endSample - startSample;
+    const fadeSamples = Math.min(Math.floor(RADIO_CROSSFADE_SEC * sr), Math.floor(segLen * 0.3));
+    const loopLen = segLen - fadeSamples;
+    if (loopLen <= Math.floor(0.4 * sr) || fadeSamples <= 0) return null;
+
+    // Equal-power crossfade (cos^2 + sin^2 = 1) where sample 0 is src[endSample - fadeSamples],
+    // immediately following intro end and loop end sample src[endSample - fadeSamples - 1].
+    const loopBuf = ac.createBuffer(srcBuf.numberOfChannels, loopLen, sr);
+    for (let ch = 0; ch < srcBuf.numberOfChannels; ch += 1) {
+      const src = srcBuf.getChannelData(ch);
+      const out = loopBuf.getChannelData(ch);
+      for (let i = 0; i < fadeSamples; i += 1) {
+        const angle = (i / fadeSamples) * Math.PI * 0.5;
+        out[i] = src[endSample - fadeSamples + i] * Math.cos(angle) + src[startSample + i] * Math.sin(angle);
+      }
+      for (let i = fadeSamples; i < loopLen; i += 1) {
+        out[i] = src[startSample + i];
+      }
+    }
+    return {
+      loopBuffer: loopBuf,
+      introEndSec: (endSample - fadeSamples) / sr,
+    };
+  }
+
+  function loadRadioBuffer(ac) {
+    if (radioBufferLoading || typeof fetch !== 'function') return;
+    if (window.location && window.location.protocol === 'file:') return;
+    if (!ac || typeof ac.decodeAudioData !== 'function') return;
+    radioBufferLoading = true;
+    fetch(RADIO_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab ? ac.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (!buf) return;
+        radioBuffer = buf;
+        radioLoopData = buildRadioLoopData(ac, buf);
+      })
+      .catch(() => {});
+  }
+
+  function clearRadioFallbackTimers() {
+    if (radioAudioTimer) {
+      clearTimeout(radioAudioTimer);
+      radioAudioTimer = null;
+    }
+    if (radioFadeTimer) {
+      clearInterval(radioFadeTimer);
+      radioFadeTimer = null;
+    }
+  }
+
+  function getRadioAudioPool() {
+    if (!radioAudioPool && typeof Audio === 'function') {
+      radioAudioPool = [0, 1].map(() => {
+        const el = new Audio(RADIO_SFX_PATH);
+        el.preload = 'auto';
+        el.volume = 0.56;
+        return el;
+      });
+    }
+    return radioAudioPool;
+  }
+
+  function scheduleRadioFallbackCrossfade(currentDeck, startPos) {
+    if (radioAudioTimer) {
+      clearTimeout(radioAudioTimer);
+      radioAudioTimer = null;
+    }
+    if (!radioLoopActive) return;
+    const pool = getRadioAudioPool();
+    if (!pool) return;
+    const activeEl = pool[currentDeck];
+    const nextDeck = 1 - currentDeck;
+    const nextEl = pool[nextDeck];
+    const endTime =
+      Number.isFinite(activeEl.duration) && activeEl.duration > 2.0
+        ? activeEl.duration - RADIO_LOOP_TAIL_TRIM
+        : RADIO_LOOP_END_FALLBACK;
+    const delayMs = Math.max(200, (endTime - startPos - RADIO_CROSSFADE_SEC) * 1000);
+
+    radioAudioTimer = setTimeout(() => {
+      radioAudioTimer = null;
+      if (!radioLoopActive) return;
+      const targetVol = 0.48;
+      const fromVol = activeEl.volume;
+      nextEl.volume = 0;
+      try {
+        if (Math.abs(nextEl.currentTime - RADIO_LOOP_START) > 0.08) {
+          nextEl.currentTime = RADIO_LOOP_START;
+        }
+      } catch (_) {}
+      const p = nextEl.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      radioActiveDeck = nextDeck;
+
+      if (radioFadeTimer) {
+        clearInterval(radioFadeTimer);
+        radioFadeTimer = null;
+      }
+      const fadeMs = RADIO_CROSSFADE_SEC * 1000;
+      const startedAt = Date.now();
+      radioFadeTimer = setInterval(() => {
+        if (!radioLoopActive) {
+          clearRadioFallbackTimers();
+          return;
+        }
+        const t = Math.min(1, (Date.now() - startedAt) / fadeMs);
+        const angle = t * Math.PI * 0.5;
+        activeEl.volume = Math.max(0, fromVol * Math.cos(angle));
+        nextEl.volume = Math.min(1, targetVol * Math.sin(angle));
+        if (t >= 1) {
+          clearInterval(radioFadeTimer);
+          radioFadeTimer = null;
+          try {
+            activeEl.pause();
+            activeEl.currentTime = RADIO_LOOP_START;
+          } catch (_) {}
+          activeEl.volume = targetVol;
+        }
+      }, 25);
+
+      scheduleRadioFallbackCrossfade(nextDeck, RADIO_LOOP_START);
+    }, delayMs);
+  }
+
+  function stopRadioSfx() {
+    radioLoopActive = false;
+    clearRadioFallbackTimers();
+    if (activeRadioNode && audioCtx) {
+      const { sources, gain } = activeRadioNode;
+      activeRadioNode = null;
+      const now = audioCtx.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      } catch (_) {}
+      sources.forEach((src) => {
+        try {
+          src.stop(now + 0.2);
+        } catch (_) {}
+      });
+    }
+    if (radioAudioPool) {
+      radioAudioPool.forEach((el) => {
+        try {
+          el.pause();
+          el.currentTime = 0;
+        } catch (_) {}
+      });
+    }
+  }
+
   function ensureAudio() {
     if (!appState.soundEnabled) return null;
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -179,6 +356,12 @@
     }
     if (!swordBuffersLoading && audioCtx) {
       loadSwordBuffers(audioCtx);
+    }
+    if (!radioBufferLoading && audioCtx) {
+      loadRadioBuffer(audioCtx);
+    }
+    if (!radioAudioPool && !radioBuffer) {
+      getRadioAudioPool();
     }
     return audioCtx;
   }
@@ -605,6 +788,79 @@
     edgeSrc.start(now + 0.014, (noiseOffset + 0.03) % 0.12, 0.155);
   }
 
+  function playRadioSfx(option) {
+    stopRadioSfx();
+    const loop = Boolean(option && option.loop);
+    radioLoopActive = loop;
+    const ac = ensureAudio();
+    if (ac && radioBuffer) {
+      const now = ac.currentTime;
+      const dur = radioBuffer.duration;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.62, now + 0.02);
+      gain.connect(ac.destination);
+
+      if (loop && radioLoopData) {
+        const introSrc = ac.createBufferSource();
+        introSrc.buffer = radioBuffer;
+        introSrc.connect(gain);
+
+        const loopSrc = ac.createBufferSource();
+        loopSrc.buffer = radioLoopData.loopBuffer;
+        loopSrc.loop = true;
+        loopSrc.connect(gain);
+
+        gain.gain.setValueAtTime(0.62, now + 0.7);
+        gain.gain.linearRampToValueAtTime(0.45, now + 1.4);
+
+        const entry = { sources: [introSrc, loopSrc], gain };
+        activeRadioNode = entry;
+        introSrc.start(now, 0, radioLoopData.introEndSec);
+        loopSrc.start(now + radioLoopData.introEndSec);
+        return;
+      }
+
+      const src = ac.createBufferSource();
+      src.buffer = radioBuffer;
+      if (dur > 0.6) {
+        gain.gain.setValueAtTime(0.62, now + dur - 0.55);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      }
+      src.connect(gain);
+      const entry = { sources: [src], gain };
+      activeRadioNode = entry;
+      src.onended = () => {
+        if (activeRadioNode === entry) {
+          activeRadioNode = null;
+          radioLoopActive = false;
+        }
+      };
+      src.start(now);
+      return;
+    }
+
+    const pool = getRadioAudioPool();
+    if (!pool) return;
+    radioActiveDeck = 0;
+    const sfx = pool[0];
+    const standby = pool[1];
+    sfx.volume = loop ? 0.56 : 0.65;
+    standby.volume = 0;
+    try {
+      sfx.currentTime = 0;
+      standby.pause();
+      standby.currentTime = RADIO_LOOP_START;
+    } catch (_) {}
+    const playPromise = sfx.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    if (loop) {
+      scheduleRadioFallbackCrossfade(0, 0);
+    }
+  }
+
   function playSfx(kind, option) {
     if (!appState.soundEnabled) return;
     if (kind === 'shoot') {
@@ -655,13 +911,7 @@
       playNoiseBurst(0.24, 0.1, 480);
       playTone(110, 0.28, 'sawtooth', 0.075, 38);
     } else if (kind === 'radio') {
-      // Statis radio pelan + chime berita malam
-      playNoiseBurst(0.28, 0.028, 1850);
-      playTone(587.33, 0.09, 'sine', 0.032, 587.33);
-      setTimeout(() => {
-        if (!appState.soundEnabled) return;
-        playTone(440, 0.16, 'sine', 0.028, 440);
-      }, 110);
+      playRadioSfx(option);
     } else if (kind === 'door') {
       playNoiseBurst(0.11, 0.045, 720);
       playTone(150, 0.12, 'triangle', 0.04, 82);
@@ -669,5 +919,5 @@
   }
 
 
-  PG.audio = { ensureAudio, playTone, playNoiseBurst, playSfx };
+  PG.audio = { ensureAudio, playTone, playNoiseBurst, playSfx, stopRadioSfx };
 })();

@@ -73,6 +73,16 @@
         layer.appendChild(kompleksImg);
       }
 
+      let kompleksExtImg = layer.querySelector('.bg-kompleks-ext-img');
+      if (!kompleksExtImg) {
+        kompleksExtImg = document.createElement('img');
+        kompleksExtImg.className = 'bg-kompleks-img bg-kompleks-ext-img';
+        kompleksExtImg.src = 'assets/bg/bg-kompleks-exit.jpg';
+        kompleksExtImg.alt = '';
+        kompleksExtImg.draggable = false;
+        layer.appendChild(kompleksExtImg);
+      }
+
       this.bgLayerEl = layer;
       this.bgLayerEl.dataset.location = this.inBedroom
         ? 'bedroom'
@@ -83,11 +93,12 @@
       this.bgRoadBandEl = roadBand;
       this.bgBedroomImgEl = bedroomImg;
       this.bgKompleksImgEl = kompleksImg;
+      this.bgKompleksExtImgEl = kompleksExtImg;
       this.bgCityTiles = Array.from(cityBand.querySelectorAll('.bg-tile'));
       this.bgRoadTiles = Array.from(roadBand.querySelectorAll('.bg-tile'));
       if (!this.bgPreloaded) {
         this.bgPreloaded = true;
-        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
+        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
           const img = new Image();
           img.src = src;
         });
@@ -178,13 +189,18 @@
       }
 
       if (this.inKompleks && this.bgKompleksImgEl) {
-        const roomW = Math.round(C.KOMPLEKS_WORLD_W * zoom);
+        const segW = Math.round(C.KOMPLEKS_SEG_W * zoom);
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
         const left = Math.round(-worldLeftCss);
         const top = Math.round(safeH - roomH);
-        this.bgKompleksImgEl.style.width = `${roomW}px`;
+        this.bgKompleksImgEl.style.width = `${segW + 1}px`;
         this.bgKompleksImgEl.style.height = `${roomH}px`;
         this.bgKompleksImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        if (this.bgKompleksExtImgEl) {
+          this.bgKompleksExtImgEl.style.width = `${segW}px`;
+          this.bgKompleksExtImgEl.style.height = `${roomH}px`;
+          this.bgKompleksExtImgEl.style.transform = `translate3d(${left + segW}px, ${top}px, 0)`;
+        }
         return;
       }
 
@@ -366,6 +382,18 @@
           : viewWorldW * 0.5;
       }
 
+      const minCityCamX =
+        !this.inBedroom &&
+        !this.inKompleks &&
+        PG.state &&
+        PG.state.location === 'city' &&
+        this.getCityKompleksReturnX
+          ? this.getCityKompleksReturnX() - 36 + viewWorldW * 0.5
+          : -Infinity;
+      if (targetX < minCityCamX) {
+        targetX = minCityCamX;
+      }
+
       if (startedMotoReturn) {
         this.cameraReturnActive = true;
         this.cameraReturnOffset = this.cameraX - targetX;
@@ -397,6 +425,15 @@
         this.cameraX += (targetX - this.cameraX) * blend;
         if (Math.abs(targetX - this.cameraX) < 0.1) {
           this.cameraX = targetX;
+        }
+      }
+
+      if (this.cameraX < minCityCamX) {
+        this.cameraX = minCityCamX;
+        if (this.cameraReturnActive) {
+          this.cameraReturnOffset = 0;
+          this.cameraReturnVel = 0;
+          this.cameraReturnActive = false;
         }
       }
 
