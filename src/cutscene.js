@@ -247,6 +247,54 @@
     });
   }
 
+  const INTRO_OPEN_DELAY_MS = 900;
+  const INTRO_FADE_IN_MS = 1900;
+  const INTRO_FADE_OUT_MS = 1350;
+  const INTRO_GAP_MS = 680;
+  const INTRO_TO_COMIC_GAP_MS = 850;
+  const INTRO_LINE_STAGGER_MS = 980;
+  const INTRO_PHRASE_STAGGER_MS = 780;
+
+  const KOSAN_INTRO_SLIDES = [
+    {
+      text: 'Jogja. Kota Pelajar...\nKota yang tak pernah benar-benar tidur.',
+      holdMs: 2800,
+    },
+    {
+      text: 'Saat matahari terbenam, suasana kota perlahan berubah...',
+      holdMs: 2500,
+    },
+    {
+      text: 'Jalanan yang biasanya ramai mulai sunyi.',
+      holdMs: 2200,
+    },
+    {
+      text: 'Sudut-sudut kota menyimpan cerita yang tak pernah dibicarakan.',
+      holdMs: 2600,
+    },
+    {
+      text: 'Mereka menyebutnya begal.\nNamun, sesuatu yang lebih mengerikan sedang terjadi.',
+      holdMs: 3000,
+    },
+    {
+      text: 'Orang-orang mulai menghilang. Tanpa saksi. Tanpa jejak. Tanpa jawaban.',
+      holdMs: 2900,
+    },
+    {
+      text: 'Di tengah kekacauan ini, tak seorang pun tahu apa yang sebenarnya bersembunyi di balik gelapnya malam.',
+      holdMs: 3200,
+    },
+    {
+      text: 'Tak seorang pun...',
+      holdMs: 1900,
+    },
+    {
+      text: 'Kecuali dia.',
+      holdMs: 2400,
+      emphasis: true,
+    },
+  ];
+
   const CUTSCENE_DEFS = {
     begal: {
       src: BEGAL_COMIC_SRC,
@@ -258,6 +306,7 @@
       src: KOSAN_COMIC_SRC,
       label: 'Cutscene Kosan',
       alt: 'Adegan komik pembuka di kosan',
+      introSlides: KOSAN_INTRO_SLIDES,
       scenes: prepareScenes(KOSAN_SCENES, KOSAN_IMG_W, KOSAN_IMG_H),
     },
   };
@@ -272,9 +321,13 @@
 
   let active = false;
   let exiting = false;
+  let introActive = false;
+  let introIndex = -1;
+  let introFading = false;
   let sceneIndex = -1;
   let autoTimer = null;
   let exitTimer = null;
+  let introTimer = null;
   let sfxTimers = [];
   let onCompleteCb = null;
 
@@ -287,6 +340,8 @@
   let flashEl = null;
   let pipsEl = null;
   let skipBtnEl = null;
+  let introEl = null;
+  let introTextEl = null;
   let boundEvents = false;
 
   function clearTimers() {
@@ -297,6 +352,10 @@
     if (exitTimer) {
       clearTimeout(exitTimer);
       exitTimer = null;
+    }
+    if (introTimer) {
+      clearTimeout(introTimer);
+      introTimer = null;
     }
     for (let i = 0; i < sfxTimers.length; i += 1) {
       clearTimeout(sfxTimers[i]);
@@ -382,6 +441,8 @@
     flashEl = rootEl.querySelector('.comic-cutscene__flash');
     pipsEl = rootEl.querySelector('.comic-cutscene__pips');
     skipBtnEl = rootEl.querySelector('#cutscene-skip-btn');
+    introEl = rootEl.querySelector('.comic-intro');
+    introTextEl = rootEl.querySelector('.comic-intro__text');
 
     const scenes = currentDef.scenes;
     if (pipsEl && pipsEl.children.length !== scenes.length) {
@@ -493,9 +554,154 @@
     }, scene.duration);
   }
 
+  function renderIntroContent(slide) {
+    introTextEl.textContent = '';
+    const lines = String(slide.text || '').split('\n');
+    let delayMs = 0;
+
+    lines.forEach((rawLine, lineIdx) => {
+      const lineText = rawLine.trim();
+      if (!lineText) return;
+      if (lineIdx > 0) {
+        delayMs += INTRO_LINE_STAGGER_MS;
+      }
+
+      const lineEl = document.createElement('span');
+      lineEl.className = 'comic-intro__line';
+
+      const phrases = (lineText.match(/[^.!?]+(?:[.!?]+|$)/g) || [lineText])
+        .map((part) => part.trim())
+        .filter(Boolean);
+
+      phrases.forEach((phrase, phraseIdx) => {
+        if (phraseIdx > 0) {
+          delayMs += INTRO_PHRASE_STAGGER_MS;
+        }
+        const beatEl = document.createElement('span');
+        beatEl.className = 'comic-intro__beat';
+        beatEl.style.setProperty('--beat-delay', `${delayMs}ms`);
+        beatEl.textContent = phrase;
+        lineEl.appendChild(beatEl);
+      });
+
+      introTextEl.appendChild(lineEl);
+    });
+
+    return delayMs;
+  }
+
+  function showIntroSlide(idx) {
+    if (!active || exiting) return;
+    const slides = currentDef.introSlides;
+    const slide = slides && slides[idx];
+    if (!slide || !introEl || !introTextEl) {
+      startComicFromIntro();
+      return;
+    }
+    clearTimers();
+    introActive = true;
+    introIndex = idx;
+    introFading = false;
+
+    const isEmphasis = Boolean(slide.emphasis);
+    rootEl.classList.add('is-intro');
+    rootEl.dataset.scene = `intro-${idx}`;
+    introEl.hidden = false;
+    introEl.classList.toggle('is-emphasis-bg', isEmphasis);
+
+    introTextEl.className = 'comic-intro__text';
+    if (isEmphasis) {
+      introTextEl.classList.add('is-emphasis');
+    }
+    const lastBeatDelay = renderIntroContent(slide);
+    const holdRatio = isEmphasis ? 1.28 : 1.05;
+    const displayMs = lastBeatDelay + INTRO_FADE_IN_MS + Math.round((slide.holdMs || 2400) * holdRatio);
+    introTextEl.style.setProperty('--intro-dur', `${displayMs + INTRO_FADE_OUT_MS}ms`);
+
+    // Force reflow so staggered reveal and drift animations start cleanly
+    void introTextEl.offsetWidth;
+    introTextEl.classList.add('is-visible');
+
+    introTimer = setTimeout(() => {
+      if (!active || exiting || !introActive) return;
+      advanceIntroSlide();
+    }, displayMs);
+  }
+
+  function startComicFromIntro() {
+    clearTimers();
+    introActive = false;
+    introIndex = -1;
+    introFading = false;
+    if (introEl) {
+      introEl.hidden = true;
+      introEl.classList.remove('is-emphasis-bg');
+    }
+    if (introTextEl) {
+      introTextEl.textContent = '';
+      introTextEl.className = 'comic-intro__text';
+      introTextEl.style.removeProperty('--intro-dur');
+    }
+    if (rootEl) rootEl.classList.remove('is-intro');
+    showScene(0);
+  }
+
+  function advanceIntroSlide(immediate) {
+    if (!active || exiting || !introActive) return;
+    const slides = currentDef.introSlides;
+    if (!slides) {
+      startComicFromIntro();
+      return;
+    }
+    if (introIndex < 0) {
+      showIntroSlide(0);
+      return;
+    }
+    const nextIdx = introIndex + 1;
+    if (immediate && introFading) {
+      clearTimers();
+      introFading = false;
+      if (nextIdx < slides.length) {
+        showIntroSlide(nextIdx);
+      } else {
+        startComicFromIntro();
+      }
+      return;
+    }
+    clearTimers();
+    introFading = true;
+    if (introTextEl) {
+      introTextEl.classList.remove('is-visible');
+      introTextEl.classList.add('is-fading');
+    }
+    const gapMs = nextIdx < slides.length ? INTRO_GAP_MS : INTRO_TO_COMIC_GAP_MS;
+    introTimer = setTimeout(() => {
+      if (!active || exiting || !introActive) return;
+      if (nextIdx < slides.length) {
+        if (introTextEl) {
+          introTextEl.textContent = '';
+          introTextEl.className = 'comic-intro__text';
+        }
+        introTimer = setTimeout(() => {
+          if (!active || exiting || !introActive) return;
+          introFading = false;
+          showIntroSlide(nextIdx);
+        }, gapMs);
+      } else {
+        introTimer = setTimeout(() => {
+          if (!active || exiting || !introActive) return;
+          introFading = false;
+          startComicFromIntro();
+        }, gapMs);
+      }
+    }, INTRO_FADE_OUT_MS);
+  }
+
   function finishCutscene() {
     if (!active || exiting) return;
     exiting = true;
+    introActive = false;
+    introFading = false;
     clearTimers();
     if (rootEl) {
       rootEl.classList.add('is-exiting');
@@ -506,11 +712,21 @@
     exitTimer = setTimeout(() => {
       active = false;
       exiting = false;
+      introIndex = -1;
       sceneIndex = -1;
       if (rootEl) {
         rootEl.hidden = true;
-        rootEl.classList.remove('is-exiting', 'is-open');
+        rootEl.classList.remove('is-exiting', 'is-open', 'is-intro');
         delete rootEl.dataset.scene;
+      }
+      if (introEl) {
+        introEl.hidden = true;
+        introEl.classList.remove('is-emphasis-bg');
+      }
+      if (introTextEl) {
+        introTextEl.textContent = '';
+        introTextEl.className = 'comic-intro__text';
+        introTextEl.style.removeProperty('--intro-dur');
       }
       if (eyeFlareEl) eyeFlareEl.hidden = true;
       if (typeof cb === 'function') cb();
@@ -530,6 +746,9 @@
 
     active = true;
     exiting = false;
+    introActive = false;
+    introIndex = -1;
+    introFading = false;
     onCompleteCb = onComplete || null;
 
     if (pipsEl && pipsEl.children.length !== def.scenes.length) {
@@ -539,11 +758,28 @@
     }
     rootEl.setAttribute('aria-label', def.label);
     rootEl.hidden = false;
-    rootEl.classList.remove('is-exiting');
+    rootEl.classList.remove('is-exiting', 'is-intro');
+    if (introEl) introEl.hidden = true;
+    if (def.introSlides && def.introSlides.length > 0 && introEl && introTextEl) {
+      rootEl.classList.add('is-intro');
+    }
     void rootEl.offsetWidth;
     rootEl.classList.add('is-open');
 
-    showScene(0);
+    if (def.introSlides && def.introSlides.length > 0 && introEl && introTextEl) {
+      introActive = true;
+      introIndex = -1;
+      introEl.hidden = false;
+      introEl.classList.remove('is-emphasis-bg');
+      introTextEl.textContent = '';
+      introTextEl.className = 'comic-intro__text';
+      introTimer = setTimeout(() => {
+        if (!active || exiting || !introActive) return;
+        showIntroSlide(0);
+      }, INTRO_OPEN_DELAY_MS);
+    } else {
+      showScene(0);
+    }
     return true;
   }
 
@@ -557,6 +793,10 @@
 
   function advance() {
     if (!active || exiting) return;
+    if (introActive) {
+      advanceIntroSlide(true);
+      return;
+    }
     if (sceneIndex < currentDef.scenes.length - 1) {
       showScene(sceneIndex + 1);
     } else {
@@ -573,12 +813,24 @@
     clearTimers();
     active = false;
     exiting = false;
+    introActive = false;
+    introIndex = -1;
+    introFading = false;
     sceneIndex = -1;
     onCompleteCb = null;
     if (rootEl) {
       rootEl.hidden = true;
-      rootEl.classList.remove('is-open', 'is-exiting');
+      rootEl.classList.remove('is-open', 'is-exiting', 'is-intro');
       delete rootEl.dataset.scene;
+    }
+    if (introEl) {
+      introEl.hidden = true;
+      introEl.classList.remove('is-emphasis-bg');
+    }
+    if (introTextEl) {
+      introTextEl.textContent = '';
+      introTextEl.className = 'comic-intro__text';
+      introTextEl.style.removeProperty('--intro-dur');
     }
     if (eyeFlareEl) eyeFlareEl.hidden = true;
   }

@@ -1070,6 +1070,301 @@ kbd {
   background: rgba(255, 255, 255, 0.24);
 }
 
+/* Intro layar hitam sinematik sebelum cutscene kosan */
+.comic-cutscene__vignette,
+.comic-cutscene__stage,
+.comic-cutscene__pips {
+  transition: opacity 1200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 1200ms ease;
+}
+
+.comic-cutscene.is-intro .comic-cutscene__backdrop {
+  background: #000000;
+}
+
+.comic-cutscene.is-intro .comic-cutscene__vignette,
+.comic-cutscene.is-intro .comic-cutscene__bar,
+.comic-cutscene.is-intro .comic-cutscene__stage,
+.comic-cutscene.is-intro .comic-cutscene__pips {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.comic-cutscene.is-intro .comic-cutscene__bar {
+  transform: translateY(-100%);
+  transition: transform 950ms cubic-bezier(0.22, 1, 0.36, 1), opacity 950ms ease, visibility 950ms ease;
+}
+
+.comic-cutscene.is-intro .comic-cutscene__bar--bottom {
+  transform: translateY(100%);
+}
+
+.comic-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 7vh, 72px) clamp(20px, 6vw, 64px);
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 72% 62% at 50% 50%,
+    rgba(22, 28, 44, 0.28) 0%,
+    rgba(5, 6, 10, 0.94) 64%,
+    #000000 100%
+  );
+}
+
+.comic-intro::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(
+    ellipse 46% 36% at 50% 50%,
+    rgba(130, 152, 200, 0.085) 0%,
+    rgba(30, 38, 60, 0.03) 50%,
+    transparent 74%
+  );
+  animation: introAuraBreath 11s ease-in-out infinite alternate;
+  transition: background 1800ms ease, opacity 1800ms ease;
+  pointer-events: none;
+}
+
+.comic-intro.is-emphasis-bg::before {
+  background: radial-gradient(
+    ellipse 48% 36% at 50% 50%,
+    rgba(220, 32, 54, 0.22) 0%,
+    rgba(96, 10, 22, 0.1) 48%,
+    transparent 74%
+  );
+  animation: introEmphasisAura 5.8s ease-in-out infinite alternate;
+}
+
+.comic-intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.012) 0,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.96);
+  pointer-events: none;
+}
+
+.comic-intro[hidden] {
+  display: none;
+}
+
+.comic-intro__text {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: clamp(10px, 2vh, 18px) clamp(8px, 2vw, 24px);
+  max-width: min(760px, 86vw);
+  text-align: center;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-size: clamp(17px, 2.55vw, 28px);
+  font-weight: 400;
+  line-height: 1.78;
+  letter-spacing: 0.075em;
+  color: #eef2fa;
+  text-shadow:
+    0 2px 24px rgba(0, 0, 0, 0.85),
+    0 0 22px rgba(210, 225, 255, 0.14);
+  opacity: 0;
+  filter: blur(0);
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 1350ms cubic-bezier(0.37, 0, 0.63, 1),
+    filter 1350ms cubic-bezier(0.37, 0, 0.63, 1),
+    transform 1350ms cubic-bezier(0.37, 0, 0.63, 1);
+  will-change: opacity, filter, transform;
+}
+
+.comic-intro__text.is-visible {
+  opacity: 1;
+  transition: opacity 320ms ease;
+}
+
+.comic-intro__text.is-fading {
+  opacity: 0;
+  filter: blur(11px);
+  transform: translateY(-10px) scale(1.03);
+}
+
+.comic-intro__line {
+  display: block;
+}
+
+.comic-intro__line + .comic-intro__line {
+  margin-top: 0.28em;
+}
+
+.comic-intro__text.is-visible .comic-intro__line,
+.comic-intro__text.is-fading .comic-intro__line {
+  animation: introLineDrift var(--intro-dur, 4200ms) cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+.comic-intro__beat {
+  display: inline-block;
+  max-width: 100%;
+  opacity: 0;
+  filter: blur(12px);
+  transform: translateY(12px) scale(0.98);
+  will-change: opacity, filter, transform;
+}
+
+.comic-intro__beat:not(:last-child) {
+  margin-right: 0.34em;
+}
+
+.comic-intro__text.is-visible .comic-intro__beat,
+.comic-intro__text.is-fading .comic-intro__beat {
+  animation: introBeatReveal 2100ms cubic-bezier(0.22, 1, 0.36, 1) var(--beat-delay, 0ms) both;
+}
+
+.comic-intro__text.is-fading .comic-intro__beat {
+  animation-play-state: paused;
+}
+
+.comic-intro__text.is-emphasis {
+  font-size: clamp(22px, 3.4vw, 38px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffffff;
+  padding: clamp(18px, 3vh, 26px) clamp(18px, 4vw, 42px);
+  text-shadow:
+    0 2px 24px rgba(0, 0, 0, 0.9),
+    0 0 18px rgba(255, 62, 82, 0.55),
+    0 0 42px rgba(255, 22, 46, 0.3);
+}
+
+.comic-intro__text.is-emphasis::before,
+.comic-intro__text.is-emphasis::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 72, 92, 0.72) 50%,
+    transparent 100%
+  );
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform 2000ms cubic-bezier(0.22, 1, 0.36, 1) 360ms,
+    opacity 1600ms ease 360ms;
+}
+
+.comic-intro__text.is-emphasis::before {
+  top: 0;
+}
+
+.comic-intro__text.is-emphasis::after {
+  bottom: 0;
+}
+
+.comic-intro__text.is-emphasis.is-visible::before,
+.comic-intro__text.is-emphasis.is-visible::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.comic-intro__text.is-emphasis.is-visible .comic-intro__beat {
+  animation:
+    introBeatReveal 2500ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    introEmphasisGlow 4.2s ease-in-out 1400ms infinite alternate;
+}
+
+@keyframes introBeatReveal {
+  0% {
+    opacity: 0;
+    filter: blur(12px);
+    transform: translateY(12px) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes introLineDrift {
+  0% {
+    transform: translateY(4px) scale(0.968);
+  }
+  100% {
+    transform: translateY(-5px) scale(1.036);
+  }
+}
+
+@keyframes introAuraBreath {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes introEmphasisAura {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes introEmphasisGlow {
+  0% {
+    text-shadow:
+      0 2px 24px rgba(0, 0, 0, 0.9),
+      0 0 16px rgba(255, 62, 82, 0.45),
+      0 0 36px rgba(255, 22, 46, 0.24);
+  }
+  100% {
+    text-shadow:
+      0 2px 24px rgba(0, 0, 0, 0.9),
+      0 0 24px rgba(255, 86, 102, 0.78),
+      0 0 54px rgba(255, 28, 52, 0.44);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comic-intro::before,
+  .comic-intro__text.is-visible .comic-intro__line,
+  .comic-intro__text.is-fading .comic-intro__line,
+  .comic-intro__text.is-visible .comic-intro__beat,
+  .comic-intro__text.is-fading .comic-intro__beat,
+  .comic-intro__text.is-emphasis.is-visible .comic-intro__beat {
+    animation: none;
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+
+  .comic-intro__text,
+  .comic-intro__text.is-fading {
+    filter: none;
+    transform: none;
+    transition: opacity 280ms ease;
+  }
+}
+
 /* Animasi cinematic per adegan */
 .anim-wide-push {
   animation: sceneWidePush var(--scene-dur) cubic-bezier(0.2, 0.65, 0.25, 1) both;
