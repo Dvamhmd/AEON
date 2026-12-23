@@ -3430,7 +3430,7 @@
       if (this.applyLocation) this.applyLocation();
       DOM.overlayScreen.hidden = true;
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = true;
-      if (DOM.overlayTitleEl) DOM.overlayTitleEl.textContent = 'PIXEL GUNNER';
+      if (DOM.overlayTitleEl) DOM.overlayTitleEl.textContent = 'AEON';
       if (DOM.overlaySubtitleEl) {
         DOM.overlaySubtitleEl.textContent =
           'Uji kontrol dasar: berjalan ke kiri & kanan, melompat, menembakkan pistol, dan menebas dengan pisau.';

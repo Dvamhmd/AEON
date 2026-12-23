@@ -1,4 +1,4 @@
-# Pixel Gunner — Project Architecture & File Map
+# AEON — Project Architecture & File Map
 
 Game aksi pixel-art berbasis **Phaser 3.90** tanpa bundler/build step.
 Seluruh script menggunakan classic `<script defer>` yang terhubung lewat namespace global `window.PixelGunner` (`PG`) agar **100% kompatibel dibuka langsung via `file://` maupun `http://`**, dengan line ending seragam **`LF` (`\n`)**.
