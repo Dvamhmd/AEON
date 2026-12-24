@@ -199,7 +199,6 @@
         [1426, 1928],
         [615, 1928],
       ],
-      sfx: 'climax-boom',
       redEyeFlare: true,
       eyeFlare: {
         lx: '42.4%',
@@ -251,7 +250,8 @@
   const INTRO_FADE_IN_MS = 1900;
   const INTRO_FADE_OUT_MS = 1350;
   const INTRO_GAP_MS = 680;
-  const INTRO_TO_COMIC_GAP_MS = 850;
+  const INTRO_TO_CHAPTER_GAP_MS = 1150;
+  const INTRO_TO_COMIC_GAP_MS = 950;
   const INTRO_LINE_STAGGER_MS = 980;
   const INTRO_PHRASE_STAGGER_MS = 780;
 
@@ -293,6 +293,11 @@
       holdMs: 2400,
       emphasis: true,
     },
+    {
+      chapter: 'Chapter 1',
+      text: 'Bersih-Bersih',
+      holdMs: 2800,
+    },
   ];
 
   const CUTSCENE_DEFS = {
@@ -306,6 +311,7 @@
       src: KOSAN_COMIC_SRC,
       label: 'Cutscene Kosan',
       alt: 'Adegan komik pembuka di kosan',
+      bgm: 'intro',
       introSlides: KOSAN_INTRO_SLIDES,
       scenes: prepareScenes(KOSAN_SCENES, KOSAN_IMG_W, KOSAN_IMG_H),
     },
@@ -556,6 +562,24 @@
 
   function renderIntroContent(slide) {
     introTextEl.textContent = '';
+    if (slide.chapter) {
+      const numEl = document.createElement('span');
+      numEl.className = 'comic-intro__chapter-num';
+      numEl.textContent = slide.chapter;
+
+      const ruleEl = document.createElement('span');
+      ruleEl.className = 'comic-intro__chapter-rule';
+      ruleEl.setAttribute('aria-hidden', 'true');
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'comic-intro__chapter-title';
+      titleEl.textContent = slide.text;
+
+      introTextEl.appendChild(numEl);
+      introTextEl.appendChild(ruleEl);
+      introTextEl.appendChild(titleEl);
+      return 380;
+    }
     const lines = String(slide.text || '').split('\n');
     let delayMs = 0;
 
@@ -604,18 +628,29 @@
     introFading = false;
 
     const isEmphasis = Boolean(slide.emphasis);
+    const isChapter = Boolean(slide.chapter);
     rootEl.classList.add('is-intro');
-    rootEl.dataset.scene = `intro-${idx}`;
+    rootEl.dataset.scene = isChapter ? 'intro-chapter' : `intro-${idx}`;
     introEl.hidden = false;
     introEl.classList.toggle('is-emphasis-bg', isEmphasis);
+    introEl.classList.toggle('is-chapter-bg', isChapter);
+
+    if (isChapter && currentDef && currentDef.bgm === 'intro' && PG.audio && PG.audio.fadeIntroBgm) {
+      // Musik intro mulai mengecil halus saat masuk kartu Chapter 1 sebelum cutscene kamar kos
+      PG.audio.fadeIntroBgm(0.09, 3800);
+    }
 
     introTextEl.className = 'comic-intro__text';
     if (isEmphasis) {
       introTextEl.classList.add('is-emphasis');
+    } else if (isChapter) {
+      introTextEl.classList.add('is-chapter');
     }
     const lastBeatDelay = renderIntroContent(slide);
     const holdRatio = isEmphasis ? 1.28 : 1.05;
-    const displayMs = lastBeatDelay + INTRO_FADE_IN_MS + Math.round((slide.holdMs || 2400) * holdRatio);
+    const displayMs = isChapter
+      ? INTRO_FADE_IN_MS + (slide.holdMs || 2800)
+      : lastBeatDelay + INTRO_FADE_IN_MS + Math.round((slide.holdMs || 2400) * holdRatio);
     introTextEl.style.setProperty('--intro-dur', `${displayMs + INTRO_FADE_OUT_MS}ms`);
 
     // Force reflow so staggered reveal and drift animations start cleanly
@@ -635,7 +670,7 @@
     introFading = false;
     if (introEl) {
       introEl.hidden = true;
-      introEl.classList.remove('is-emphasis-bg');
+      introEl.classList.remove('is-emphasis-bg', 'is-chapter-bg');
     }
     if (introTextEl) {
       introTextEl.textContent = '';
@@ -674,7 +709,12 @@
       introTextEl.classList.remove('is-visible');
       introTextEl.classList.add('is-fading');
     }
-    const gapMs = nextIdx < slides.length ? INTRO_GAP_MS : INTRO_TO_COMIC_GAP_MS;
+    const nextSlide = nextIdx < slides.length ? slides[nextIdx] : null;
+    const gapMs = nextSlide
+      ? nextSlide.chapter
+        ? INTRO_TO_CHAPTER_GAP_MS
+        : INTRO_GAP_MS
+      : INTRO_TO_COMIC_GAP_MS;
     introTimer = setTimeout(() => {
       if (!active || exiting || !introActive) return;
       if (nextIdx < slides.length) {
@@ -703,6 +743,9 @@
     introActive = false;
     introFading = false;
     clearTimers();
+    if (currentDef && currentDef.bgm === 'intro' && PG.audio && PG.audio.stopIntroBgm) {
+      PG.audio.stopIntroBgm();
+    }
     if (rootEl) {
       rootEl.classList.add('is-exiting');
       rootEl.classList.remove('is-open');
@@ -721,7 +764,7 @@
       }
       if (introEl) {
         introEl.hidden = true;
-        introEl.classList.remove('is-emphasis-bg');
+        introEl.classList.remove('is-emphasis-bg', 'is-chapter-bg');
       }
       if (introTextEl) {
         introTextEl.textContent = '';
@@ -733,7 +776,7 @@
     }, EXIT_MS);
   }
 
-  function playCutscene(cutsceneKey, onComplete) {
+  function playCutscene(cutsceneKey, onComplete, options = {}) {
     if (active) return false;
     const def = CUTSCENE_DEFS[cutsceneKey] || CUTSCENE_DEFS.begal;
     currentDef = def;
@@ -742,6 +785,9 @@
       return false;
     }
     if (PG.audio && PG.audio.ensureAudio) PG.audio.ensureAudio();
+    if (!options.skipBgm && def.bgm === 'intro' && PG.audio && PG.audio.playIntroBgm) {
+      PG.audio.playIntroBgm();
+    }
     if (PG.input && PG.input.clearAllInputs) PG.input.clearAllInputs();
 
     active = true;
@@ -758,10 +804,11 @@
     }
     rootEl.setAttribute('aria-label', def.label);
     rootEl.hidden = false;
-    rootEl.classList.remove('is-exiting', 'is-intro');
+    rootEl.classList.remove('is-exiting', 'is-intro', 'is-smooth-enter', 'is-open');
     if (introEl) introEl.hidden = true;
     if (def.introSlides && def.introSlides.length > 0 && introEl && introTextEl) {
       rootEl.classList.add('is-intro');
+      if (options.smoothFade) rootEl.classList.add('is-smooth-enter');
     }
     void rootEl.offsetWidth;
     rootEl.classList.add('is-open');
@@ -773,10 +820,13 @@
       introEl.classList.remove('is-emphasis-bg');
       introTextEl.textContent = '';
       introTextEl.className = 'comic-intro__text';
+      const openDelay = Number.isFinite(options.openDelayMs)
+        ? options.openDelayMs
+        : INTRO_OPEN_DELAY_MS;
       introTimer = setTimeout(() => {
         if (!active || exiting || !introActive) return;
         showIntroSlide(0);
-      }, INTRO_OPEN_DELAY_MS);
+      }, openDelay);
     } else {
       showScene(0);
     }
@@ -787,8 +837,8 @@
     return playCutscene('begal', onComplete);
   }
 
-  function playKosanCutscene(onComplete) {
-    return playCutscene('kosan', onComplete);
+  function playKosanCutscene(onComplete, options) {
+    return playCutscene('kosan', onComplete, options);
   }
 
   function advance() {
@@ -809,8 +859,9 @@
     finishCutscene();
   }
 
-  function reset() {
+  function reset(options = {}) {
     clearTimers();
+    if (!options.keepBgm && PG.audio && PG.audio.stopIntroBgm) PG.audio.stopIntroBgm(0);
     active = false;
     exiting = false;
     introActive = false;
@@ -820,12 +871,12 @@
     onCompleteCb = null;
     if (rootEl) {
       rootEl.hidden = true;
-      rootEl.classList.remove('is-open', 'is-exiting', 'is-intro');
+      rootEl.classList.remove('is-open', 'is-exiting', 'is-intro', 'is-smooth-enter');
       delete rootEl.dataset.scene;
     }
     if (introEl) {
       introEl.hidden = true;
-      introEl.classList.remove('is-emphasis-bg');
+      introEl.classList.remove('is-emphasis-bg', 'is-chapter-bg');
     }
     if (introTextEl) {
       introTextEl.textContent = '';

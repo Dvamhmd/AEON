@@ -38,6 +38,7 @@ window.addEventListener('keydown', (event) => {
 
   if ((event.ctrlKey || event.metaKey) && (code === 'KeyS' || key === 's')) {
     event.preventDefault();
+    if (DOM.overlayScreen && !DOM.overlayScreen.hidden) return;
     if (!event.repeat) {
       const inDevEdit = Boolean(
         PG.devWalkable && PG.devWalkable.isOpen && PG.devWalkable.isOpen(),
@@ -55,6 +56,20 @@ window.addEventListener('keydown', (event) => {
         } else {
           PG.activeScene.showSaveToast('Gagal menyimpan area & progress');
         }
+      }
+    }
+    return;
+  }
+
+  if (
+    DOM.overlayScreen &&
+    !DOM.overlayScreen.hidden &&
+    DOM.overlayScreen.classList.contains('is-main-menu')
+  ) {
+    if (!event.repeat && (code === 'Escape' || key === 'escape')) {
+      if (DOM.menuLoadView && !DOM.menuLoadView.hidden && PG.activeScene && PG.activeScene.setMenuView) {
+        event.preventDefault();
+        PG.activeScene.setMenuView('main');
       }
     }
     return;
@@ -384,8 +399,57 @@ if (DOM.overlayLoadBtn) {
   DOM.overlayLoadBtn.addEventListener('click', () => {
     DOM.overlayLoadBtn.blur();
     PG.audio.ensureAudio();
+    if (!PG.activeScene) return;
+    if (
+      DOM.overlayScreen &&
+      DOM.overlayScreen.classList.contains('is-main-menu') &&
+      PG.activeScene.setMenuView
+    ) {
+      PG.activeScene.setMenuView('load');
+    } else if (PG.activeScene.loadSavedGame) {
+      PG.activeScene.loadSavedGame();
+    }
+  });
+}
+
+if (DOM.menuLoadBackBtn) {
+  DOM.menuLoadBackBtn.addEventListener('click', () => {
+    DOM.menuLoadBackBtn.blur();
+    if (PG.activeScene && PG.activeScene.setMenuView) {
+      PG.activeScene.setMenuView('main');
+    }
+  });
+}
+
+if (DOM.menuLoadConfirmBtn) {
+  DOM.menuLoadConfirmBtn.addEventListener('click', () => {
+    DOM.menuLoadConfirmBtn.blur();
+    PG.audio.ensureAudio();
     if (PG.activeScene && PG.activeScene.loadSavedGame) {
       PG.activeScene.loadSavedGame();
+    }
+  });
+}
+
+if (DOM.menuDeleteSaveBtn) {
+  DOM.menuDeleteSaveBtn.addEventListener('click', () => {
+    DOM.menuDeleteSaveBtn.blur();
+    if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = false;
+  });
+}
+
+if (DOM.menuDeleteNoBtn) {
+  DOM.menuDeleteNoBtn.addEventListener('click', () => {
+    DOM.menuDeleteNoBtn.blur();
+    if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = true;
+  });
+}
+
+if (DOM.menuDeleteYesBtn) {
+  DOM.menuDeleteYesBtn.addEventListener('click', () => {
+    DOM.menuDeleteYesBtn.blur();
+    if (PG.activeScene && PG.activeScene.deleteSavedGame) {
+      PG.activeScene.deleteSavedGame();
     }
   });
 }
@@ -476,32 +540,67 @@ if (DOM.locationToggleBtn) {
   });
 }
 
+function syncSoundButtons() {
+  const label = appState.soundEnabled ? 'SFX: ON' : 'SFX: OFF';
+  const pressed = String(appState.soundEnabled);
+  [DOM.soundToggleBtn, DOM.menuSoundBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.textContent = label;
+    btn.setAttribute('aria-pressed', pressed);
+  });
+}
+
 DOM.soundToggleBtn.addEventListener('click', () => {
   DOM.soundToggleBtn.blur();
   appState.soundEnabled = !appState.soundEnabled;
-  DOM.soundToggleBtn.textContent = appState.soundEnabled ? 'SFX: ON' : 'SFX: OFF';
-  DOM.soundToggleBtn.setAttribute('aria-pressed', String(appState.soundEnabled));
+  syncSoundButtons();
   if (appState.soundEnabled) PG.audio.ensureAudio();
+  else if (PG.audio.stopIntroBgm) PG.audio.stopIntroBgm(150);
 });
+
+if (DOM.menuSoundBtn) {
+  DOM.menuSoundBtn.addEventListener('click', () => {
+    DOM.menuSoundBtn.blur();
+    appState.soundEnabled = !appState.soundEnabled;
+    syncSoundButtons();
+    if (appState.soundEnabled) PG.audio.ensureAudio();
+    else if (PG.audio.stopIntroBgm) PG.audio.stopIntroBgm(150);
+  });
+}
 
 if (DOM.fullscreenToggleBtn) {
   if (!document.fullscreenEnabled) {
     DOM.fullscreenToggleBtn.hidden = true;
+    if (DOM.menuFullscreenBtn) DOM.menuFullscreenBtn.hidden = true;
   } else {
     const syncFullscreenBtn = () => {
       const isFs = Boolean(document.fullscreenElement);
-      DOM.fullscreenToggleBtn.textContent = isFs ? '✕ EXIT' : '⛶ FULL';
-      DOM.fullscreenToggleBtn.setAttribute('aria-pressed', String(isFs));
+      const label = isFs ? '✕ EXIT' : '⛶ FULL';
+      const pressed = String(isFs);
+      [DOM.fullscreenToggleBtn, DOM.menuFullscreenBtn].forEach((btn) => {
+        if (!btn) return;
+        btn.textContent = label;
+        btn.setAttribute('aria-pressed', pressed);
+      });
     };
 
-    DOM.fullscreenToggleBtn.addEventListener('click', () => {
-      DOM.fullscreenToggleBtn.blur();
+    const toggleFullscreen = (btn) => {
+      if (btn) btn.blur();
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
       } else {
         document.exitFullscreen().catch(() => {});
       }
-    });
+    };
+
+    DOM.fullscreenToggleBtn.addEventListener('click', () =>
+      toggleFullscreen(DOM.fullscreenToggleBtn),
+    );
+    if (DOM.menuFullscreenBtn) {
+      DOM.menuFullscreenBtn.addEventListener('click', () =>
+        toggleFullscreen(DOM.menuFullscreenBtn),
+      );
+    }
 
     document.addEventListener('fullscreenchange', syncFullscreenBtn);
     syncFullscreenBtn();

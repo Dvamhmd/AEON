@@ -3059,25 +3059,23 @@
       this.applyViewportSize(this.scale.width, this.scale.height);
       this.scale.on('resize', this.handleResize, this);
 
-      this.syncPauseSaveButton();
-      if (this.hasSavedGame()) {
-        this.loadSavedGame(true);
-      } else {
-        this.inBedroom = true;
-        this.inKompleks = false;
-        this.syncLocationButtonLabel();
-        if (this.applyLocation) this.applyLocation();
-        this.player.setPosition(C.BEDROOM_START_X, C.BEDROOM_START_Y);
-        this.playerGroundY = C.BEDROOM_START_Y;
-        this.facing = 1;
-        this.updateCamera(0, true);
-        this.syncActiveFormSprite(0, true, 0);
-        if (this.playerShadow) {
-          this.playerShadow.setPosition(C.BEDROOM_START_X, C.BEDROOM_START_Y - 0.8);
-          this.playerShadow.setScale(34 / 48, 0.42);
-        }
-        PG.hud.syncHud();
+      // Selalu buka di Main Menu terlebih dahulu agar pemain bisa memilih NEW GAME atau LOAD GAME
+      this.inBedroom = true;
+      this.inKompleks = false;
+      this.syncLocationButtonLabel();
+      if (this.applyLocation) this.applyLocation();
+      this.player.setPosition(C.BEDROOM_START_X, C.BEDROOM_START_Y);
+      this.playerGroundY = C.BEDROOM_START_Y;
+      this.facing = 1;
+      this.updateCamera(0, true);
+      this.syncActiveFormSprite(0, true, 0);
+      if (this.playerShadow) {
+        this.playerShadow.setPosition(C.BEDROOM_START_X, C.BEDROOM_START_Y - 0.8);
+        this.playerShadow.setScale(34 / 48, 0.42);
       }
+      this.syncPauseSaveButton();
+      if (this.setMenuView) this.setMenuView('main');
+      PG.hud.syncHud();
     }
 
     finishDash() {
@@ -3251,7 +3249,63 @@
       return true;
     }
 
-    startNewGame() {
+    cancelNewGameTransition() {
+      if (this._newGameLeadTimer) {
+        clearTimeout(this._newGameLeadTimer);
+        this._newGameLeadTimer = null;
+      }
+      if (this._newGameHideOverlayTimer) {
+        clearTimeout(this._newGameHideOverlayTimer);
+        this._newGameHideOverlayTimer = null;
+      }
+      this.isStartingNewGame = false;
+      if (DOM.overlayScreen) DOM.overlayScreen.classList.remove('is-starting');
+    }
+
+    startNewGame(options = {}) {
+      const skipIntro = Boolean(options && options.skipIntro);
+      if (skipIntro) {
+        this.cancelNewGameTransition();
+        return this._runStartNewGame({ skipIntro: true });
+      }
+      if (this.isStartingNewGame) return;
+
+      const isFromMainMenu = Boolean(
+        DOM.overlayScreen &&
+          !DOM.overlayScreen.hidden &&
+          DOM.overlayScreen.classList.contains('is-main-menu')
+      );
+
+      if (isFromMainMenu && PG.cutscene && PG.cutscene.playKosanCutscene) {
+        this.isStartingNewGame = true;
+        DOM.overlayScreen.classList.add('is-starting');
+        if (PG.audio && PG.audio.ensureAudio) PG.audio.ensureAudio();
+        if (PG.audio && PG.audio.playIntroBgm) PG.audio.playIntroBgm();
+        this._newGameLeadTimer = window.setTimeout(() => {
+          this._newGameLeadTimer = null;
+          this._runStartNewGame({
+            skipIntro: false,
+            skipBgm: true,
+            smoothFade: true,
+            keepOverlayDuringFade: true,
+          });
+        }, 650);
+        return;
+      }
+
+      this.cancelNewGameTransition();
+      this._runStartNewGame({
+        skipIntro: false,
+        smoothFade: Boolean(DOM.overlayScreen && !DOM.overlayScreen.hidden),
+        keepOverlayDuringFade: Boolean(DOM.overlayScreen && !DOM.overlayScreen.hidden),
+      });
+    }
+
+    _runStartNewGame(options = {}) {
+      const skipIntro = Boolean(options && options.skipIntro);
+      const skipBgm = Boolean(options && options.skipBgm);
+      const smoothFade = Boolean(options && options.smoothFade);
+      const keepOverlayDuringFade = Boolean(options && options.keepOverlayDuringFade);
       this.bullets.clear(true, true);
       this.casings.clear(true, true);
 
@@ -3280,7 +3334,7 @@
       this.inBedroom = true;
       this.inKompleks = false;
       this.bedroomIntroPlayed = false;
-      this.bedroomIntroTimer = 0.35;
+      this.bedroomIntroTimer = skipIntro ? 0 : 0.35;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
       this.isExitingCity = false;
@@ -3380,7 +3434,7 @@
       this.resetBegalEnemies();
       if (this.resetExtraMonsters) this.resetExtraMonsters();
       this.summonOrderIndex = 0;
-      if (PG.cutscene) PG.cutscene.reset();
+      if (PG.cutscene) PG.cutscene.reset({ keepBgm: skipBgm });
       if (this.begalGolokSprite) {
         this.begalGolokSprite.anims.stop();
         this.begalGolokSprite.setScale(S.BEGAL_GOLOK_SCALE);
@@ -3415,6 +3469,28 @@
       }
       if (this.tireFlameGlow) {
         this.tireFlameGlow.setVisible(false);
+      }
+      const cityObjs = [
+        this.monsterSprite,
+        this.monsterShadow,
+        this.monsterDarkAura,
+        this.monsterHpBg,
+        this.monsterHpFill,
+        this.begalSprite,
+        this.begalShadow,
+        this.begalGolokSprite,
+        this.begalGolokShadow,
+        this.begalBatSprite,
+        this.begalBatShadow,
+        this.burningTireSprite,
+        this.tireGroundGlow,
+        this.tireFlameGlow,
+        this.motorcycleSprite,
+        this.motorcycleShadow,
+        this.motorcycleWheelOverlay,
+      ];
+      for (let i = 0; i < cityObjs.length; i += 1) {
+        if (cityObjs[i]) cityObjs[i]._hiddenByArea = false;
       }
       this.monsterActive = C.MONSTER_ENABLED;
       this.updateCamera(0, true);
@@ -3583,15 +3659,60 @@
       this.tweens.resumeAll();
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
-      DOM.overlayScreen.hidden = true;
+      let startedCutscene = false;
+      if (!skipIntro && this.inBedroom && PG.cutscene && PG.cutscene.playKosanCutscene) {
+        const finishIntro = () => {
+          this.stopPlayerMotionAndActions();
+          if (this.showNotice) this.showNotice('Jalan ke pintu kanan untuk keluar [E]');
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        };
+        this.bedroomIntroPlayed = true;
+        this.bedroomIntroTimer = 0;
+        this.stopPlayerMotionAndActions();
+        startedCutscene = Boolean(
+          PG.cutscene.playKosanCutscene(finishIntro, {
+            skipBgm,
+            smoothFade,
+            openDelayMs: smoothFade ? 1450 : undefined,
+          })
+        );
+      }
+      if (startedCutscene && keepOverlayDuringFade && smoothFade) {
+        this._newGameHideOverlayTimer = window.setTimeout(() => {
+          this._newGameHideOverlayTimer = null;
+          this.isStartingNewGame = false;
+          if (DOM.overlayScreen) {
+            DOM.overlayScreen.hidden = true;
+            DOM.overlayScreen.classList.remove('is-starting');
+          }
+        }, 1150);
+      } else {
+        this.isStartingNewGame = false;
+        if (DOM.overlayScreen) {
+          DOM.overlayScreen.classList.remove('is-starting');
+          DOM.overlayScreen.hidden = true;
+        }
+      }
+      DOM.overlayScreen.classList.remove('is-gameover');
+      DOM.overlayScreen.classList.add('is-main-menu');
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = true;
-      if (DOM.overlayTitleEl) DOM.overlayTitleEl.textContent = 'AEON';
+      if (DOM.overlayBadgeEl) {
+        DOM.overlayBadgeEl.textContent = '';
+        DOM.overlayBadgeEl.hidden = true;
+      }
+      if (DOM.overlayTitleEl) DOM.overlayTitleEl.textContent = 'SATRIO PININGIT';
       if (DOM.overlaySubtitleEl) {
         DOM.overlaySubtitleEl.textContent =
-          'Uji kontrol dasar: berjalan ke kiri & kanan, melompat, menembakkan pistol, dan menebas dengan pisau.';
+          'Di balik sunyinya malam, ada sesuatu yang mengintai.';
       }
-      if (DOM.startBtn) DOM.startBtn.textContent = 'MULAI MAIN';
-      if (DOM.overlayLoadBtn) DOM.overlayLoadBtn.hidden = true;
+      if (DOM.startBtnLabel) DOM.startBtnLabel.textContent = 'NEW GAME';
+      else if (DOM.startBtn) DOM.startBtn.textContent = 'NEW GAME';
+      if (DOM.overlayLoadLabel) DOM.overlayLoadLabel.textContent = 'LOAD GAME';
+      if (DOM.overlayLoadBtn) DOM.overlayLoadBtn.hidden = false;
+      if (DOM.menuMainView) DOM.menuMainView.hidden = false;
+      if (DOM.menuLoadView) DOM.menuLoadView.hidden = true;
+      if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = true;
       this.lastMonsterHpPct = -1;
       this.lastMonsterHpColor = -1;
       if (!this.inBedroom && !this.inKompleks) {
@@ -3624,6 +3745,119 @@
       }
     }
 
+    formatSaveLocation(save) {
+      const w = (save && save.world) || {};
+      const app = (save && save.app) || {};
+      if (w.inBedroom) return 'Kamar Kos';
+      if (w.inKompleks) return 'Perumahan Jogja';
+      if (app.location === 'desert') return 'Gurun Senja';
+      return 'Jalanan Kota';
+    }
+
+    formatSaveTime(ts) {
+      if (!Number.isFinite(ts) || ts <= 0) return 'Waktu tidak tercatat';
+      try {
+        return new Date(ts).toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      } catch (_err) {
+        return 'Tersimpan';
+      }
+    }
+
+    syncMainMenuUi() {
+      const save = this.readSavedGame();
+      const available = Boolean(save);
+      if (DOM.menuLoadBadge) {
+        DOM.menuLoadBadge.textContent = available ? 'TERSEDIA' : 'KOSONG';
+        DOM.menuLoadBadge.classList.toggle('is-ready', available);
+        DOM.menuLoadBadge.classList.toggle('is-empty', !available);
+        DOM.menuLoadBadge.hidden =
+          DOM.overlayScreen && DOM.overlayScreen.classList.contains('is-gameover');
+      }
+      if (DOM.saveSlotCard) DOM.saveSlotCard.hidden = !available;
+      if (DOM.saveSlotEmpty) DOM.saveSlotEmpty.hidden = available;
+      if (DOM.menuLoadConfirmBtn) {
+        DOM.menuLoadConfirmBtn.disabled = !available;
+        DOM.menuLoadConfirmBtn.setAttribute('aria-disabled', String(!available));
+      }
+      if (DOM.menuDeleteSaveBtn) {
+        DOM.menuDeleteSaveBtn.hidden = !available;
+      }
+      if (!available && DOM.menuDeleteConfirm) {
+        DOM.menuDeleteConfirm.hidden = true;
+      }
+      if (DOM.saveSlotTime) {
+        DOM.saveSlotTime.textContent = available ? this.formatSaveTime(save.savedAt) : '—';
+      }
+      if (available) {
+        const app = save.app || {};
+        const isKnight = app.form === 'knight';
+        if (DOM.saveSlotPortrait) {
+          DOM.saveSlotPortrait.src = isKnight
+            ? 'assets/ui/portrait-mc-knight.png'
+            : 'assets/ui/portrait-mc-human.png';
+        }
+        if (DOM.saveSlotLocation) {
+          DOM.saveSlotLocation.textContent = this.formatSaveLocation(save);
+        }
+        if (DOM.saveSlotForm) {
+          DOM.saveSlotForm.textContent = isKnight ? 'KNIGHT' : 'MANUSIA';
+        }
+        if (DOM.saveSlotHp) {
+          DOM.saveSlotHp.textContent = String(
+            Number.isFinite(app.hp) ? Math.max(0, Math.round(app.hp)) : C.PLAYER_MAX_HP,
+          );
+        }
+        if (DOM.saveSlotKnightHp) {
+          DOM.saveSlotKnightHp.textContent = String(
+            Number.isFinite(app.knightHp)
+              ? Math.max(0, Math.round(app.knightHp))
+              : C.KNIGHT_MAX_HP,
+          );
+        }
+        if (DOM.saveSlotKills) {
+          DOM.saveSlotKills.textContent = String(
+            Number.isFinite(app.kills) ? Math.max(0, Math.floor(app.kills)) : 0,
+          );
+        }
+      }
+    }
+
+    setMenuView(view = 'main') {
+      const isLoad = view === 'load';
+      if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = true;
+      if (DOM.menuMainView) DOM.menuMainView.hidden = isLoad;
+      if (DOM.menuLoadView) DOM.menuLoadView.hidden = !isLoad;
+      this.syncMainMenuUi();
+      if (isLoad) {
+        const focusTarget =
+          DOM.menuLoadConfirmBtn && !DOM.menuLoadConfirmBtn.disabled
+            ? DOM.menuLoadConfirmBtn
+            : DOM.menuLoadBackBtn;
+        if (focusTarget) focusTarget.focus({ preventScroll: true });
+      } else if (DOM.startBtn) {
+        DOM.startBtn.focus({ preventScroll: true });
+      }
+    }
+
+    deleteSavedGame() {
+      try {
+        if (window.localStorage) window.localStorage.removeItem(C.SAVE_KEY);
+      } catch (_err) {
+        this.showSaveToast('Gagal menghapus save');
+        return false;
+      }
+      if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = true;
+      this.syncPauseSaveButton();
+      this.showSaveToast('Data simpan dihapus');
+      return true;
+    }
+
     syncPauseSaveButton() {
       const available = this.hasSavedGame();
       const title = available
@@ -3635,6 +3869,7 @@
         btn.setAttribute('aria-disabled', String(!available));
         btn.title = title;
       });
+      this.syncMainMenuUi();
     }
 
     setPauseView(view = 'main') {
@@ -3681,7 +3916,7 @@
       const snapshotSprite = (sprite) =>
         sprite
           ? {
-              visible: Boolean(sprite.visible),
+              visible: Boolean(sprite.visible || sprite._hiddenByArea),
               x: sprite.x,
               y: sprite.y,
               flipX: Boolean(sprite.flipX),
@@ -3696,7 +3931,7 @@
             maxHp: e.maxHp,
             state: e.state,
             facing: e.facing,
-            visible: Boolean(e.sprite && e.sprite.visible),
+            visible: Boolean(e.sprite && (e.sprite.visible || e.sprite._hiddenByArea)),
             isSummoned: Boolean(e.isSummoned),
             uid: e.uid || null,
           }))
@@ -3738,7 +3973,9 @@
           vendorDialogueDone: Boolean(this.vendorDialogueDone),
           monsterActive: Boolean(this.monsterActive),
           monster:
-            this.monsterActive && this.monsterSprite && this.monsterSprite.visible
+            this.monsterActive &&
+            this.monsterSprite &&
+            (this.monsterSprite.visible || this.monsterSprite._hiddenByArea)
               ? {
                   x: this.monsterSprite.x,
                   y: this.monsterSprite.y,
@@ -4074,6 +4311,10 @@
         pending.monster = null;
       }
 
+      if (this.inBedroom || this.inKompleks) {
+        this.setCityEntitiesVisible(false);
+      }
+
       const done =
         !pending.motorcycle &&
         !pending.burningTire &&
@@ -4093,7 +4334,7 @@
       }
 
       // Reset bersih dulu agar tidak ada peluru, tween, atau flag sementara yang tersisa
-      this.startNewGame();
+      this.startNewGame({ skipIntro: true });
 
       const app = save.app || {};
       appState.form = app.form === 'knight' ? 'knight' : 'normal';
@@ -4230,8 +4471,8 @@
         return;
       }
       if (this.inKompleks) {
-        DOM.locationToggleBtn.textContent = 'LOKASI: KOMPLEKS';
-        DOM.locationToggleBtn.setAttribute('aria-label', 'Lokasi saat ini: Kompleks Perumahan.');
+        DOM.locationToggleBtn.textContent = 'LOKASI: PERUMAHAN';
+        DOM.locationToggleBtn.setAttribute('aria-label', 'Lokasi saat ini: Perumahan.');
         return;
       }
       const locations = C.LOCATIONS || [];
@@ -4370,7 +4611,6 @@
           !this.isExitingBedroom &&
           !this.isDrinking &&
           this.bedroomIntroPlayed &&
-          appState.form !== 'knight' &&
           !(PG.cutscene && PG.cutscene.isActive()) &&
           !(PG.dialogue && PG.dialogue.isActive()),
       );
@@ -4383,6 +4623,12 @@
 
     startBedroomGalonDrink() {
       if (!this.canInteractBedroomGalon()) return false;
+      if (appState.form === 'knight') {
+        if (this.showNotice) {
+          this.showNotice('Kembali ke wujud manusia dulu untuk minum [CapsLock]');
+        }
+        return true;
+      }
       this.facing = C.BEDROOM_GALON_X >= this.player.x ? 1 : -1;
       this.stopPlayerMotionAndActions();
       this.isDrinking = true;
@@ -4812,6 +5058,12 @@
         this.isExitingBedroom = false;
         this.bedroomIntroPlayed = true;
         this.bedroomIntroTimer = 0;
+        this.isDrinking = false;
+        this.drinkAnimTimer = 0;
+        if (this.humanDrinkSprite) {
+          this.humanDrinkSprite.anims.stop();
+          this.humanDrinkSprite.setFrame(0);
+        }
         this.playerGroundY = C.BEDROOM_START_Y;
         this.playerJumpZ = 0;
         this.playerJumpVz = 0;
@@ -4819,6 +5071,7 @@
         this.player.setPosition(C.BEDROOM_DOOR_TRIGGER_X, this.playerGroundY);
         this.player.setVelocity(0, 0);
         this.playerStartX = this.player.x;
+        this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
@@ -4828,6 +5081,79 @@
         if (fade) fade.classList.remove('is-active');
         if (this.showNotice) this.showNotice('Kamar Kos — Malam Hari');
       }, 400);
+    }
+
+    setCityEntitiesVisible(visible) {
+      const toggleObj = (obj) => {
+        if (!obj) return;
+        if (!visible) {
+          if (obj.visible) {
+            obj._hiddenByArea = true;
+            obj.setVisible(false);
+          }
+        } else if (obj._hiddenByArea) {
+          obj._hiddenByArea = false;
+          obj.setVisible(true);
+        }
+      };
+
+      toggleObj(this.monsterSprite);
+      toggleObj(this.monsterShadow);
+      toggleObj(this.monsterDarkAura);
+      toggleObj(this.monsterHpBg);
+      toggleObj(this.monsterHpFill);
+
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (!m) continue;
+          toggleObj(m.sprite);
+          toggleObj(m.shadow);
+          toggleObj(m.darkAura);
+          toggleObj(m.hpBg);
+          toggleObj(m.hpFill);
+        }
+      }
+
+      if (this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (!e) continue;
+          toggleObj(e.sprite);
+          toggleObj(e.shadow);
+          toggleObj(e.weaponShadow);
+          toggleObj(e.hpBg);
+          toggleObj(e.hpFill);
+        }
+      }
+
+      toggleObj(this.begalSprite);
+      toggleObj(this.begalShadow);
+      toggleObj(this.begalGolokSprite);
+      toggleObj(this.begalGolokShadow);
+      toggleObj(this.begalBatSprite);
+      toggleObj(this.begalBatShadow);
+
+      toggleObj(this.burningTireSprite);
+      toggleObj(this.tireGroundGlow);
+      toggleObj(this.tireFlameGlow);
+
+      toggleObj(this.motorcycleSprite);
+      toggleObj(this.motorcycleShadow);
+      toggleObj(this.motorcycleWheelOverlay);
+
+      if (!visible) {
+        if (this.motorcycleExhaustEmitter) this.motorcycleExhaustEmitter.killAll();
+        if (this.tireSmokeEmitter) this.tireSmokeEmitter.stop();
+        if (this.tireSmokeWispEmitter) this.tireSmokeWispEmitter.stop();
+        if (this.tireEmberEmitter) this.tireEmberEmitter.stop();
+        if (this.talkIndicatorEl) this.talkIndicatorEl.hidden = true;
+        if (this.begalLaughEl) this.begalLaughEl.hidden = true;
+      } else if (this.burningTireSprite && this.burningTireSprite.visible) {
+        if (this.tireSmokeEmitter) this.tireSmokeEmitter.start();
+        if (this.tireSmokeWispEmitter) this.tireSmokeWispEmitter.start();
+        if (this.tireEmberEmitter) this.tireEmberEmitter.start();
+      }
     }
 
     syncVendorVisibility() {
@@ -4981,6 +5307,12 @@
     exitBedroomToKompleks() {
       if (!this.inBedroom || this.isExitingBedroom) return;
       this.isExitingBedroom = true;
+      this.isDrinking = false;
+      this.drinkAnimTimer = 0;
+      if (this.humanDrinkSprite) {
+        this.humanDrinkSprite.anims.stop();
+        this.humanDrinkSprite.setFrame(0);
+      }
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
       if (this.bedroomGalonEl) this.bedroomGalonEl.hidden = true;
       if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
@@ -5006,6 +5338,7 @@
         this.player.setPosition(C.KOMPLEKS_START_X, this.playerGroundY);
         this.player.setVelocity(0, 0);
         this.playerStartX = this.player.x;
+        this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
@@ -5013,7 +5346,7 @@
         this.syncActiveFormSprite(0, true, 0);
         PG.hud.syncHud();
         if (fade) fade.classList.remove('is-active');
-        if (this.showNotice) this.showNotice('Kompleks Perumahan — Malam Hari');
+        if (this.showNotice) this.showNotice('Perumahan — Malam Hari');
       }, 400);
     }
 
@@ -5040,12 +5373,13 @@
         this.player.setVelocity(0, 0);
         this.playerStartX = this.player.x;
         this.motorcycleTriggered = false;
+        this.setCityEntitiesVisible(true);
         this.syncVendorVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
         this.syncActiveFormSprite(0, true, 0);
-        if (this.monsterActive) {
+        if (this.monsterActive && (!this.monsterSprite || !this.monsterSprite.visible)) {
           this.spawnMonster();
         }
         PG.hud.syncHud();
@@ -5070,7 +5404,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'interact-prompt city-kompleks-prompt';
-      btn.innerHTML = '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">KOMPLEKS</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
+      btn.innerHTML = '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">PERUMAHAN</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
       btn.hidden = true;
       btn.addEventListener('pointerdown', (event) => {
         if (!this.isNearCityReturn()) return;
@@ -5163,11 +5497,7 @@
         this.inKompleks = true;
         this.isExitingCity = false;
         this.isExitingKompleks = false;
-        if (this.monsterSprite) this.monsterSprite.setVisible(false);
-        if (this.monsterShadow) this.monsterShadow.setVisible(false);
-        if (this.monsterDarkAura) this.monsterDarkAura.setVisible(false);
-        if (this.monsterHpBg) this.monsterHpBg.setVisible(false);
-        if (this.monsterHpFill) this.monsterHpFill.setVisible(false);
+        this.setCityEntitiesVisible(false);
         this.playerGroundY = C.KOMPLEKS_START_Y;
         this.playerJumpZ = 0;
         this.playerJumpVz = 0;
@@ -5181,7 +5511,7 @@
         this.syncActiveFormSprite(0, true, 0);
         PG.hud.syncHud();
         if (fade) fade.classList.remove('is-active');
-        if (this.showNotice) this.showNotice('Kompleks Perumahan — Malam Hari');
+        if (this.showNotice) this.showNotice('Perumahan — Malam Hari');
       }, 400);
     }
 

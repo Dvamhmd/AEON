@@ -4,8 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>AEON — Jalan, Lompat &amp; Tembak</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Creepster&family=Pixelify+Sans:wght@600;700&family=Press+Start+2P&display=swap">
+  <title>Satrio Piningit — Jalan, Lompat &amp; Tembak</title>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;900&family=Cinzel+Decorative:wght@400;700;900&family=Creepster&family=Pixelify+Sans:wght@600;700&family=Press+Start+2P&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -62,21 +63,104 @@
       <div id="game-stage" class="game-stage" tabindex="0"
         aria-label="Kanvas game pixel laki-laki berbaju hitam dengan pistol"></div>
 
-      <div id="overlay-screen" class="overlay-card" role="dialog" aria-labelledby="overlay-title">
-        <p class="overlay-badge">ARCADE 8-BIT</p>
-        <h1 id="overlay-title" class="overlay-title">AEON</h1>
-        <p id="overlay-subtitle" class="overlay-subtitle">
-          Uji kontrol dasar: berjalan ke kiri &amp; kanan, melompat, menembakkan pistol, dan menebas dengan pisau.
-        </p>
-        <button id="start-btn" class="pixel-btn pixel-btn--primary" type="button">
-          MULAI MAIN
-        </button>
-        <button id="overlay-load-btn" class="pixel-btn" type="button" hidden>
-          LOAD GAME TERAKHIR
-        </button>
-        <p class="controls-hint">
-          Tekan <kbd>Esc</kbd> atau <kbd>P</kbd> saat bermain untuk jeda &amp; panduan tombol
-        </p>
+      <div id="overlay-screen" class="overlay-card is-main-menu" role="dialog" aria-labelledby="overlay-title">
+        <div class="menu-bg" aria-hidden="true"></div>
+        <div class="menu-vignette" aria-hidden="true"></div>
+        <div class="menu-scanlines" aria-hidden="true"></div>
+
+        <div class="menu-panel">
+          <div class="menu-brand">
+            <p id="overlay-badge" class="overlay-badge menu-badge" hidden></p>
+            <h1 id="overlay-title" class="overlay-title menu-title">SATRIO PININGIT</h1>
+            <div class="menu-divider" aria-hidden="true"></div>
+            <p id="overlay-subtitle" class="overlay-subtitle menu-subtitle">
+              Di balik sunyinya malam, ada sesuatu yang mengintai.
+            </p>
+          </div>
+
+          <div id="menu-main-view" class="menu-view">
+            <div class="menu-actions">
+              <button id="start-btn" class="pixel-btn menu-btn menu-btn--primary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span id="start-btn-label">NEW GAME</span>
+              </button>
+              <button id="overlay-load-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span id="overlay-load-label">LOAD GAME</span>
+                <span id="menu-load-badge" class="menu-btn__badge is-empty">KOSONG</span>
+              </button>
+            </div>
+
+            <div class="menu-utility-row">
+              <button id="menu-sound-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
+                aria-pressed="true">
+                SFX: ON
+              </button>
+              <button id="menu-fullscreen-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
+                aria-pressed="false" title="Mode Fullscreen Browser">
+                ⛶ FULL
+              </button>
+            </div>
+
+            <p class="controls-hint menu-hint">
+              Tekan <kbd>Esc</kbd> atau <kbd>P</kbd> saat bermain untuk jeda &amp; panduan tombol
+            </p>
+          </div>
+
+          <div id="menu-load-view" class="menu-view menu-load-view" hidden>
+            <div class="menu-load-header">
+              <span class="menu-load-tag">DATA SIMPAN</span>
+              <span id="save-slot-time" class="menu-load-time">—</span>
+            </div>
+
+            <div id="save-slot-card" class="save-slot" hidden>
+              <div class="save-slot__portrait-wrap">
+                <img id="save-slot-portrait" class="save-slot__portrait" src="assets/ui/portrait-mc-human.png"
+                  alt="Potret karakter tersimpan">
+              </div>
+              <div class="save-slot__info">
+                <p id="save-slot-location" class="save-slot__location">Kamar Kos</p>
+                <div class="save-slot__stats">
+                  <span class="save-chip">WUJUD <strong id="save-slot-form">MANUSIA</strong></span>
+                  <span class="save-chip save-chip--hp">HP <strong id="save-slot-hp">100</strong></span>
+                  <span class="save-chip save-chip--knight">KNIGHT <strong id="save-slot-knight-hp">200</strong></span>
+                  <span class="save-chip">KILL <strong id="save-slot-kills">0</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div id="save-slot-empty" class="save-slot-empty">
+              <p>Belum ada progress yang tersimpan.</p>
+              <span>Mulai permainan baru dan tekan <kbd>Ctrl</kbd> + <kbd>S</kbd> saat bermain untuk menyimpan.</span>
+            </div>
+
+            <div class="menu-load-actions">
+              <button id="menu-load-confirm-btn" class="pixel-btn menu-btn menu-btn--primary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>MUAT SAVE</span>
+              </button>
+              <div class="menu-load-subactions">
+                <button id="menu-load-back-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button">
+                  ◂ KEMBALI
+                </button>
+                <button id="menu-delete-save-btn" class="pixel-btn pixel-btn--small menu-btn--danger" type="button"
+                  hidden>
+                  HAPUS SAVE
+                </button>
+              </div>
+            </div>
+
+            <div id="menu-delete-confirm" class="menu-delete-confirm" hidden>
+              <span>Hapus data simpan ini secara permanen?</span>
+              <div class="menu-delete-confirm__btns">
+                <button id="menu-delete-yes-btn" class="pixel-btn pixel-btn--small menu-btn--danger" type="button">YA,
+                  HAPUS</button>
+                <button id="menu-delete-no-btn" class="pixel-btn pixel-btn--small menu-util-btn"
+                  type="button">BATAL</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div id="save-toast" class="save-toast" role="status" aria-live="polite" hidden>

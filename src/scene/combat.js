@@ -124,6 +124,7 @@
             : this.transformDuration;
       this.transformTimer = this.transformActiveDuration;
       this.transformSwapped = false;
+      this.eyeShineSfxPlayed = false;
       this.armorDustParticles = [];
       this.shootAnimTimer = 0;
       this.fireCooldown = 0;
@@ -310,6 +311,10 @@
       if (this.transformPhase === 'pre') {
         this.transformPreProgress = Math.min(1, progress);
         if (this.lightningFlash) this.lightningFlash.setAlpha(0);
+        if (!this.eyeShineSfxPlayed && progress >= 0.06 && this.transformTimer > 0) {
+          this.eyeShineSfxPlayed = true;
+          PG.audio.playSfx('eye-shine', this.transformTimer);
+        }
 
         // Satu cincin aura tipis di tanah yang berdenyut halus
         const ringAlpha = Math.min(0.36, 0.12 + progress * 0.24);
@@ -334,6 +339,7 @@
           this.transformActiveDuration = this.transformDuration;
           this.transformTimer = this.transformDuration;
           this.transformSwapped = false;
+      this.eyeShineSfxPlayed = false;
           this.shockwaveRadius = 4;
           this.lightningFlashAlpha = 0.72;
           PG.audio.playSfx('transform');
@@ -2169,6 +2175,14 @@
       if (this.lightningFlash && this.transformTimer <= 0) {
         this.lightningFlash.setAlpha(0);
       }
+      if (this.playerShadow && this.player) {
+        const groundY = Number.isFinite(this.playerGroundY) ? this.playerGroundY : this.player.y;
+        const depthOffset = (groundY - C.ROAD_MIN_Y) * 0.01;
+        this.playerShadow.setPosition(this.player.x, groundY - 0.8);
+        this.playerShadow.setDepth(3 + depthOffset);
+        this.playerShadow.setScale(34 / 48, 0.42);
+        this.playerShadow.setAlpha(0.86);
+      }
     },
 
     startKnightTeleport(targetX, targetY) {
@@ -2678,20 +2692,20 @@
         }
       }
 
-      // Perbarui posisi & transparansi bayangan kaki
+      // Perbarui posisi & transparansi bayangan kaki (jaga skala & offset normal agar tidak mengecil lalu melonjak)
       if (this.playerShadow) {
         if (!this.teleportArrived) {
           const fadeOut = Math.max(0.1, 1 - t / arriveT);
-          this.playerShadow.setPosition(Math.round(fromX), Math.round(fromY) + 1);
+          this.playerShadow.setPosition(fromX, fromY - 0.8);
           this.playerShadow.setDepth(3 + fromDepthOffset);
-          this.playerShadow.setScale((22 * fadeOut) / 48, 0.5 * fadeOut);
-          this.playerShadow.setAlpha(0.82 * fadeOut);
+          this.playerShadow.setScale(34 / 48, 0.42);
+          this.playerShadow.setAlpha(0.86 * fadeOut);
         } else {
           const fadeIn = Math.min(1, (t - arriveT) / 0.15);
-          this.playerShadow.setPosition(Math.round(toX), Math.round(toY) + 1);
+          this.playerShadow.setPosition(toX, toY - 0.8);
           this.playerShadow.setDepth(3 + toDepthOffset);
-          this.playerShadow.setScale((22 * (0.4 + 0.6 * fadeIn)) / 48, 0.5 * (0.4 + 0.6 * fadeIn));
-          this.playerShadow.setAlpha(0.82 * fadeIn);
+          this.playerShadow.setScale(34 / 48, 0.42);
+          this.playerShadow.setAlpha(0.86 * fadeIn);
         }
       }
 

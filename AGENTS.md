@@ -83,3 +83,10 @@ Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these ru
   - Omit `__arrow` only if the action has no directional/transition feel; always keep `__key` + `__label` consistent.
 - **Completed conversation state (`.is-done`)**: Once an optional/repeatable NPC conversation has been completed, keep its indicator visible but semi-transparent by toggling `.is-done` (for `.talk-indicator`: `opacity: 0.42`, near `0.55`, hover `0.72`, softened glow) so players can distinguish completed talks without removing replayability.
 
+## 10. Chapter Title Card Rule (Mandatory for All Chapters)
+Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chapter 2`, etc.) MUST reuse the shared cinematic `.comic-intro__text.is-chapter` template in `src/cutscene.js` + `style.css` (do NOT use `Pixelify Sans`, `Press Start 2P`, or custom per-chapter font styles):
+- **Slide format (`src/cutscene.js`)**: `{ chapter: 'Chapter N', text: 'Judul Chapter', holdMs: 2800 }` (renders `.comic-intro__chapter-num`, `.comic-intro__chapter-rule`, `.comic-intro__chapter-title` on solid `#000000` `.is-chapter-bg`).
+- **Fonts (already loaded in `index.html`)**:
+  - Label (`Chapter N`, `.comic-intro__chapter-num`) and Title (`Judul Chapter`, `.comic-intro__chapter-title`) MUST share the exact same font style: `'Cinzel Decorative', 'Cinzel', Georgia, serif`, weight `400`, uppercase, `font-size: clamp(1.85rem, 3.9vw, 3.25rem)`, `letter-spacing: 0.14em`, `line-height: 1.15` — differentiated ONLY by color: label solid gold `#ffd166` (warm gold glow), title solid ivory `#f8f4ea` (soft drop shadow + subtle gold halo; never use `color: transparent` / `background-clip: text` over inherited `text-shadow`).
+- **Divider (`.comic-intro__chapter-rule`)**: `clamp(6.5rem, 18vw, 12rem)` × `1px` centered hairline crimson–gold–crimson gradient line with subtle gold glow.
+

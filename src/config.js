@@ -227,6 +227,7 @@
   const knightHpBarFillEl = document.getElementById('knight-hp-bar-fill');
   const killsEl = document.getElementById('kills-value');
   const shotsEl = document.getElementById('shots-value');
+  const overlayBadgeEl = document.getElementById('overlay-badge');
   const overlayTitleEl = document.getElementById('overlay-title');
   const overlaySubtitleEl = document.getElementById('overlay-subtitle');
   const soundToggleBtn = document.getElementById('sound-toggle');
@@ -235,7 +236,29 @@
 
   const overlayScreen = document.getElementById('overlay-screen');
   const startBtn = document.getElementById('start-btn');
+  const startBtnLabel = document.getElementById('start-btn-label');
   const overlayLoadBtn = document.getElementById('overlay-load-btn');
+  const overlayLoadLabel = document.getElementById('overlay-load-label');
+  const menuLoadBadge = document.getElementById('menu-load-badge');
+  const menuMainView = document.getElementById('menu-main-view');
+  const menuLoadView = document.getElementById('menu-load-view');
+  const menuSoundBtn = document.getElementById('menu-sound-btn');
+  const menuFullscreenBtn = document.getElementById('menu-fullscreen-btn');
+  const saveSlotCard = document.getElementById('save-slot-card');
+  const saveSlotEmpty = document.getElementById('save-slot-empty');
+  const saveSlotPortrait = document.getElementById('save-slot-portrait');
+  const saveSlotLocation = document.getElementById('save-slot-location');
+  const saveSlotTime = document.getElementById('save-slot-time');
+  const saveSlotForm = document.getElementById('save-slot-form');
+  const saveSlotHp = document.getElementById('save-slot-hp');
+  const saveSlotKnightHp = document.getElementById('save-slot-knight-hp');
+  const saveSlotKills = document.getElementById('save-slot-kills');
+  const menuLoadConfirmBtn = document.getElementById('menu-load-confirm-btn');
+  const menuLoadBackBtn = document.getElementById('menu-load-back-btn');
+  const menuDeleteSaveBtn = document.getElementById('menu-delete-save-btn');
+  const menuDeleteConfirm = document.getElementById('menu-delete-confirm');
+  const menuDeleteYesBtn = document.getElementById('menu-delete-yes-btn');
+  const menuDeleteNoBtn = document.getElementById('menu-delete-no-btn');
   const pauseScreen = document.getElementById('pause-screen');
   const pauseSubtitleEl = document.getElementById('pause-subtitle');
   const pauseMainView = document.getElementById('pause-main-view');
@@ -266,6 +289,7 @@
     knightHpBarFillEl,
     killsEl,
     shotsEl,
+    overlayBadgeEl,
     overlayTitleEl,
     overlaySubtitleEl,
     soundToggleBtn,
@@ -273,7 +297,29 @@
     devModeBtn,
     overlayScreen,
     startBtn,
+    startBtnLabel,
     overlayLoadBtn,
+    overlayLoadLabel,
+    menuLoadBadge,
+    menuMainView,
+    menuLoadView,
+    menuSoundBtn,
+    menuFullscreenBtn,
+    saveSlotCard,
+    saveSlotEmpty,
+    saveSlotPortrait,
+    saveSlotLocation,
+    saveSlotTime,
+    saveSlotForm,
+    saveSlotHp,
+    saveSlotKnightHp,
+    saveSlotKills,
+    menuLoadConfirmBtn,
+    menuLoadBackBtn,
+    menuDeleteSaveBtn,
+    menuDeleteConfirm,
+    menuDeleteYesBtn,
+    menuDeleteNoBtn,
     pauseScreen,
     pauseSubtitleEl,
     pauseMainView,

@@ -51,7 +51,7 @@
           this.showNotice(
             this.inBedroom
               ? 'Keluar kamar dulu untuk berburu!'
-              : 'Keluar kompleks dulu untuk berburu!',
+              : 'Keluar perumahan dulu untuk berburu!',
           );
         }
         return;
@@ -593,12 +593,22 @@
       this.isPaused = false;
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = true;
       PG.input.clearAllInputs();
+      if (DOM.overlayBadgeEl) {
+        DOM.overlayBadgeEl.textContent = 'KALAH';
+        DOM.overlayBadgeEl.hidden = false;
+      }
       if (DOM.overlayTitleEl) DOM.overlayTitleEl.textContent = 'GAME OVER';
       if (DOM.overlaySubtitleEl) {
         DOM.overlaySubtitleEl.textContent = `Kamu dikalahkan! Monster yang tumbang: ${appState.kills}`;
       }
-      if (DOM.startBtn) DOM.startBtn.textContent = 'MAIN LAGI';
+      if (DOM.startBtnLabel) DOM.startBtnLabel.textContent = 'MAIN LAGI';
+      else if (DOM.startBtn) DOM.startBtn.textContent = 'MAIN LAGI';
+      if (DOM.overlayLoadLabel) DOM.overlayLoadLabel.textContent = 'LOAD GAME TERAKHIR';
       if (DOM.overlayLoadBtn) DOM.overlayLoadBtn.hidden = false;
+      if (DOM.menuMainView) DOM.menuMainView.hidden = false;
+      if (DOM.menuLoadView) DOM.menuLoadView.hidden = true;
+      DOM.overlayScreen.classList.remove('is-main-menu');
+      DOM.overlayScreen.classList.add('is-gameover');
       if (this.syncPauseSaveButton) this.syncPauseSaveButton();
       DOM.overlayScreen.hidden = false;
     },

@@ -18,7 +18,7 @@
       { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Warga diimbau tetap berada di dalam rumah setelah larut malam.' },
     ],
     [
-      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Aksi begal kembali dilaporkan di beberapa ruas jalan sepi dan sekitar kompleks.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Aksi begal kembali dilaporkan di beberapa ruas jalan sepi dan sekitar perumahan.' },
       { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Pengendara diminta tidak melintas sendirian di atas pukul sepuluh malam.' },
     ],
     [
@@ -30,7 +30,7 @@
       { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Sumber gangguan masih diselidiki. Masyarakat diimbau tidak mendekati lokasi.' },
     ],
     [
-      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Sejumlah kompleks dan warung malam mulai tutup lebih awal sejak pukul sembilan.' },
+      { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Sejumlah perumahan dan warung malam mulai tutup lebih awal sejak pukul sembilan.' },
       { speaker: 'radio', name: 'RADIO BERITA MALAM', text: 'Pengurus lingkungan mengingatkan warga agar mengunci pintu dan pagar sebelum tidur.' },
     ],
     [
@@ -57,8 +57,8 @@
     { speaker: 'mc', name: 'Player', text: '....' },
     { speaker: 'mc', name: 'Player', text: 'Belum tutup, Pak?' },
     { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Nanggung, Mas. Paling bentar lagi beres-beres.' },
-    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Kompleks sekarang jam sembilan aja udah sepi... pada takut berita orang hilang itu.' },
-    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Padahal ya, Mas, kalau dipikir-pikir... di depan komplek juga sering ada begal.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Perumahan sekarang jam sembilan aja udah sepi... pada takut berita orang hilang itu.' },
+    { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Padahal ya, Mas, kalau dipikir-pikir... di depan perumahan juga sering ada begal.' },
     { speaker: 'mc', name: 'Player', text: 'Iya. Makanya Bapak juga jangan kemaleman.' },
     { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Haha, iya Mas. Nyari rezeki aja. Mas sendiri mau ke jalan besar?' },
     { speaker: 'mc', name: 'Player', text: 'Ada urusan sebentar.' },

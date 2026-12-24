@@ -707,13 +707,13 @@
             this.humanSprite.anims.stop();
             this.humanSprite.setFrame(1);
           }
-          // Efek tegukan tipis berirama (~3 tegukan selama 1.5 detik) pada frame meneguk (indeks 4)
+          // Efek tegukan halus (~2 tegukan selama 1.5 detik) pada frame meneguk (indeks 4)
           const drinkFrame = Number(activeSprite.frame?.name ?? 0);
           if (drinkFrame === 4) {
-            const gulp = Math.pow(Math.max(0, Math.sin(timeSec * Math.PI * 4.2)), 2);
-            scaleY = baseScale * (1 - gulp * 0.016);
-            scaleX = baseScale * (1 + gulp * 0.01);
-            angle = -this.facing * (0.4 + gulp * 1.4);
+            const gulp = Math.pow(Math.max(0, Math.sin(timeSec * Math.PI * 2.6)), 2);
+            scaleY = baseScale * (1 - gulp * 0.007);
+            scaleX = baseScale * (1 + gulp * 0.004);
+            angle = -this.facing * gulp * 0.6;
           }
         } else if (useHumanDashSheet) {
           offsetX = -this.facing * 4;

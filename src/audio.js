@@ -8,7 +8,20 @@
   let monsterGritCurve = null;
   let activeMonsterAttack = null;
   const TRANSFORM_SFX_PATH = 'assets/sound/lightning.mp3';
+  const EYE_SHINE_SFX_PATH = 'assets/sound/eye-shine.mp3';
+  const EYE_SHINE_SFX_OFFSET = 0.026;
+  const EYE_SHINE_DEFAULT_DUR = 0.8;
+  const TELEPORT_SFX_PATH = 'assets/sound/teleport.mp3';
+  const TELEPORT_SFX_OFFSET = 0.85;
+  const TELEPORT_SFX_DUR = 1.45;
+  const TELEPORT_POOL_SIZE = 2;
   const RADIO_SFX_PATH = 'assets/sound/radio.mp3';
+  const INTRO_BGM_PATH = 'assets/sound/intro-bgm.mp3';
+  // First 4.05s of the track is digital silence; start right on the opening gamelan gong
+  const INTRO_BGM_OFFSET = 4.05;
+  const INTRO_BGM_VOLUME = 0.4;
+  const INTRO_BGM_FADE_IN_MS = 180;
+  const INTRO_BGM_FADE_OUT_MS = 1600;
   const SWORD_SFX_CONFIG = [
     // Trim dead silence so both clips hit immediately and peak together at ~45ms
     { path: 'assets/sound/sword_1.mp3', offset: 0.215, dur: 0.24 },
@@ -16,6 +29,16 @@
   ];
   const SWORD_POOL_SIZE = 3;
   let transformAudio = null;
+  let eyeShineAudio = null;
+  let eyeShineAudioTimer = null;
+  let eyeShineBuffer = null;
+  let eyeShineBufferLoading = false;
+  let activeEyeShineStop = null;
+  let teleportPool = null;
+  let teleportPoolTimers = null;
+  let teleportPoolCursor = 0;
+  let teleportBuffer = null;
+  let teleportBufferLoading = false;
   let radioAudioPool = null;
   let radioAudioTimer = null;
   let radioFadeTimer = null;
@@ -25,6 +48,10 @@
   let radioBufferLoading = false;
   let activeRadioNode = null;
   let radioLoopActive = false;
+  let introBgmAudio = null;
+  let introBgmActive = false;
+  let introBgmFadeTimer = null;
+  let introBgmMetaHandler = null;
   const RADIO_LOOP_START = 1.35;
   const RADIO_LOOP_TAIL_TRIM = 0.14;
   const RADIO_LOOP_END_FALLBACK = 3.34;
@@ -172,6 +199,134 @@
     return transformAudio;
   }
 
+  function clearIntroBgmFade() {
+    if (introBgmFadeTimer) {
+      clearInterval(introBgmFadeTimer);
+      introBgmFadeTimer = null;
+    }
+  }
+
+  function getIntroBgmAudio() {
+    if (!introBgmAudio && typeof Audio === 'function') {
+      introBgmAudio = new Audio(INTRO_BGM_PATH);
+      introBgmAudio.preload = 'auto';
+      introBgmAudio.volume = 0;
+      introBgmAudio.addEventListener(
+        'loadedmetadata',
+        () => {
+          try {
+            if (introBgmAudio.currentTime < INTRO_BGM_OFFSET) {
+              introBgmAudio.currentTime = INTRO_BGM_OFFSET;
+            }
+          } catch (_) {}
+        },
+        { once: true },
+      );
+      introBgmAudio.addEventListener('ended', () => {
+        if (!introBgmActive || !appState.soundEnabled) return;
+        try {
+          introBgmAudio.currentTime = INTRO_BGM_OFFSET;
+        } catch (_) {}
+        const p = introBgmAudio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      });
+    }
+    return introBgmAudio;
+  }
+
+  function fadeIntroBgmTo(targetVol, durationMs, onDone) {
+    clearIntroBgmFade();
+    const audio = introBgmAudio;
+    if (!audio) {
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    const clampedTarget = Math.max(0, Math.min(1, targetVol));
+    if (!durationMs || durationMs <= 0) {
+      audio.volume = clampedTarget;
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    const startVol = audio.volume;
+    const stepMs = 40;
+    const steps = Math.max(1, Math.round(durationMs / stepMs));
+    let step = 0;
+    introBgmFadeTimer = setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      audio.volume = startVol + (clampedTarget - startVol) * t;
+      if (t >= 1) {
+        clearIntroBgmFade();
+        if (typeof onDone === 'function') onDone();
+      }
+    }, stepMs);
+  }
+
+  function playIntroBgm() {
+    if (!appState.soundEnabled) return;
+    const audio = getIntroBgmAudio();
+    if (!audio) return;
+    clearIntroBgmFade();
+    if (introBgmMetaHandler) {
+      audio.removeEventListener('loadedmetadata', introBgmMetaHandler);
+      introBgmMetaHandler = null;
+    }
+    introBgmActive = true;
+
+    const startPlayback = () => {
+      if (!introBgmActive || !appState.soundEnabled) return;
+      try {
+        audio.currentTime = INTRO_BGM_OFFSET;
+      } catch (_) {}
+      audio.volume = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      fadeIntroBgmTo(INTRO_BGM_VOLUME, INTRO_BGM_FADE_IN_MS);
+    };
+
+    if (audio.readyState >= 1) {
+      startPlayback();
+    } else {
+      introBgmMetaHandler = () => {
+        introBgmMetaHandler = null;
+        startPlayback();
+      };
+      audio.addEventListener('loadedmetadata', introBgmMetaHandler, { once: true });
+      try {
+        audio.load();
+      } catch (_) {}
+    }
+  }
+
+  function fadeIntroBgm(targetVol, durationMs = 2800) {
+    if (!introBgmAudio || !introBgmActive || !appState.soundEnabled) return;
+    fadeIntroBgmTo(targetVol, durationMs);
+  }
+
+  function stopIntroBgm(fadeMs = INTRO_BGM_FADE_OUT_MS) {
+    introBgmActive = false;
+    const audio = introBgmAudio;
+    if (!audio) return;
+    if (introBgmMetaHandler) {
+      audio.removeEventListener('loadedmetadata', introBgmMetaHandler);
+      introBgmMetaHandler = null;
+    }
+    const finalize = () => {
+      if (introBgmActive) return;
+      audio.pause();
+      try {
+        audio.currentTime = INTRO_BGM_OFFSET;
+      } catch (_) {}
+    };
+    if (!fadeMs || fadeMs <= 0 || audio.paused) {
+      clearIntroBgmFade();
+      audio.volume = 0;
+      finalize();
+      return;
+    }
+    fadeIntroBgmTo(0, fadeMs, finalize);
+  }
+
   function playTransformSfx() {
     const sfx = getTransformAudio();
     if (!sfx) return;
@@ -180,6 +335,228 @@
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {});
     }
+  }
+
+  function loadEyeShineBuffer(ac) {
+    if (eyeShineBufferLoading || typeof fetch !== 'function') return;
+    if (window.location && window.location.protocol === 'file:') return;
+    if (!ac || typeof ac.decodeAudioData !== 'function') return;
+    eyeShineBufferLoading = true;
+    fetch(EYE_SHINE_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab ? ac.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (buf) eyeShineBuffer = buf;
+      })
+      .catch(() => {});
+  }
+
+  function getEyeShineAudio() {
+    if (!eyeShineAudio && typeof Audio === 'function') {
+      eyeShineAudio = new Audio(EYE_SHINE_SFX_PATH);
+      eyeShineAudio.preload = 'auto';
+      eyeShineAudio.volume = 0.32;
+    }
+    return eyeShineAudio;
+  }
+
+  function stopEyeShineSfx() {
+    if (typeof activeEyeShineStop === 'function') {
+      activeEyeShineStop();
+      activeEyeShineStop = null;
+    }
+    if (eyeShineAudioTimer) {
+      clearTimeout(eyeShineAudioTimer);
+      eyeShineAudioTimer = null;
+    }
+    if (eyeShineAudio) {
+      eyeShineAudio.pause();
+      try {
+        eyeShineAudio.currentTime = EYE_SHINE_SFX_OFFSET;
+      } catch (_) {}
+    }
+  }
+
+  function playEyeShineBuffer(duration) {
+    const ac = ensureAudio();
+    if (!ac || !eyeShineBuffer) return false;
+    stopEyeShineSfx();
+
+    const now = ac.currentTime;
+    const totalDur = Math.max(
+      0.28,
+      Math.min(duration || EYE_SHINE_DEFAULT_DUR, eyeShineBuffer.duration - EYE_SHINE_SFX_OFFSET),
+    );
+    const tailFadeDur = 0.14;
+    const endAt = now + totalDur + tailFadeDur;
+
+    // Anime eye glint trimmed to finish seamlessly as lightning strikes
+    const src = ac.createBufferSource();
+    src.buffer = eyeShineBuffer;
+    src.playbackRate.setValueAtTime(1.0, now);
+
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(180, now);
+
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.02);
+    gain.gain.setValueAtTime(0.3, now + Math.min(0.18, totalDur * 0.3));
+    gain.gain.exponentialRampToValueAtTime(0.16, now + totalDur * 0.78);
+    gain.gain.exponentialRampToValueAtTime(0.001, endAt);
+
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now, EYE_SHINE_SFX_OFFSET);
+    src.stop(endAt + 0.02);
+
+    // Subtle rising aura swell bridging the bright eye glint into the lightning boom
+    const osc = ac.createOscillator();
+    const oscGain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(78, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + totalDur);
+    oscGain.gain.setValueAtTime(0.001, now);
+    oscGain.gain.linearRampToValueAtTime(0.055, now + totalDur * 0.55);
+    oscGain.gain.exponentialRampToValueAtTime(0.09, now + totalDur);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, endAt);
+    osc.connect(oscGain);
+    oscGain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(endAt + 0.02);
+
+    activeEyeShineStop = () => {
+      const t = ac.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        oscGain.gain.cancelScheduledValues(t);
+        oscGain.gain.setValueAtTime(Math.max(0.001, oscGain.gain.value), t);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        src.stop(t + 0.08);
+        osc.stop(t + 0.08);
+      } catch (_) {}
+    };
+    return true;
+  }
+
+  function playEyeShineSfx(duration) {
+    const dur = Math.max(0.28, Number(duration) || EYE_SHINE_DEFAULT_DUR);
+    if (playEyeShineBuffer(dur)) return;
+
+    const sfx = getEyeShineAudio();
+    if (!sfx) return;
+    stopEyeShineSfx();
+    sfx.volume = 0.32;
+    try {
+      sfx.currentTime = EYE_SHINE_SFX_OFFSET;
+    } catch (_) {}
+    const playPromise = sfx.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    eyeShineAudioTimer = setTimeout(() => {
+      sfx.pause();
+      try {
+        sfx.currentTime = EYE_SHINE_SFX_OFFSET;
+      } catch (_) {}
+      eyeShineAudioTimer = null;
+    }, Math.ceil((dur + 0.12) * 1000));
+  }
+
+  function loadTeleportBuffer(ac) {
+    if (teleportBufferLoading || typeof fetch !== 'function') return;
+    if (window.location && window.location.protocol === 'file:') return;
+    if (!ac || typeof ac.decodeAudioData !== 'function') return;
+    teleportBufferLoading = true;
+    fetch(TELEPORT_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab ? ac.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (buf) teleportBuffer = buf;
+      })
+      .catch(() => {});
+  }
+
+  function getTeleportPool() {
+    if (!teleportPool && typeof Audio === 'function') {
+      teleportPool = Array.from({ length: TELEPORT_POOL_SIZE }, () => {
+        const audio = new Audio(TELEPORT_SFX_PATH);
+        audio.preload = 'auto';
+        audio.addEventListener(
+          'loadedmetadata',
+          () => {
+            try {
+              audio.currentTime = TELEPORT_SFX_OFFSET;
+            } catch (_) {}
+          },
+          { once: true },
+        );
+        return audio;
+      });
+      teleportPoolTimers = new Array(TELEPORT_POOL_SIZE).fill(null);
+    }
+    return teleportPool;
+  }
+
+  function playTeleportBuffer(volume) {
+    const ac = ensureAudio();
+    if (!ac || !teleportBuffer) return false;
+    const dur = Math.min(TELEPORT_SFX_DUR, teleportBuffer.duration - TELEPORT_SFX_OFFSET);
+    if (dur <= 0.02) return false;
+
+    const now = ac.currentTime;
+    const src = ac.createBufferSource();
+    src.buffer = teleportBuffer;
+
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.004);
+    gain.gain.setValueAtTime(volume, now + Math.max(0.02, dur - 0.08));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now, TELEPORT_SFX_OFFSET, dur);
+    return true;
+  }
+
+  function playTeleportSfx(volume = 0.8) {
+    if (playTeleportBuffer(volume)) return;
+
+    const pool = getTeleportPool();
+    if (!pool) return;
+    const cursor = teleportPoolCursor % pool.length;
+    teleportPoolCursor = cursor + 1;
+    const sfx = pool[cursor];
+
+    if (teleportPoolTimers[cursor]) {
+      clearTimeout(teleportPoolTimers[cursor]);
+      teleportPoolTimers[cursor] = null;
+    }
+
+    sfx.volume = Math.min(1, volume);
+    if (Math.abs(sfx.currentTime - TELEPORT_SFX_OFFSET) > 0.02) {
+      try {
+        sfx.currentTime = TELEPORT_SFX_OFFSET;
+      } catch (_) {}
+    }
+
+    const playPromise = sfx.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+
+    teleportPoolTimers[cursor] = setTimeout(() => {
+      sfx.pause();
+      try {
+        sfx.currentTime = TELEPORT_SFX_OFFSET;
+      } catch (_) {}
+      teleportPoolTimers[cursor] = null;
+    }, Math.ceil(TELEPORT_SFX_DUR * 1000) + 12);
   }
 
   function buildRadioLoopData(ac, srcBuf) {
@@ -357,11 +734,26 @@
     if (!swordBuffersLoading && audioCtx) {
       loadSwordBuffers(audioCtx);
     }
+    if (!teleportBufferLoading && audioCtx) {
+      loadTeleportBuffer(audioCtx);
+    }
     if (!radioBufferLoading && audioCtx) {
       loadRadioBuffer(audioCtx);
     }
+    if (!eyeShineBufferLoading && audioCtx) {
+      loadEyeShineBuffer(audioCtx);
+    }
+    if (!eyeShineAudio && !eyeShineBuffer) {
+      getEyeShineAudio();
+    }
+    if (!teleportPool && !teleportBuffer) {
+      getTeleportPool();
+    }
     if (!radioAudioPool && !radioBuffer) {
       getRadioAudioPool();
+    }
+    if (!introBgmAudio) {
+      getIntroBgmAudio();
     }
     return audioCtx;
   }
@@ -888,11 +1280,10 @@
       playTone(220, 0.28, 'triangle', 0.06, 72);
     } else if (kind === 'transform') {
       playTransformSfx();
+    } else if (kind === 'eye-shine') {
+      playEyeShineSfx(option);
     } else if (kind === 'teleport') {
-      // Desisan energi merah + dentuman warp cepat saat Knight berpindah
-      playNoiseBurst(0.14, 0.085, 2200);
-      playTone(540, 0.11, 'sawtooth', 0.045, 110);
-      playTone(160, 0.14, 'triangle', 0.06, 620);
+      playTeleportSfx();
     } else if (kind === 'knight-slash') {
       playKnightSlashSfx(option);
     } else if (kind === 'monster-attack') {
@@ -919,5 +1310,14 @@
   }
 
 
-  PG.audio = { ensureAudio, playTone, playNoiseBurst, playSfx, stopRadioSfx };
+  PG.audio = {
+    ensureAudio,
+    playTone,
+    playNoiseBurst,
+    playSfx,
+    stopRadioSfx,
+    playIntroBgm,
+    fadeIntroBgm,
+    stopIntroBgm,
+  };
 })();
