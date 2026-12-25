@@ -5757,7 +5757,12 @@
         this.player.setPosition(this.worldWidth * 0.5, this.playerGroundY);
         this.player.setVelocity(0, 0);
         this.playerStartX = this.player.x;
-        this.motorcycleTriggered = false;
+        this.motorcycleTriggered = Boolean(
+          this.motorcycleActive ||
+            this.motorcyclePhase === 'departed' ||
+            this.begalAllDefeated ||
+            this.riderDialogueDone,
+        );
         this.setCityEntitiesVisible(true);
         this.syncVendorVisibility();
         this.syncSatpamVisibility();
@@ -5805,6 +5810,10 @@
     }
 
     canReturnCityToKompleks() {
+      const motoFocusLocked =
+        this.motorcycleActive &&
+        (this.motorcyclePhase === 'camera-focus-ride' ||
+          (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0));
       return Boolean(
         !this.inBedroom &&
           !this.inKompleks &&
@@ -5813,8 +5822,10 @@
           !this.isPaused &&
           !this.isPlayerDying &&
           !this.isExitingCity &&
-          !this.motorcycleActive &&
+          !motoFocusLocked &&
+          !this.begalCutscenePending &&
           !this.begalCombatActive &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
           !(PG.dialogue && PG.dialogue.isActive()) &&
           !(this.getRiderDialogueLeash && this.getRiderDialogueLeash()),
       );
@@ -5827,18 +5838,7 @@
     }
 
     syncCityReturnPrompt() {
-      const canShow = Boolean(
-        !this.inBedroom &&
-          !this.inKompleks &&
-          appState.location === 'city' &&
-          this.isPlaying &&
-          !this.isPaused &&
-          !this.isExitingCity &&
-          !this.motorcycleActive &&
-          !this.begalCombatActive &&
-          !(PG.dialogue && PG.dialogue.isActive()),
-      );
-      if (!canShow) {
+      if (!this.canReturnCityToKompleks()) {
         if (this.cityReturnEl && !this.cityReturnEl.hidden) {
           this.cityReturnEl.hidden = true;
         }
@@ -7508,7 +7508,7 @@
             nextX = minCityX;
             if (vx < 0) {
               vx = 0;
-              if ((this.motorcycleActive || this.begalCombatActive) && this.cityReturnNoticeTimer <= 0) {
+              if (!this.canReturnCityToKompleks() && this.cityReturnNoticeTimer <= 0) {
                 this.cityReturnNoticeTimer = 1.6;
                 this.showNotice('Selesaikan situasi di sini dulu!');
               }
