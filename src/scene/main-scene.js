@@ -171,6 +171,21 @@
       this.vendorDialogueDone = false;
       this.vendorAnimPos = 0;
       this.vendorAnimFrame = 0;
+      this.satpamSprite = null;
+      this.satpamShadow = null;
+      this.satpamTalkEl = null;
+      this.satpamStanding = false;
+      this.satpamDialogueDone = false;
+      this.satpamAnimPos = 7;
+      this.satpamAnimFrame = 7;
+      this.satpamYawnTimer = 0;
+      this.satpamYawning = false;
+      this.satpamYawnPos = 0;
+      this.satpamYawnFrame = 0;
+      this.bengkelMechanicSprite = null;
+      this.bengkelMechanicShadow = null;
+      this.bengkelMechanicAnimPos = 0;
+      this.bengkelMechanicAnimFrame = 0;
     }
 
     create() {
@@ -2872,6 +2887,92 @@
         vendorImg.src = S.GEROBAK_VENDOR_SHEET_DATA_URI;
       }
 
+      // Satpam duduk di kursi depan Pos Ronda area kompleks (8 frame: 0 = berdiri, 7 = duduk)
+      const satpamDepthOffset = (C.KOMPLEKS_SATPAM_Y - C.ROAD_MIN_Y) * 0.01;
+      this.satpamShadow = this.add
+        .image(C.KOMPLEKS_SATPAM_X, C.KOMPLEKS_SATPAM_Y + 0.5, 'player_ground_shadow')
+        .setScale(24 / 48, 0.4)
+        .setAlpha(0.76)
+        .setDepth(3 + satpamDepthOffset)
+        .setVisible(Boolean(this.inKompleks));
+      const attachSatpamSprite = () => {
+        if (this.satpamSprite || !this.textures.exists('satpam_sheet')) return;
+        this.satpamSprite = this.add.sprite(
+          C.KOMPLEKS_SATPAM_X,
+          C.KOMPLEKS_SATPAM_Y,
+          'satpam_sheet',
+          7,
+        );
+        this.satpamSprite.setOrigin(0.5, 1);
+        this.satpamSprite.setScale(S.SATPAM_SCALE);
+        this.satpamSprite.setDepth(4 + satpamDepthOffset);
+        this.satpamSprite.setVisible(Boolean(this.inKompleks));
+      };
+      if (this.textures.exists('satpam_sheet')) {
+        attachSatpamSprite();
+      } else if (S.SATPAM_SHEET_DATA_URI) {
+        const satpamImg = new Image();
+        satpamImg.onload = () => {
+          if (!this.textures.exists('satpam_sheet')) {
+            this.textures.addSpriteSheet('satpam_sheet', satpamImg, {
+              frameWidth: S.SATPAM_FRAME_W,
+              frameHeight: S.SATPAM_FRAME_H,
+            });
+          }
+          attachSatpamSprite();
+        };
+        satpamImg.src = S.SATPAM_SHEET_DATA_URI;
+      }
+      if (!this.textures.exists('satpam_yawn_sheet') && S.SATPAM_YAWN_SHEET_DATA_URI) {
+        const satpamYawnImg = new Image();
+        satpamYawnImg.onload = () => {
+          if (!this.textures.exists('satpam_yawn_sheet')) {
+            this.textures.addSpriteSheet('satpam_yawn_sheet', satpamYawnImg, {
+              frameWidth: S.SATPAM_FRAME_W,
+              frameHeight: S.SATPAM_FRAME_H,
+            });
+          }
+        };
+        satpamYawnImg.src = S.SATPAM_YAWN_SHEET_DATA_URI;
+      }
+
+      // Montir memperbaiki motor di depan bengkel area kompleks (12 frame looping)
+      const bengkelDepthOffset = (C.KOMPLEKS_BENGKEL_Y - C.ROAD_MIN_Y) * 0.01;
+      this.bengkelMechanicShadow = this.add
+        .image(C.KOMPLEKS_BENGKEL_X, C.KOMPLEKS_BENGKEL_Y + 0.5, 'player_ground_shadow')
+        .setScale(56 / 48, 0.36)
+        .setAlpha(0.55)
+        .setDepth(3 + bengkelDepthOffset)
+        .setVisible(Boolean(this.inKompleks));
+      const attachBengkelMechanicSprite = () => {
+        if (this.bengkelMechanicSprite || !this.textures.exists('bengkel_mechanic_sheet')) return;
+        this.bengkelMechanicSprite = this.add.sprite(
+          C.KOMPLEKS_BENGKEL_X,
+          C.KOMPLEKS_BENGKEL_Y,
+          'bengkel_mechanic_sheet',
+          0,
+        );
+        this.bengkelMechanicSprite.setOrigin(0.5, 1);
+        this.bengkelMechanicSprite.setScale(S.BENGKEL_MECHANIC_SCALE);
+        this.bengkelMechanicSprite.setDepth(4 + bengkelDepthOffset);
+        this.bengkelMechanicSprite.setVisible(Boolean(this.inKompleks));
+      };
+      if (this.textures.exists('bengkel_mechanic_sheet')) {
+        attachBengkelMechanicSprite();
+      } else if (S.BENGKEL_MECHANIC_SHEET_DATA_URI) {
+        const bengkelImg = new Image();
+        bengkelImg.onload = () => {
+          if (!this.textures.exists('bengkel_mechanic_sheet')) {
+            this.textures.addSpriteSheet('bengkel_mechanic_sheet', bengkelImg, {
+              frameWidth: S.BENGKEL_MECHANIC_FRAME_W,
+              frameHeight: S.BENGKEL_MECHANIC_FRAME_H,
+            });
+          }
+          attachBengkelMechanicSprite();
+        };
+        bengkelImg.src = S.BENGKEL_MECHANIC_SHEET_DATA_URI;
+      }
+
       // Grup peluru & selongsong peluru
       this.bullets = this.physics.add.group({ allowGravity: false });
       this.casings = this.physics.add.group({ allowGravity: true });
@@ -3358,7 +3459,10 @@
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.vendorDialogueDone = false;
+      this.satpamDialogueDone = false;
       this.syncVendorVisibility();
+      this.syncSatpamVisibility();
+      this.syncBengkelMechanicVisibility();
       appState.weapon = 'unarmed';
       appState.knightWeapon = 'unarmed';
       this.playerGroundY = C.BEDROOM_START_Y;
@@ -3971,6 +4075,7 @@
           inKompleks: Boolean(this.inKompleks),
           bedroomIntroPlayed: Boolean(this.bedroomIntroPlayed),
           vendorDialogueDone: Boolean(this.vendorDialogueDone),
+          satpamDialogueDone: Boolean(this.satpamDialogueDone),
           monsterActive: Boolean(this.monsterActive),
           monster:
             this.monsterActive &&
@@ -4393,6 +4498,7 @@
       this.inKompleks = !this.inBedroom && Boolean(w.inKompleks);
       this.bedroomIntroPlayed = w.inBedroom ? Boolean(w.bedroomIntroPlayed) : true;
       this.vendorDialogueDone = Boolean(w.vendorDialogueDone);
+      this.satpamDialogueDone = Boolean(w.satpamDialogueDone);
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
@@ -4411,6 +4517,8 @@
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.syncVendorVisibility();
+      this.syncSatpamVisibility();
+      this.syncBengkelMechanicVisibility();
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
       const moto = w.motorcycle || {};
@@ -5073,6 +5181,8 @@
         this.playerStartX = this.player.x;
         this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5171,6 +5281,270 @@
         this.vendorAnimPos = 0;
         this.vendorAnimFrame = 0;
         if (this.vendorTalkEl) this.vendorTalkEl.hidden = true;
+      }
+    }
+
+    syncSatpamVisibility() {
+      const show = Boolean(this.inKompleks);
+      if (this.satpamSprite) {
+        this.satpamSprite.setVisible(show);
+        if (!show) {
+          this.satpamSprite.setTexture('satpam_sheet', 7);
+        }
+      }
+      if (this.satpamShadow) this.satpamShadow.setVisible(show);
+      if (!show) {
+        this.satpamStanding = false;
+        this.satpamAnimPos = 7;
+        this.satpamAnimFrame = 7;
+        this.satpamYawnTimer = 0;
+        this.satpamYawning = false;
+        this.satpamYawnPos = 0;
+        this.satpamYawnFrame = 0;
+        if (this.satpamTalkEl) this.satpamTalkEl.hidden = true;
+      }
+    }
+
+    ensureSatpamTalkEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.satpamTalkEl && this.satpamTalkEl.parentNode === stageEl) {
+        return this.satpamTalkEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'talk-indicator';
+      btn.setAttribute('aria-label', 'Bicara dengan satpam Pos Ronda');
+      btn.innerHTML =
+        '<img class="talk-indicator__img" src="assets/ui/talk-indicator.png" alt="" draggable="false">';
+      btn.hidden = true;
+      const handleSatpamInteract = (event) => {
+        if (!this.canTalkToSatpam() || !this.isSatpamInStandRange()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.openSatpamDialogue();
+      };
+      btn.addEventListener('pointerdown', handleSatpamInteract);
+      btn.addEventListener('click', handleSatpamInteract);
+      stageEl.appendChild(btn);
+      this.satpamTalkEl = btn;
+      return btn;
+    }
+
+    canTalkToSatpam() {
+      return Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          !this.isExitingKompleks &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()) &&
+          this.satpamSprite &&
+          this.satpamSprite.visible,
+      );
+    }
+
+    tryOpenSatpamDialogue() {
+      if (!this.canTalkToSatpam() || !this.isSatpamInStandRange()) return false;
+      return this.openSatpamDialogue();
+    }
+
+    openSatpamDialogue() {
+      if (!this.canTalkToSatpam() || !PG.dialogue || !PG.dialogue.SATPAM_DIALOGUE_LINES) return false;
+      this.facing = this.satpamSprite.x >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      if (this.satpamTalkEl) {
+        this.satpamTalkEl.hidden = true;
+      }
+      return PG.dialogue.open(PG.dialogue.SATPAM_DIALOGUE_LINES, {
+        isKnight: appState.form === 'knight',
+        onComplete: () => {
+          this.satpamDialogueDone = true;
+          this.syncSatpamProximity(0);
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        },
+      });
+    }
+
+    isSatpamInStandRange() {
+      if (!this.player || !this.satpamSprite || !this.inKompleks) return false;
+      const enterDx = C.KOMPLEKS_SATPAM_STAND_MAX_DX;
+      const enterDy = C.KOMPLEKS_SATPAM_STAND_MAX_DY;
+      const dx = Math.abs(this.player.x - this.satpamSprite.x);
+      const dy = Math.abs(this.playerGroundY - this.satpamSprite.y);
+      return (
+        dx <= (this.satpamStanding ? enterDx + 6 : enterDx) &&
+        dy <= (this.satpamStanding ? enterDy + 4 : enterDy)
+      );
+    }
+
+    syncSatpamProximity(dt = 0) {
+      if (!this.satpamSprite || !this.inKompleks || !this.satpamSprite.visible) return;
+      const isNear = this.isSatpamInStandRange();
+      this.satpamStanding = isNear;
+      const safeDt = !this.isPaused && Number.isFinite(dt) ? Math.max(0, dt) : 0;
+      const target = isNear ? 0 : 7;
+      if (isNear && this.satpamYawning) {
+        this.satpamYawning = false;
+        this.satpamYawnPos = 0;
+        this.satpamYawnFrame = 0;
+        this.satpamYawnTimer = 0;
+        this.satpamAnimPos = 7;
+        this.satpamAnimFrame = 7;
+        if (this.satpamSprite.texture.key !== 'satpam_sheet') {
+          this.satpamSprite.setTexture('satpam_sheet', 7);
+        }
+      }
+      if (this.satpamAnimPos !== target && safeDt > 0) {
+        this.satpamYawnTimer = 0;
+        const step = safeDt * 16;
+        this.satpamAnimPos = isNear
+          ? Math.max(0, this.satpamAnimPos - step)
+          : Math.min(7, this.satpamAnimPos + step);
+      }
+      const nextFrame = Math.round(this.satpamAnimPos);
+      if (nextFrame !== this.satpamAnimFrame) {
+        this.satpamAnimFrame = nextFrame;
+        if (this.satpamSprite.texture.key !== 'satpam_sheet') {
+          this.satpamSprite.setTexture('satpam_sheet', nextFrame);
+        } else {
+          this.satpamSprite.setFrame(nextFrame);
+        }
+      }
+      // Animasi menguap setiap 6 detik sekali ketika satpam duduk penuh
+      if (
+        !isNear &&
+        this.satpamAnimPos === 7 &&
+        this.satpamAnimFrame === 7 &&
+        safeDt > 0 &&
+        this.textures.exists('satpam_yawn_sheet')
+      ) {
+        if (!this.satpamYawning) {
+          this.satpamYawnTimer += safeDt;
+          if (this.satpamYawnTimer >= 6) {
+            this.satpamYawnTimer = 0;
+            this.satpamYawning = true;
+            this.satpamYawnPos = 0;
+            this.satpamYawnFrame = 0;
+            this.satpamSprite.setTexture('satpam_yawn_sheet', 0);
+          }
+        } else {
+          // Durasi per frame (detik): tahan sedikit lebih lama di frame 3-4 (mulut terbuka & tangan di atas)
+          const yawnFrameDurations = [1 / 6, 1 / 6, 1 / 6, 0.36, 0.42, 1 / 6, 1 / 6, 1 / 6];
+          this.satpamYawnPos += safeDt;
+          let acc = 0;
+          let nextYawnFrame = -1;
+          for (let i = 0; i < yawnFrameDurations.length; i += 1) {
+            acc += yawnFrameDurations[i];
+            if (this.satpamYawnPos < acc) {
+              nextYawnFrame = i;
+              break;
+            }
+          }
+          if (nextYawnFrame === -1) {
+            this.satpamYawning = false;
+            this.satpamYawnPos = 0;
+            this.satpamYawnFrame = 0;
+            this.satpamYawnTimer = 0;
+            this.satpamSprite.setTexture('satpam_sheet', 7);
+          } else if (nextYawnFrame !== this.satpamYawnFrame) {
+            this.satpamYawnFrame = nextYawnFrame;
+            this.satpamSprite.setFrame(nextYawnFrame);
+          }
+        }
+      } else if (isNear) {
+        this.satpamYawnTimer = 0;
+      }
+      const timeSec = this.time ? this.time.now * 0.001 : 0;
+      const raw = Math.sin(timeSec * 3.0 + 2.4) * 0.5 + 0.5;
+      const breath = Math.pow(raw, 1.6);
+      this.satpamSprite.setScale(
+        S.SATPAM_SCALE * (1 - breath * 0.006),
+        S.SATPAM_SCALE * (1 + breath * 0.022),
+      );
+      const canShowTalk = this.canTalkToSatpam() && isNear;
+      if (!canShowTalk) {
+        if (this.satpamTalkEl && !this.satpamTalkEl.hidden) {
+          this.satpamTalkEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureSatpamTalkEl();
+      if (!el) return;
+      const satpamTopY = this.satpamSprite.y - S.SATPAM_FRAME_H * S.SATPAM_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const screenX = (this.satpamSprite.x - camX) * zoom + safeW * 0.5;
+      const screenY = (satpamTopY - C.BASE_HEIGHT * 0.5) * zoom + safeH * 0.5 - 8;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.add('is-near');
+      el.classList.toggle('is-done', Boolean(this.satpamDialogueDone));
+      el.setAttribute('aria-disabled', 'false');
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
+    syncBengkelMechanicVisibility() {
+      const show = Boolean(this.inKompleks);
+      if (this.bengkelMechanicSprite) {
+        this.bengkelMechanicSprite.setVisible(show);
+        if (!show) {
+          this.bengkelMechanicSprite.setFrame(0);
+        }
+      }
+      if (this.bengkelMechanicShadow) this.bengkelMechanicShadow.setVisible(show);
+      if (!show) {
+        this.bengkelMechanicAnimPos = 0;
+        this.bengkelMechanicAnimFrame = 0;
+      }
+    }
+
+    syncBengkelMechanicAnim(dt = 0) {
+      if (!this.bengkelMechanicSprite || !this.inKompleks || !this.bengkelMechanicSprite.visible) {
+        return;
+      }
+      const safeDt = !this.isPaused && Number.isFinite(dt) ? Math.max(0, dt) : 0;
+      if (safeDt <= 0) return;
+      // Koreografi multi-beat [frame, durasiDetik] memakai jalur transisi paling halus (tanpa loncatan pose)
+      const seq = [
+        // Beat 1: mengamati baut & pegangan santai
+        [0, 0.36], [4, 0.24], [15, 0.26], [4, 0.24], [0, 0.34],
+        // Beat 2: angkat kunci pas, putar posisi, lalu turunkan kembali
+        [2, 0.16], [5, 0.15], [6, 0.24], [5, 0.15], [2, 0.16], [0, 0.28],
+        // Beat 3: condong ke depan & mengencangkan baut yang seret (ping-pong halus)
+        [2, 0.16], [3, 0.16], [7, 0.16], [8, 0.15], [9, 0.16], [10, 0.24],
+        [9, 0.15], [11, 0.16], [8, 0.15], [7, 0.16], [3, 0.16], [2, 0.16], [0, 0.30],
+        // Beat 4: jeda & angkat tangan melingkar untuk usap keringat di dahi
+        [4, 0.24], [0, 0.26], [2, 0.16], [5, 0.15], [6, 0.18],
+        [13, 0.34], [14, 0.38], [15, 0.26], [4, 0.26], [0, 0.38],
+      ];
+      let totalDuration = 0;
+      for (let i = 0; i < seq.length; i += 1) {
+        totalDuration += seq[i][1];
+      }
+      this.bengkelMechanicAnimPos = (this.bengkelMechanicAnimPos + safeDt) % totalDuration;
+      let acc = 0;
+      let nextFrame = seq[0][0];
+      for (let i = 0; i < seq.length; i += 1) {
+        acc += seq[i][1];
+        if (this.bengkelMechanicAnimPos < acc) {
+          nextFrame = seq[i][0];
+          break;
+        }
+      }
+      if (nextFrame !== this.bengkelMechanicAnimFrame) {
+        this.bengkelMechanicAnimFrame = nextFrame;
+        this.bengkelMechanicSprite.setFrame(nextFrame);
       }
     }
 
@@ -5274,6 +5648,15 @@
           this.vendorAnimFrame = nextFrame;
           this.vendorSprite.setFrame(nextFrame);
         }
+        if (this.vendorSprite.visible) {
+          const timeSec = this.time ? this.time.now * 0.001 : 0;
+          const raw = Math.sin(timeSec * 3.3 + 0.7) * 0.5 + 0.5;
+          const breath = Math.pow(raw, 1.6);
+          this.vendorSprite.setScale(
+            S.GEROBAK_VENDOR_SCALE * (1 - breath * 0.006),
+            S.GEROBAK_VENDOR_SCALE * (1 + breath * 0.022),
+          );
+        }
       }
       if (!isNear) {
         if (this.vendorTalkEl && !this.vendorTalkEl.hidden) {
@@ -5340,6 +5723,8 @@
         this.playerStartX = this.player.x;
         this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5375,6 +5760,8 @@
         this.motorcycleTriggered = false;
         this.setCityEntitiesVisible(true);
         this.syncVendorVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5505,6 +5892,8 @@
         this.player.setPosition(C.KOMPLEKS_EXIT_X, this.playerGroundY);
         this.player.setVelocity(0, 0);
         this.syncVendorVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -6650,6 +7039,7 @@
             this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
+            this.syncSatpamProximity(0);
           }
         } else {
           this.updateMonster(dt);
@@ -6725,6 +7115,8 @@
             this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(dt);
+            this.syncSatpamProximity(dt);
+            this.syncBengkelMechanicAnim(dt);
           }
         } else {
           this.updateMonster(dt);
@@ -7361,6 +7753,8 @@
           this.syncKompleksHomePrompt();
           this.syncKompleksExitPrompt();
           this.syncVendorTalkIndicator(dt);
+          this.syncSatpamProximity(dt);
+          this.syncBengkelMechanicAnim(dt);
         }
       } else {
         this.updateMonster(dt);

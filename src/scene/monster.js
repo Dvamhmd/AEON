@@ -1603,6 +1603,34 @@
           ry: 4.5,
         });
       }
+      if (
+        excludeId !== 'pos-ronda-satpam' &&
+        this.inKompleks &&
+        this.satpamSprite &&
+        this.satpamSprite.visible
+      ) {
+        colliders.push({
+          id: 'pos-ronda-satpam',
+          x: this.satpamSprite.x,
+          y: this.satpamSprite.y,
+          rx: 8.5,
+          ry: 4.5,
+        });
+      }
+      if (
+        excludeId !== 'bengkel-mechanic' &&
+        this.inKompleks &&
+        this.bengkelMechanicSprite &&
+        this.bengkelMechanicSprite.visible
+      ) {
+        colliders.push({
+          id: 'bengkel-mechanic',
+          x: this.bengkelMechanicSprite.x,
+          y: this.bengkelMechanicSprite.y,
+          rx: 18,
+          ry: 0.5,
+        });
+      }
       const isCity = !PG.state || PG.state.location !== 'desert';
       if (isCity && !this.inKompleks && !this.inBedroom) {
         const tileWWorld =

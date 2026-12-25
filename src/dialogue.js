@@ -64,6 +64,18 @@
     { speaker: 'mc', name: 'Player', text: 'Ada urusan sebentar.' },
     { speaker: 'bakso', name: 'TUKANG BAKSO', text: 'Hati-hati ya, Mas. Kalau pulang nanti masih buka, mampir aja.' },
   ];
+  const SATPAM_DIALOGUE_LINES = [
+    { speaker: 'satpam', name: 'SATPAM', text: 'Malem, Mas... wah, jam segini masih keluar. Nyari angin apa nyari masalah?' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Nyari udara segar, Pak.' },
+    { speaker: 'satpam', name: 'SATPAM', text: 'Udara segar jam segini isinya antara nyamuk sama begal, Mas.' },
+    { speaker: 'satpam', name: 'SATPAM', text: 'Saya aja kalau bukan karena shift, udah di rumah. Ini kopi udah sachet ketiga, mata masih minta cuti.' },
+    { speaker: 'mc', name: 'Player', text: 'Ada yang mencurigakan di sekitar kompleks?' },
+    { speaker: 'satpam', name: 'SATPAM', text: 'Aman, Mas. Tadi ada yang mondar-mandir mencurigakan... ternyata kucing bawa sendal.' },
+    { speaker: 'satpam', name: 'SATPAM', text: 'Cuma di jalan besar depan sana rada rawan, lagi rame kabar orang hilang sama begal. Pulang nanti jangan berhenti sembarangan ya.' },
+    { speaker: 'mc', name: 'Player', text: 'Siap, Pak. Bapak juga jangan ketiduran.' },
+    { speaker: 'satpam', name: 'SATPAM', text: 'Enak aja... ini mata saya cuma merem dikit, telinga masih patroli. Hati-hati, Mas.' },
+  ];
 
   const portraitCache = {};
 
@@ -107,6 +119,17 @@
       return {
         key: 'bakso',
         src: 'assets/ui/portrait-bakso.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'satpam') {
+      return {
+        key: 'satpam',
+        src: 'assets/ui/portrait-satpam.png',
         sx: 0,
         sy: 0,
         sw: 408,
@@ -319,6 +342,7 @@
     BEDROOM_RADIO_NEWS_VARIANTS,
     RIDER_DIALOGUE_LINES,
     BAKSO_DIALOGUE_LINES,
+    SATPAM_DIALOGUE_LINES,
     open,
     advance,
     close,

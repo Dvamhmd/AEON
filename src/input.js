@@ -323,6 +323,12 @@ window.addEventListener('keydown', (event) => {
     ) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryOpenSatpamDialogue &&
+      PG.activeScene.tryOpenSatpamDialogue()
+    ) {
+      event.preventDefault();
+    } else if (
       !PG.activeScene.inBedroom &&
       !PG.activeScene.inKompleks &&
       PG.activeScene.tryReturnCityToKompleks &&
