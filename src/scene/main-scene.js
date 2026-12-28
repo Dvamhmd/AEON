@@ -200,6 +200,7 @@
       this.ustadTalkEl = null;
       this.ustadDialogueDone = false;
       this.ustadDir = -1;
+      this.ustadDodgeSide = 0;
       this.ustadWalkPos = 0;
       this.ustadWalkFrame = 0;
       this.ustadPauseTimer = 0;
@@ -5549,6 +5550,7 @@
         if (!show) {
           this.ustadSprite.setPosition(C.KOMPLEKS_USTAD_START_X, C.KOMPLEKS_USTAD_Y);
           this.ustadDir = -1;
+          this.ustadDodgeSide = 0;
           this.ustadWalkPos = 0;
           this.ustadWalkFrame = 0;
           this.ustadPauseTimer = 0;
@@ -5945,51 +5947,114 @@
 
       const curX = this.ustadSprite.x;
       const curY = this.ustadSprite.y;
-      const moveStep = this.ustadDir * C.KOMPLEKS_USTAD_SPEED * safeDt;
-      const nextX = curX + moveStep;
 
-      // Berhenti sejenak bila player tepat menghalangi di depan jalur Pak Ustad
-      let blockedByPlayer = false;
+      // Tetap berjalan; bila jalur ditutupi player, menghindar lewat sisi jalan lain
+      const minLaneY = C.KOMPLEKS_MIN_Y + 3;
+      const maxLaneY = C.KOMPLEKS_MAX_Y - 3;
+      const homeY = C.KOMPLEKS_USTAD_Y;
+      const clearDy = 13;
+      let targetY = homeY;
+      let sidesteppingClose = false;
+
       if (this.player) {
         const dxAhead = (this.player.x - curX) * this.ustadDir;
-        const dy = Math.abs(this.playerGroundY - curY);
-        if (dxAhead > 0 && dxAhead < 34 && dy < 9.5) {
-          blockedByPlayer = true;
+        const playerY = this.playerGroundY;
+        const playerBlocksHome = Math.abs(playerY - homeY) < clearDy;
+        const playerInWindow = dxAhead > -18 && dxAhead < 48;
+        if (playerInWindow && playerBlocksHome) {
+          const laneUp = Math.max(minLaneY, playerY - clearDy);
+          const laneDown = Math.min(maxLaneY, playerY + clearDy);
+          const upClear = playerY - laneUp;
+          const downClear = laneDown - playerY;
+          const upOk = upClear >= 10.5;
+          const downOk = downClear >= 10.5;
+
+          let side = this.ustadDodgeSide;
+          if (side === -1 && !upOk && downOk) side = 1;
+          else if (side === 1 && !downOk && upOk) side = -1;
+          else if (side === 0) {
+            if (upOk && !downOk) side = -1;
+            else if (downOk && !upOk) side = 1;
+            else side = playerY - minLaneY > maxLaneY - playerY ? -1 : 1;
+          }
+          this.ustadDodgeSide = side;
+          targetY = side === -1 ? laneUp : laneDown;
+
+          if (dxAhead > 0 && dxAhead < 22 && Math.abs(playerY - curY) < 10.5) {
+            sidesteppingClose = true;
+          }
+        } else {
+          this.ustadDodgeSide = 0;
         }
+      } else {
+        this.ustadDodgeSide = 0;
       }
 
-      if (blockedByPlayer) {
-        this.setUstadIdlePose();
-        this.syncUstadBubble(safeDt);
-        return;
+      const xSpeed = C.KOMPLEKS_USTAD_SPEED * (sidesteppingClose ? 0.55 : 1);
+      const ySpeed = C.KOMPLEKS_USTAD_SPEED * (sidesteppingClose ? 1.35 : 0.95);
+      const rawNextX = curX + this.ustadDir * xSpeed * safeDt;
+      const dyToTarget = targetY - curY;
+      const maxStepY = ySpeed * safeDt;
+      const rawNextY =
+        Math.abs(dyToTarget) <= maxStepY
+          ? targetY
+          : curY + Math.sign(dyToTarget) * maxStepY;
+
+      let nextX = rawNextX;
+      let nextY = rawNextY;
+      if (this.resolveCharacterCollision) {
+        const resolved = this.resolveCharacterCollision(
+          rawNextX,
+          rawNextY,
+          8,
+          4.5,
+          'pak-ustad',
+          this.ustadDir,
+        );
+        nextX = resolved.x;
+        nextY = Phaser.Math.Clamp(resolved.y, C.KOMPLEKS_MIN_Y, C.KOMPLEKS_MAX_Y);
       }
 
       if (nextX <= C.KOMPLEKS_USTAD_MIN_X) {
-        this.ustadSprite.x = C.KOMPLEKS_USTAD_MIN_X;
+        this.ustadSprite.setPosition(C.KOMPLEKS_USTAD_MIN_X, nextY);
         this.ustadDir = 1;
+        this.ustadDodgeSide = 0;
         this.ustadSprite.setFlipX(true);
         this.ustadPauseTimer = 2.5;
         this.setUstadIdlePose();
+        const depthOffsetTurn = (nextY - C.ROAD_MIN_Y) * 0.01;
+        this.ustadSprite.setDepth(4 + depthOffsetTurn);
+        if (this.ustadShadow) {
+          this.ustadShadow.setPosition(this.ustadSprite.x, nextY + 0.5);
+          this.ustadShadow.setDepth(3 + depthOffsetTurn);
+        }
         this.syncUstadBubble(safeDt);
         return;
       } else if (nextX >= C.KOMPLEKS_USTAD_MAX_X) {
-        this.ustadSprite.x = C.KOMPLEKS_USTAD_MAX_X;
+        this.ustadSprite.setPosition(C.KOMPLEKS_USTAD_MAX_X, nextY);
         this.ustadDir = -1;
+        this.ustadDodgeSide = 0;
         this.ustadSprite.setFlipX(false);
         this.ustadPauseTimer = 3.0;
         this.setUstadIdlePose();
+        const depthOffsetTurn = (nextY - C.ROAD_MIN_Y) * 0.01;
+        this.ustadSprite.setDepth(4 + depthOffsetTurn);
+        if (this.ustadShadow) {
+          this.ustadShadow.setPosition(this.ustadSprite.x, nextY + 0.5);
+          this.ustadShadow.setDepth(3 + depthOffsetTurn);
+        }
         this.syncUstadBubble(safeDt);
         return;
       } else {
-        this.ustadSprite.x = nextX;
+        this.ustadSprite.setPosition(nextX, nextY);
       }
 
       this.checkUstadNpcPassBy();
       if (this.ustadPauseTimer > 0) {
-        const depthOffsetPause = (curY - C.ROAD_MIN_Y) * 0.01;
+        const depthOffsetPause = (nextY - C.ROAD_MIN_Y) * 0.01;
         this.ustadSprite.setDepth(4 + depthOffsetPause);
         if (this.ustadShadow) {
-          this.ustadShadow.setPosition(this.ustadSprite.x, curY + 0.5);
+          this.ustadShadow.setPosition(this.ustadSprite.x, nextY + 0.5);
           this.ustadShadow.setDepth(3 + depthOffsetPause);
         }
         this.syncUstadBubble(safeDt);
@@ -6017,10 +6082,10 @@
       }
       this.syncUstadBubble(safeDt);
 
-      const depthOffset = (curY - C.ROAD_MIN_Y) * 0.01;
+      const depthOffset = (nextY - C.ROAD_MIN_Y) * 0.01;
       this.ustadSprite.setDepth(4 + depthOffset);
       if (this.ustadShadow) {
-        this.ustadShadow.setPosition(this.ustadSprite.x, curY + 0.5);
+        this.ustadShadow.setPosition(this.ustadSprite.x, nextY + 0.5);
         this.ustadShadow.setDepth(3 + depthOffset);
       }
 

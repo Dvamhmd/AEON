@@ -129,7 +129,7 @@ Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chap
 ## 13. Floating Speech Bubble Trigger (`--chat`)
 - When the user prompt includes `--chat`, reuse the exact rounded comic speech bubble template (`.npc-grumble-bubble`) already defined in `style.css` and used by Pak Ustad in `src/scene/main-scene.js` — do NOT use rectangular boxes (`border-radius: 0`), dark prompt pills, or duplicate custom styles:
 - **CSS & shape (`style.css`)**:
-  - Reuse `.npc-grumble-bubble`, `.npc-grumble-bubble__text`, and `.npc-grumble-bubble__tail` (`z-index: 6`, `pointer-events: none`, `max-width: min(230px, 52vw)`, `min-width: 96px`, `padding: 9px 15px 10px`).
+  - Reuse `.npc-grumble-bubble`, `.npc-grumble-bubble__text`, and `.npc-grumble-bubble__tail` (`z-index: 6`, `pointer-events: none`, `width: max-content`, `max-width: min(230px, 52vw)`, `min-width: 96px`, `padding: 9px 15px 10px`). Always keep `width: max-content` so bubbles near viewport edges are cleanly clipped by `#game-stage` (`overflow: hidden`) instead of squishing or reflowing vertically downward.
   - Organic rounded balloon: `border: 2px solid #241918`, `border-radius: 26px 30px 24px 28px / 20px 22px 18px 22px`, warm cream gradient `linear-gradient(180deg, #fffdf7 0%, #f5ebd4 100%)`, ink `#211615`, font `'Pixelify Sans', 'Courier New', monospace`, `font-size: clamp(10.5px, 1.78vh, 13px)`, `font-weight: 600`, `line-height: 1.25`.
   - Use `filter: drop-shadow(0 2px 0 rgb(5 8 15 / 0.65)) drop-shadow(0 4px 8px rgb(0 0 0 / 0.28))` (follows the curved tail seamlessly — never `box-shadow`), pop-in `npcBubblePop 180ms cubic-bezier(0.22, 1.25, 0.36, 1)`, and fade-out `.is-fading` (`opacity: 0`, `transition: opacity 280ms ease`).
 - **Markup & curved tail (DOM inside `#game-stage`)**:
