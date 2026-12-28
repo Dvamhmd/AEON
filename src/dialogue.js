@@ -76,6 +76,30 @@
     { speaker: 'mc', name: 'Player', text: 'Siap, Pak. Bapak juga jangan ketiduran.' },
     { speaker: 'satpam', name: 'SATPAM', text: 'Enak aja... ini mata saya cuma merem dikit, telinga masih patroli. Hati-hati, Mas.' },
   ];
+  const MONTIR_DIALOGUE_LINES = [
+    { speaker: 'montir', name: 'MONTIR', text: 'Malem, Mas. Maaf agak berisik... bautnya bandel.' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Masih lembur, Pak? Udah larut.' },
+    { speaker: 'montir', name: 'MONTIR', text: 'Nanggung, Mas. Besok pagi motornya mau dipakai kerja.' },
+    { speaker: 'montir', name: 'MONTIR', text: 'Katanya hidup di Jogja murah, ya... padahal harga kebutuhan sekarang nggak beda jauh sama kota besar. Upahnya aja yang masih ketinggalan.' },
+    { speaker: 'montir', name: 'MONTIR', text: 'Susah juga ya... kekurangan sering dibilang sederhana, padahal kami cuma bertahan. Tapi ya sudah, dijalanin aja.' },
+    { speaker: 'mc', name: 'Player', text: 'Capek ya, Pak?' },
+    { speaker: 'montir', name: 'MONTIR', text: 'Lumayan, Mas. Tapi di rumah ada istri sama anak yang nunggu. Biar saya aja yang lembur... yang penting mereka tenang dan tetap bisa sekolah.' },
+    { speaker: 'mc', name: 'Player', text: 'Sehat-sehat ya, Pak.' },
+    { speaker: 'montir', name: 'MONTIR', text: 'Makasih, Mas. Hati-hati di jalan, malam makin nggak tenang.' },
+  ];
+  const USTAD_DIALOGUE_LINES = [
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Astaghfirullah... malam begini masih berkeliaran, Nak. Pulang sana, nggak baik.' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Assalamualaikum, Pak. Bapak sendiri lagi keliling?' },
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Waalaikumsalam. Iya, keliling baca doa tolak bala biar perumahan ini terlindungi.' },
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Akhir-akhir ini banyak malapetaka, Orang hilang, kejadian aneh di jalan besar... itu semua gara-gara jin fasik' },
+    { speaker: 'mc', name: 'Player', text: 'Bukannya karena begal atau sama penanganan dari aparat yang kurang, Pak?' },
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Ah, anak muda zaman sekarang... semuanya mau dinalar pakai akal sempit. Begal itu cuma bungkusnya. Aslinya ya gangguan makhluk halus.' },
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Makanya tadi di tiap sudut gang sudah saya tabur garam sama bacakan ayat kursi. Kalau dengar suara langkah sendiri malam-malam, jangan nengok... itu qorin orang hilang lagi nyari tumpangan.' },
+    { speaker: 'mc', name: 'Player', text: '...Iya, Pak.' },
+    { speaker: 'ustad', name: 'PAK USTAD', text: 'Sudah, buruan masuk rumah. Kunci pintu, pasang doa, jangan kebanyakan mikir aneh-aneh. Zaman ini yang paling bahaya justru yang nggak percaya hal gaib.' },
+  ];
 
   const portraitCache = {};
 
@@ -130,6 +154,28 @@
       return {
         key: 'satpam',
         src: 'assets/ui/portrait-satpam.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'montir') {
+      return {
+        key: 'montir',
+        src: 'assets/ui/portrait-montir.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'ustad') {
+      return {
+        key: 'ustad',
+        src: 'assets/ui/portrait-ustad.png',
         sx: 0,
         sy: 0,
         sw: 408,
@@ -343,6 +389,8 @@
     RIDER_DIALOGUE_LINES,
     BAKSO_DIALOGUE_LINES,
     SATPAM_DIALOGUE_LINES,
+    MONTIR_DIALOGUE_LINES,
+    USTAD_DIALOGUE_LINES,
     open,
     advance,
     close,

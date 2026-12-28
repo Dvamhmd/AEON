@@ -184,8 +184,24 @@
       this.satpamYawnFrame = 0;
       this.bengkelMechanicSprite = null;
       this.bengkelMechanicShadow = null;
+      this.bengkelMechanicTalkEl = null;
+      this.bengkelMechanicDialogueDone = false;
       this.bengkelMechanicAnimPos = 0;
       this.bengkelMechanicAnimFrame = 0;
+      this.ustadSprite = null;
+      this.ustadShadow = null;
+      this.ustadTalkEl = null;
+      this.ustadDialogueDone = false;
+      this.ustadDir = -1;
+      this.ustadWalkPos = 0;
+      this.ustadWalkFrame = 0;
+      this.ustadPauseTimer = 0;
+      this.ustadBubbleEl = null;
+      this.ustadBubbleText = '';
+      this.ustadBubbleTimer = 0;
+      this.ustadBubbleNearNpcs = {};
+      this.ustadBubbleLastIndex = {};
+      this.ustadBubbleBags = {};
     }
 
     create() {
@@ -2936,7 +2952,54 @@
         satpamYawnImg.src = S.SATPAM_YAWN_SHEET_DATA_URI;
       }
 
-      // Montir memperbaiki motor di depan bengkel area kompleks (12 frame looping)
+      // Pak Ustad berjalan santai pulang sholat Isya dari masjid area perumahan (8 frame, hadap default kiri)
+      const ustadDepthOffset = (C.KOMPLEKS_USTAD_Y - C.ROAD_MIN_Y) * 0.01;
+      this.ustadShadow = this.add
+        .image(C.KOMPLEKS_USTAD_START_X, C.KOMPLEKS_USTAD_Y + 0.5, 'player_ground_shadow')
+        .setScale(20 / 48, 0.36)
+        .setAlpha(0.68)
+        .setDepth(3 + ustadDepthOffset)
+        .setVisible(Boolean(this.inKompleks));
+      const attachUstadSprite = () => {
+        if (this.ustadSprite || !this.textures.exists('ustad_sheet')) return;
+        this.ustadSprite = this.add.sprite(
+          C.KOMPLEKS_USTAD_START_X,
+          C.KOMPLEKS_USTAD_Y,
+          'ustad_sheet',
+          0,
+        );
+        this.ustadSprite.setOrigin(0.5, 1);
+        this.ustadSprite.setScale(S.USTAD_SCALE_X, S.USTAD_SCALE);
+        this.ustadSprite.setFlipX(this.ustadDir === 1);
+        this.ustadSprite.setDepth(4 + ustadDepthOffset);
+        this.ustadSprite.setVisible(Boolean(this.inKompleks));
+      };
+      if (this.textures.exists('ustad_sheet')) {
+        attachUstadSprite();
+      } else if (S.USTAD_SHEET_DATA_URI) {
+        const ustadImg = new Image();
+        ustadImg.onload = () => {
+          if (!this.textures.exists('ustad_sheet')) {
+            this.textures.addSpriteSheet('ustad_sheet', ustadImg, {
+              frameWidth: S.USTAD_FRAME_W,
+              frameHeight: S.USTAD_FRAME_H,
+            });
+          }
+          attachUstadSprite();
+        };
+        ustadImg.src = S.USTAD_SHEET_DATA_URI;
+      }
+      if (!this.textures.exists('ustad_idle') && S.USTAD_IDLE_DATA_URI) {
+        const ustadIdleImg = new Image();
+        ustadIdleImg.onload = () => {
+          if (!this.textures.exists('ustad_idle')) {
+            this.textures.addImage('ustad_idle', ustadIdleImg);
+          }
+        };
+        ustadIdleImg.src = S.USTAD_IDLE_DATA_URI;
+      }
+
+      // Montir memperbaiki motor di depan bengkel area kompleks (24 frame looping)
       const bengkelDepthOffset = (C.KOMPLEKS_BENGKEL_Y - C.ROAD_MIN_Y) * 0.01;
       this.bengkelMechanicShadow = this.add
         .image(C.KOMPLEKS_BENGKEL_X, C.KOMPLEKS_BENGKEL_Y + 0.5, 'player_ground_shadow')
@@ -3465,9 +3528,11 @@
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.vendorDialogueDone = false;
       this.satpamDialogueDone = false;
+      this.ustadDialogueDone = false;
       this.syncVendorVisibility();
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
+      this.syncUstadVisibility();
       appState.weapon = 'unarmed';
       appState.knightWeapon = 'unarmed';
       this.playerGroundY = C.BEDROOM_START_Y;
@@ -4081,6 +4146,7 @@
           bedroomIntroPlayed: Boolean(this.bedroomIntroPlayed),
           vendorDialogueDone: Boolean(this.vendorDialogueDone),
           satpamDialogueDone: Boolean(this.satpamDialogueDone),
+          ustadDialogueDone: Boolean(this.ustadDialogueDone),
           monsterActive: Boolean(this.monsterActive),
           monster:
             this.monsterActive &&
@@ -4502,6 +4568,7 @@
       this.bedroomIntroPlayed = w.inBedroom ? Boolean(w.bedroomIntroPlayed) : true;
       this.vendorDialogueDone = Boolean(w.vendorDialogueDone);
       this.satpamDialogueDone = Boolean(w.satpamDialogueDone);
+      this.ustadDialogueDone = Boolean(w.ustadDialogueDone);
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
@@ -4522,6 +4589,7 @@
       this.syncVendorVisibility();
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
+      this.syncUstadVisibility();
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
       const moto = w.motorcycle || {};
@@ -5186,6 +5254,7 @@
         this.syncVendorVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5306,6 +5375,463 @@
         this.satpamYawnFrame = 0;
         if (this.satpamTalkEl) this.satpamTalkEl.hidden = true;
       }
+    }
+
+    syncUstadVisibility() {
+      const show = Boolean(this.inKompleks);
+      if (this.ustadSprite) {
+        this.ustadSprite.setVisible(show);
+        if (!show) {
+          this.ustadSprite.setPosition(C.KOMPLEKS_USTAD_START_X, C.KOMPLEKS_USTAD_Y);
+          this.ustadDir = -1;
+          this.ustadWalkPos = 0;
+          this.ustadWalkFrame = 0;
+          this.ustadPauseTimer = 0;
+          this.ustadSprite.setFlipX(false);
+          this.ustadSprite.setScale(S.USTAD_SCALE_X, S.USTAD_SCALE);
+          if (this.ustadSprite.texture.key !== 'ustad_sheet') {
+            this.ustadSprite.setTexture('ustad_sheet', 0);
+          } else {
+            this.ustadSprite.setFrame(0);
+          }
+          const depthOffset = (C.KOMPLEKS_USTAD_Y - C.ROAD_MIN_Y) * 0.01;
+          this.ustadSprite.setDepth(4 + depthOffset);
+        }
+      }
+      if (this.ustadShadow) {
+        this.ustadShadow.setVisible(show);
+        if (!show) {
+          this.ustadShadow.setPosition(C.KOMPLEKS_USTAD_START_X, C.KOMPLEKS_USTAD_Y + 0.5);
+          const depthOffset = (C.KOMPLEKS_USTAD_Y - C.ROAD_MIN_Y) * 0.01;
+          this.ustadShadow.setDepth(3 + depthOffset);
+        }
+      }
+      if (!show && this.ustadTalkEl) {
+        this.ustadTalkEl.hidden = true;
+      }
+      if (!show) {
+        this.hideUstadBubble(true);
+      }
+    }
+
+    ensureUstadTalkEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.ustadTalkEl && this.ustadTalkEl.parentNode === stageEl) {
+        return this.ustadTalkEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'talk-indicator';
+      btn.setAttribute('aria-label', 'Bicara dengan Pak Ustad');
+      btn.innerHTML =
+        '<img class="talk-indicator__img" src="assets/ui/talk-indicator.png" alt="" draggable="false">';
+      btn.hidden = true;
+      const handleUstadInteract = (event) => {
+        if (!this.canTalkToUstad() || !this.isNearUstad()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.openUstadDialogue();
+      };
+      btn.addEventListener('pointerdown', handleUstadInteract);
+      btn.addEventListener('click', handleUstadInteract);
+      stageEl.appendChild(btn);
+      this.ustadTalkEl = btn;
+      return btn;
+    }
+
+    canTalkToUstad() {
+      return Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          !this.isExitingKompleks &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()) &&
+          this.ustadSprite &&
+          this.ustadSprite.visible,
+      );
+    }
+
+    isNearUstad() {
+      if (!this.player || !this.ustadSprite || !this.inKompleks) return false;
+      const dx = Math.abs(this.player.x - this.ustadSprite.x);
+      const dy = Math.abs(this.playerGroundY - this.ustadSprite.y);
+      return dx <= C.KOMPLEKS_USTAD_TALK_MAX_DX && dy <= C.KOMPLEKS_USTAD_TALK_MAX_DY;
+    }
+
+    tryOpenUstadDialogue() {
+      if (!this.canTalkToUstad() || !this.isNearUstad()) return false;
+      return this.openUstadDialogue();
+    }
+
+    openUstadDialogue() {
+      if (!this.canTalkToUstad() || !PG.dialogue || !PG.dialogue.USTAD_DIALOGUE_LINES) return false;
+      this.facing = this.ustadSprite.x >= this.player.x ? 1 : -1;
+      this.ustadSprite.setFlipX(this.player.x > this.ustadSprite.x);
+      this.setUstadIdlePose();
+      this.stopPlayerMotionAndActions();
+      if (this.ustadTalkEl) {
+        this.ustadTalkEl.hidden = true;
+      }
+      this.hideUstadBubble(false);
+      return PG.dialogue.open(PG.dialogue.USTAD_DIALOGUE_LINES, {
+        isKnight: appState.form === 'knight',
+        onComplete: () => {
+          this.ustadDialogueDone = true;
+          this.ustadPauseTimer = Math.max(this.ustadPauseTimer || 0, 0.8);
+          this.syncUstadTalkIndicator();
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        },
+      });
+    }
+
+    syncUstadTalkIndicator() {
+      if (!this.ustadSprite || !this.inKompleks || !this.ustadSprite.visible) {
+        if (this.ustadTalkEl && !this.ustadTalkEl.hidden) {
+          this.ustadTalkEl.hidden = true;
+        }
+        return;
+      }
+      if (!this.canTalkToUstad() || !this.isNearUstad()) {
+        if (this.ustadTalkEl && !this.ustadTalkEl.hidden) {
+          this.ustadTalkEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureUstadTalkEl();
+      if (!el) return;
+      const ustadTopY = this.ustadSprite.y - S.USTAD_FRAME_H * S.USTAD_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const screenX = (this.ustadSprite.x - camX) * zoom + safeW * 0.5;
+      const screenY = (ustadTopY - C.BASE_HEIGHT * 0.5) * zoom + safeH * 0.5 - 6;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.add('is-near');
+      el.classList.toggle('is-done', Boolean(this.ustadDialogueDone));
+      el.setAttribute('aria-disabled', 'false');
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
+    ensureUstadBubbleEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.ustadBubbleEl && this.ustadBubbleEl.parentNode === stageEl) {
+        return this.ustadBubbleEl;
+      }
+      const el = document.createElement('div');
+      el.className = 'npc-grumble-bubble';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML =
+        '<span class="npc-grumble-bubble__text"></span>' +
+        '<svg class="npc-grumble-bubble__tail" viewBox="0 0 18 12" aria-hidden="true">' +
+        '<path d="M1 0 Q7 3 9 11 Q11 4 17 0" fill="#f5ebd4" stroke="#241918" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M2.5 0 H15.5" stroke="#f5ebd4" stroke-width="3.5"/>' +
+        '</svg>';
+      el.hidden = true;
+      stageEl.appendChild(el);
+      this.ustadBubbleEl = el;
+      return el;
+    }
+
+    hideUstadBubble(resetProximity = false) {
+      this.ustadBubbleTimer = 0;
+      this.ustadBubbleText = '';
+      if (this.ustadBubbleEl) {
+        this.ustadBubbleEl.hidden = true;
+        this.ustadBubbleEl.classList.remove('is-fading');
+      }
+      if (resetProximity) {
+        this.ustadBubbleNearNpcs = {};
+      }
+    }
+
+    pickUstadGrumbleLine(npcId) {
+      const linesByNpc = {
+        bakso: [
+          'Malam-malam masih jualan... pantes rezekinya seret, jarang ikut pengajian!',
+          'Astaghfirullah, kuah bau begini ngundang jin kelaparan. Besok tutup aja!',
+          'Kerja malam melulu, subuhnya pasti bablas itu!',
+          'Nanti kalau pancinya bunyi sendiri, baru nangis minta didoain saya!',
+          'Begal merajalela tuh gara-gara orang malas dzikir, masih aja mangkal...',
+          'Jam sembilan ke atas tuh waktunya di rumah, bukan ngejar dunia terus!',
+          'Gerobaknya udah saya taburin garam kemarin, masih aja bandel.',
+          'Sok-sokan bilang nyari nafkah... padahal imannya yang kurang tebal.',
+          'Lampu terang amat, nyedot makhluk halus dari gang sebelah itu nanti.',
+          'Zaman sekarang kebanyakan alasan, disuruh tawakal malah jualan terus.',
+        ],
+        montir: [
+          'Brisik amat sih, Mas! Orang lagi wirid malah ketok-ketok besi!',
+          'Zaman dulu jam segini udah di surau, sekarang pada budak dunia semua...',
+          'Motor rusak terus tuh bukan karena bautnya, tapi nggak pernah didoain!',
+          'Dibilangin lembur malam itu pamali, masih aja ngeyel. Keras kepala!',
+          'Astaghfirullah, suara kuncinya kayak panci setan... bisa pelan nggak?!',
+          'Harga naik kok ngeluh, kurang sedekah kali. Dikit-dikit nyalahin keadaan.',
+          'Awas lho, besi bekas gini disukai jin. Nanti bautnya jalan sendiri!',
+          'Ngapain benerin motor mulu, kapan benerin akhlaknya?!',
+          'Orang sekarang apa-apa pakai logika, kena musibah baru nyari saya.',
+          'Bau oli bikin pening, pantes perumahan ini hawanya makin nggak berkah...',
+        ],
+        satpam: [
+          'Jaga pos kok ngantuk melulu, nanti kemasukan jin penunggu gerbang lho!',
+          'Kopi diseruput terus, dzikirnya kapan? Pantes suasana makin rawan!',
+          'Satpam zaman sekarang cuma modal senter, imannya tipis!',
+          'Kalau ada begal ya bacain doa, bukan melek setengah sadar begitu.',
+          'Sudah saya bilang pasang ayat kursi gede di pos, nggak pernah didengerin!',
+          'Kerjaannya duduk melulu... generasi sekarang emang manja semua.',
+        ],
+      };
+      const pool = linesByNpc[npcId] || [
+        'Astaghfirullah, malam begini masih rame aja...',
+      ];
+      if (!this.ustadBubbleBags) this.ustadBubbleBags = {};
+      if (!this.ustadBubbleLastIndex) this.ustadBubbleLastIndex = {};
+      let bag = this.ustadBubbleBags[npcId];
+      if (!Array.isArray(bag) || bag.length === 0) {
+        bag = [];
+        for (let i = 0; i < pool.length; i += 1) bag.push(i);
+        for (let i = bag.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = bag[i];
+          bag[i] = bag[j];
+          bag[j] = tmp;
+        }
+        const lastIdx = this.ustadBubbleLastIndex[npcId];
+        if (bag.length > 1 && bag[bag.length - 1] === lastIdx) {
+          const tmp = bag[0];
+          bag[0] = bag[bag.length - 1];
+          bag[bag.length - 1] = tmp;
+        }
+        this.ustadBubbleBags[npcId] = bag;
+      }
+      const nextIdx = bag.pop();
+      this.ustadBubbleLastIndex[npcId] = nextIdx;
+      return pool[nextIdx];
+    }
+
+    checkUstadNpcPassBy() {
+      if (!this.ustadSprite || !this.inKompleks || !this.ustadSprite.visible) return;
+      if (!this.ustadBubbleNearNpcs) this.ustadBubbleNearNpcs = {};
+      const npcs = [
+        { id: 'bakso', sprite: this.vendorSprite },
+        { id: 'montir', sprite: this.bengkelMechanicSprite },
+        { id: 'satpam', sprite: this.satpamSprite },
+      ];
+      const enterDx = 38;
+      const exitDx = 64;
+      const ustadX = this.ustadSprite.x;
+      for (let i = 0; i < npcs.length; i += 1) {
+        const npc = npcs[i];
+        if (!npc.sprite || !npc.sprite.visible) {
+          delete this.ustadBubbleNearNpcs[npc.id];
+          continue;
+        }
+        const dx = Math.abs(ustadX - npc.sprite.x);
+        const wasNear = Boolean(this.ustadBubbleNearNpcs[npc.id]);
+        if (!wasNear && dx <= enterDx) {
+          this.ustadBubbleNearNpcs[npc.id] = true;
+          this.ustadBubbleText = this.pickUstadGrumbleLine(npc.id);
+          this.ustadBubbleTimer = 4.8;
+          this.ustadPauseTimer = Math.max(this.ustadPauseTimer || 0, 2.4);
+          this.ustadSprite.setFlipX(npc.sprite.x >= ustadX);
+          this.setUstadIdlePose();
+          const el = this.ensureUstadBubbleEl();
+          if (el) {
+            const textEl = el.querySelector('.npc-grumble-bubble__text');
+            if (textEl) textEl.textContent = this.ustadBubbleText;
+            el.classList.remove('is-fading');
+            el.style.animation = 'none';
+            void el.offsetWidth;
+            el.style.animation = '';
+          }
+          break;
+        } else if (wasNear && dx >= exitDx) {
+          delete this.ustadBubbleNearNpcs[npc.id];
+        }
+      }
+    }
+
+    syncUstadBubble(dt = 0) {
+      if (
+        !this.ustadSprite ||
+        !this.inKompleks ||
+        !this.ustadSprite.visible ||
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isExitingKompleks ||
+        (PG.cutscene && PG.cutscene.isActive()) ||
+        (PG.dialogue && PG.dialogue.isActive())
+      ) {
+        if (this.ustadBubbleEl && !this.ustadBubbleEl.hidden) {
+          this.ustadBubbleEl.hidden = true;
+        }
+        return;
+      }
+      if (this.ustadBubbleTimer <= 0 || !this.ustadBubbleText) {
+        if (this.ustadBubbleEl && !this.ustadBubbleEl.hidden) {
+          this.ustadBubbleEl.hidden = true;
+          this.ustadBubbleEl.classList.remove('is-fading');
+        }
+        return;
+      }
+      if (dt > 0) {
+        this.ustadBubbleTimer = Math.max(0, this.ustadBubbleTimer - dt);
+        if (this.ustadBubbleTimer <= 0) {
+          this.hideUstadBubble(false);
+          return;
+        }
+      }
+      const el = this.ensureUstadBubbleEl();
+      if (!el) return;
+      const ustadTopY = this.ustadSprite.y - S.USTAD_FRAME_H * S.USTAD_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const talkExtraY = this.ustadTalkEl && !this.ustadTalkEl.hidden ? 34 : 0;
+      const screenX = (this.ustadSprite.x - camX) * zoom + safeW * 0.5;
+      const screenY = (ustadTopY - C.BASE_HEIGHT * 0.5) * zoom + safeH * 0.5 - 10 - talkExtraY;
+      if (screenX < -140 || screenX > safeW + 140) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-fading', this.ustadBubbleTimer <= 0.35);
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
+    updateUstadWalk(dt = 0) {
+      if (!this.ustadSprite || !this.inKompleks || !this.ustadSprite.visible) {
+        if (this.ustadTalkEl && !this.ustadTalkEl.hidden) this.ustadTalkEl.hidden = true;
+        this.hideUstadBubble(false);
+        return;
+      }
+      this.syncUstadTalkIndicator();
+      if (PG.dialogue && PG.dialogue.isActive()) {
+        this.setUstadIdlePose();
+        this.syncUstadBubble(0);
+        return;
+      }
+      const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
+      if (safeDt <= 0) {
+        this.syncUstadBubble(0);
+        return;
+      }
+
+      if (this.ustadPauseTimer > 0) {
+        this.ustadPauseTimer = Math.max(0, this.ustadPauseTimer - safeDt);
+        this.setUstadIdlePose();
+        this.syncUstadBubble(safeDt);
+        return;
+      }
+
+      const curX = this.ustadSprite.x;
+      const curY = this.ustadSprite.y;
+      const moveStep = this.ustadDir * C.KOMPLEKS_USTAD_SPEED * safeDt;
+      const nextX = curX + moveStep;
+
+      // Berhenti sejenak bila player tepat menghalangi di depan jalur Pak Ustad
+      let blockedByPlayer = false;
+      if (this.player) {
+        const dxAhead = (this.player.x - curX) * this.ustadDir;
+        const dy = Math.abs(this.playerGroundY - curY);
+        if (dxAhead > 0 && dxAhead < 34 && dy < 9.5) {
+          blockedByPlayer = true;
+        }
+      }
+
+      if (blockedByPlayer) {
+        this.setUstadIdlePose();
+        this.syncUstadBubble(safeDt);
+        return;
+      }
+
+      if (nextX <= C.KOMPLEKS_USTAD_MIN_X) {
+        this.ustadSprite.x = C.KOMPLEKS_USTAD_MIN_X;
+        this.ustadDir = 1;
+        this.ustadSprite.setFlipX(true);
+        this.ustadPauseTimer = 0.8;
+        this.setUstadIdlePose();
+        this.syncUstadBubble(safeDt);
+        return;
+      } else if (nextX >= C.KOMPLEKS_USTAD_MAX_X) {
+        this.ustadSprite.x = C.KOMPLEKS_USTAD_MAX_X;
+        this.ustadDir = -1;
+        this.ustadSprite.setFlipX(false);
+        this.ustadPauseTimer = 1.2;
+        this.setUstadIdlePose();
+        this.syncUstadBubble(safeDt);
+        return;
+      } else {
+        this.ustadSprite.x = nextX;
+      }
+
+      this.checkUstadNpcPassBy();
+      if (this.ustadPauseTimer > 0) {
+        const depthOffsetPause = (curY - C.ROAD_MIN_Y) * 0.01;
+        this.ustadSprite.setDepth(4 + depthOffsetPause);
+        if (this.ustadShadow) {
+          this.ustadShadow.setPosition(this.ustadSprite.x, curY + 0.5);
+          this.ustadShadow.setDepth(3 + depthOffsetPause);
+        }
+        this.syncUstadBubble(safeDt);
+        return;
+      }
+      this.ustadSprite.setFlipX(this.ustadDir === 1);
+      this.syncUstadBubble(safeDt);
+
+      const depthOffset = (curY - C.ROAD_MIN_Y) * 0.01;
+      this.ustadSprite.setDepth(4 + depthOffset);
+      if (this.ustadShadow) {
+        this.ustadShadow.setPosition(this.ustadSprite.x, curY + 0.5);
+        this.ustadShadow.setDepth(3 + depthOffset);
+      }
+
+      const frameCount = S.USTAD_FRAME_COUNT || 8;
+      this.ustadSprite.setScale(S.USTAD_SCALE_X, S.USTAD_SCALE);
+      this.ustadWalkPos = (this.ustadWalkPos + safeDt * 7.5) % frameCount;
+      const nextFrame = Math.floor(this.ustadWalkPos) % frameCount;
+      if (this.ustadSprite.texture.key !== 'ustad_sheet') {
+        this.ustadSprite.setTexture('ustad_sheet', nextFrame);
+        this.ustadWalkFrame = nextFrame;
+      } else if (nextFrame !== this.ustadWalkFrame) {
+        this.ustadWalkFrame = nextFrame;
+        this.ustadSprite.setFrame(nextFrame);
+      }
+    }
+
+    setUstadIdlePose() {
+      if (!this.ustadSprite) return;
+      if (this.textures.exists('ustad_idle')) {
+        if (this.ustadSprite.texture.key !== 'ustad_idle') {
+          this.ustadSprite.setTexture('ustad_idle');
+        }
+      } else if (this.ustadWalkFrame !== 2) {
+        this.ustadWalkFrame = 2;
+        this.ustadSprite.setFrame(2);
+      }
+      // Adaptasi efek bernafas tukang bakso (--breath)
+      const timeSec = this.time ? this.time.now * 0.001 : 0;
+      const raw = Math.sin(timeSec * 3.3 + 1.5) * 0.5 + 0.5;
+      const breath = Math.pow(raw, 1.6);
+      this.ustadSprite.setScale(
+        S.USTAD_SCALE_X * (1 - breath * 0.006),
+        S.USTAD_SCALE * (1 + breath * 0.022),
+      );
     }
 
     ensureSatpamTalkEl() {
@@ -5509,6 +6035,115 @@
       if (!show) {
         this.bengkelMechanicAnimPos = 0;
         this.bengkelMechanicAnimFrame = 0;
+        if (this.bengkelMechanicTalkEl) this.bengkelMechanicTalkEl.hidden = true;
+      }
+    }
+
+    ensureMontirTalkEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.bengkelMechanicTalkEl && this.bengkelMechanicTalkEl.parentNode === stageEl) {
+        return this.bengkelMechanicTalkEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'talk-indicator';
+      btn.setAttribute('aria-label', 'Bicara dengan montir bengkel');
+      btn.innerHTML =
+        '<img class="talk-indicator__img" src="assets/ui/talk-indicator.png" alt="" draggable="false">';
+      btn.hidden = true;
+      const handleMontirInteract = (event) => {
+        if (!this.canTalkToMontir() || !this.isNearMontir()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.openMontirDialogue();
+      };
+      btn.addEventListener('pointerdown', handleMontirInteract);
+      btn.addEventListener('click', handleMontirInteract);
+      stageEl.appendChild(btn);
+      this.bengkelMechanicTalkEl = btn;
+      return btn;
+    }
+
+    canTalkToMontir() {
+      return Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          !this.isExitingKompleks &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()) &&
+          this.bengkelMechanicSprite &&
+          this.bengkelMechanicSprite.visible,
+      );
+    }
+
+    isNearMontir() {
+      if (!this.player || !this.bengkelMechanicSprite || !this.inKompleks) return false;
+      const dx = Math.abs(this.player.x - this.bengkelMechanicSprite.x);
+      const dy = Math.abs(this.playerGroundY - this.bengkelMechanicSprite.y);
+      return dx <= C.KOMPLEKS_BENGKEL_TALK_MAX_DX && dy <= C.KOMPLEKS_BENGKEL_TALK_MAX_DY;
+    }
+
+    tryOpenMontirDialogue() {
+      if (!this.canTalkToMontir() || !this.isNearMontir()) return false;
+      return this.openMontirDialogue();
+    }
+
+    openMontirDialogue() {
+      if (!this.canTalkToMontir() || !PG.dialogue || !PG.dialogue.MONTIR_DIALOGUE_LINES) return false;
+      this.facing = this.bengkelMechanicSprite.x + 12 >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      if (this.bengkelMechanicTalkEl) {
+        this.bengkelMechanicTalkEl.hidden = true;
+      }
+      return PG.dialogue.open(PG.dialogue.MONTIR_DIALOGUE_LINES, {
+        isKnight: appState.form === 'knight',
+        onComplete: () => {
+          this.bengkelMechanicDialogueDone = true;
+          this.syncBengkelMechanicTalkIndicator();
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl) stageEl.focus({ preventScroll: true });
+        },
+      });
+    }
+
+    syncBengkelMechanicTalkIndicator() {
+      if (!this.bengkelMechanicSprite || !this.inKompleks || !this.bengkelMechanicSprite.visible) {
+        if (this.bengkelMechanicTalkEl && !this.bengkelMechanicTalkEl.hidden) {
+          this.bengkelMechanicTalkEl.hidden = true;
+        }
+        return;
+      }
+      const canShow = this.canTalkToMontir() && this.isNearMontir();
+      if (!canShow) {
+        if (this.bengkelMechanicTalkEl && !this.bengkelMechanicTalkEl.hidden) {
+          this.bengkelMechanicTalkEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureMontirTalkEl();
+      if (!el) return;
+      const headOffsetX = 38 * S.BENGKEL_MECHANIC_SCALE;
+      const montirTopY = this.bengkelMechanicSprite.y - S.BENGKEL_MECHANIC_FRAME_H * S.BENGKEL_MECHANIC_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const screenX = (this.bengkelMechanicSprite.x + headOffsetX - camX) * zoom + safeW * 0.5;
+      const screenY = (montirTopY - C.BASE_HEIGHT * 0.5) * zoom + safeH * 0.5 - 6;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.add('is-near');
+      el.classList.toggle('is-done', Boolean(this.bengkelMechanicDialogueDone));
+      el.setAttribute('aria-disabled', 'false');
+      if (el.hidden) {
+        el.hidden = false;
       }
     }
 
@@ -5516,20 +6151,24 @@
       if (!this.bengkelMechanicSprite || !this.inKompleks || !this.bengkelMechanicSprite.visible) {
         return;
       }
+      this.syncBengkelMechanicTalkIndicator();
       const safeDt = !this.isPaused && Number.isFinite(dt) ? Math.max(0, dt) : 0;
       if (safeDt <= 0) return;
-      // Koreografi multi-beat [frame, durasiDetik] memakai jalur transisi paling halus (tanpa loncatan pose)
+      // Koreografi multi-beat [frame, durasiDetik] memakai 24 frame yang selaras
+      // (transisi halus + ease-in/ease-out, tanpa teleportasi pose/tangan)
       const seq = [
-        // Beat 1: mengamati baut & pegangan santai
-        [0, 0.36], [4, 0.24], [15, 0.26], [4, 0.24], [0, 0.34],
-        // Beat 2: angkat kunci pas, putar posisi, lalu turunkan kembali
-        [2, 0.16], [5, 0.15], [6, 0.24], [5, 0.15], [2, 0.16], [0, 0.28],
-        // Beat 3: condong ke depan & mengencangkan baut yang seret (ping-pong halus)
-        [2, 0.16], [3, 0.16], [7, 0.16], [8, 0.15], [9, 0.16], [10, 0.24],
-        [9, 0.15], [11, 0.16], [8, 0.15], [7, 0.16], [3, 0.16], [2, 0.16], [0, 0.30],
-        // Beat 4: jeda & angkat tangan melingkar untuk usap keringat di dahi
-        [4, 0.24], [0, 0.26], [2, 0.16], [5, 0.15], [6, 0.18],
-        [13, 0.34], [14, 0.38], [15, 0.26], [4, 0.26], [0, 0.38],
+        // Beat 1: mengamati baut & pegangan santai (napas/mikro-gerak)
+        [0, 0.28], [4, 0.19], [15, 0.24], [4, 0.19], [0, 0.26],
+        // Beat 2: condong ke depan, angkat kunci pas bertahap, putar posisi, lalu turunkan kembali
+        [16, 0.10], [20, 0.09], [2, 0.10], [17, 0.09], [5, 0.09], [18, 0.09], [6, 0.20],
+        [18, 0.09], [5, 0.09], [17, 0.09], [2, 0.10], [20, 0.09], [16, 0.10], [0, 0.24],
+        // Beat 3: condong lebih dalam & mengencangkan baut yang seret (ping-pong halus + tahan di puncak)
+        [16, 0.09], [2, 0.09], [19, 0.08], [3, 0.09], [7, 0.09], [8, 0.09], [9, 0.09], [10, 0.22],
+        [9, 0.09], [11, 0.11], [9, 0.09], [8, 0.09], [7, 0.09], [3, 0.09], [19, 0.08], [2, 0.09], [16, 0.09], [0, 0.26],
+        // Beat 4: jeda lelah, angkat tangan kanan bertahap usap keringat di dahi, lalu turunkan kembali
+        [4, 0.18], [15, 0.20],
+        [21, 0.12], [13, 0.15], [22, 0.13], [14, 0.30], [22, 0.12], [23, 0.13],
+        [15, 0.22], [4, 0.18], [0, 0.28],
       ];
       let totalDuration = 0;
       for (let i = 0; i < seq.length; i += 1) {
@@ -5728,6 +6367,7 @@
         this.syncVendorVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5770,6 +6410,7 @@
         this.syncVendorVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5897,6 +6538,7 @@
         this.syncVendorVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -5911,6 +6553,8 @@
       if (!this.isPlaying || this.isPaused || this.isPlayerDying) return;
       if (PG.cutscene && PG.cutscene.isActive()) return;
       this.isPaused = true;
+      if (this.ustadTalkEl) this.ustadTalkEl.hidden = true;
+      if (this.ustadBubbleEl) this.ustadBubbleEl.hidden = true;
       PG.input.clearAllInputs();
       this.pointerShootHeld = false;
       this.physics.world.pause();
@@ -7043,6 +7687,9 @@
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
             this.syncSatpamProximity(0);
+            this.syncBengkelMechanicTalkIndicator();
+            this.syncUstadTalkIndicator();
+            this.syncUstadBubble(0);
           }
         } else {
           this.updateMonster(dt);
@@ -7120,6 +7767,7 @@
             this.syncVendorTalkIndicator(dt);
             this.syncSatpamProximity(dt);
             this.syncBengkelMechanicAnim(dt);
+            this.updateUstadWalk(dt);
           }
         } else {
           this.updateMonster(dt);
@@ -7758,6 +8406,7 @@
           this.syncVendorTalkIndicator(dt);
           this.syncSatpamProximity(dt);
           this.syncBengkelMechanicAnim(dt);
+          this.updateUstadWalk(dt);
         }
       } else {
         this.updateMonster(dt);

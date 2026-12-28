@@ -1631,6 +1631,20 @@
           ry: 0.5,
         });
       }
+      if (
+        excludeId !== 'pak-ustad' &&
+        this.inKompleks &&
+        this.ustadSprite &&
+        this.ustadSprite.visible
+      ) {
+        colliders.push({
+          id: 'pak-ustad',
+          x: this.ustadSprite.x,
+          y: this.ustadSprite.y,
+          rx: 8,
+          ry: 4.5,
+        });
+      }
       const isCity = !PG.state || PG.state.location !== 'desert';
       if (isCity && !this.inKompleks && !this.inBedroom) {
         const tileWWorld =

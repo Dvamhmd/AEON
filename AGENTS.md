@@ -90,3 +90,40 @@ Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chap
   - Label (`Chapter N`, `.comic-intro__chapter-num`) and Title (`Judul Chapter`, `.comic-intro__chapter-title`) MUST share the exact same font style: `'Cinzel Decorative', 'Cinzel', Georgia, serif`, weight `400`, uppercase, `font-size: clamp(1.85rem, 3.9vw, 3.25rem)`, `letter-spacing: 0.14em`, `line-height: 1.15` — differentiated ONLY by color: label solid gold `#ffd166` (warm gold glow), title solid ivory `#f8f4ea` (soft drop shadow + subtle gold halo; never use `color: transparent` / `background-clip: text` over inherited `text-shadow`).
 - **Divider (`.comic-intro__chapter-rule`)**: `clamp(6.5rem, 18vw, 12rem)` × `1px` centered hairline crimson–gold–crimson gradient line with subtle gold glow.
 
+## 11. NPC Conversation Trigger (`--conversation`)
+- When the user prompt includes `--conversation`, implement the NPC dialogue + portrait + interaction flow using the exact existing template (`BAKSO` / `SATPAM` / `MONTIR`):
+- **Portrait (`assets/ui/portrait-<slug>.png`)**:
+  - `408×396` PNG with transparent background (no magenta/bg fringe), matching the crisp dark-outlined pixel-art head-and-shoulders style, scale, and lighting of `portrait-bakso.png` / `portrait-satpam.png` / `portrait-montir.png`, facing slightly right (`flipX: false`; MC portraits keep `flipX: true`).
+  - Register in `getPortraitSpec(speaker)` inside `src/dialogue.js`.
+- **Dialogue script (`src/dialogue.js`)**:
+  - Define `<NPC>_DIALOGUE_LINES` as `{ speaker, name, text }` objects (MC uses `{ speaker: 'mc', name: 'Player', ... }`, NPC uses uppercase `name`, e.g., `'SATPAM'`, `'MONTIR'`), export it on `PG.dialogue`.
+  - Match the existing late-night Jogja grounded tone: natural concise Indonesian, MC stoic/brief.
+- **Proximity & constants (`src/config.js`)**:
+  - Export `<AREA>_<NPC>_TALK_MAX_DX` / `MAX_DY` with `MAX_DX > player.rx + npc.rx` (see §6).
+- **Scene wiring (`src/scene/main-scene.js`)**:
+  - Track `<npc>TalkEl` and `<npc>DialogueDone` on the scene instance.
+  - Reuse `.talk-indicator` (`assets/ui/talk-indicator.png`, clickable via `pointerdown` + `click`), positioned above the NPC's head (accounting for any horizontal sprite offset). Show it **ONLY when the player is within talk range** (`canTalkTo<Npc>() && isNear<Npc>()`, mirroring `syncSatpamProximity`); keep it hidden when the player is far away.
+  - Implement `ensure<Npc>TalkEl()`, `canTalkTo<Npc>()`, `isNear<Npc>()`, `tryOpen<Npc>Dialogue()`, `open<Npc>Dialogue()`, and `sync<Npc>TalkIndicator()`.
+  - Inside `open<Npc>Dialogue()`: face the NPC, call `this.stopPlayerMotionAndActions()`, hide `<npc>TalkEl`, open `PG.dialogue.open(...)` with `isKnight: appState.form === 'knight'`, and on complete set `<npc>DialogueDone = true`, re-sync indicator (toggles `.is-done` per §9 while near), and refocus `#game-stage`.
+  - Hide `<npc>TalkEl` when out of range, on location exit, reset, cutscene, dialogue, or pause, and update it both in the active loop and idle (`dt = 0`) sync.
+- **Keyboard trigger (`src/input.js`)**:
+  - Hook `tryOpen<Npc>Dialogue()` into the `E` key handler guarded by the NPC's area flag (e.g., `PG.activeScene.inKompleks`).
+- **Verification**: check `node --check` on edited JS files, confirm `portrait-<slug>.png` is `408×396` clean transparent PNG, and keep all JS files `LF`.
+
+## 12. Idle Breathing Trigger (`--breath`)
+- When the user prompt includes `--breath`, apply the exact continuous breathing formula used by the tukang bakso (`gerobak_vendor`) / satpam in `src/scene/main-scene.js` — do NOT generate multi-frame warped idle sheets or invent different frequencies/amplitudes:
+- **Anchor**: keep sprite origin at the feet `(0.5, 1)` so feet remain planted on the ground during inhale/exhale.
+- **Standard formula** (run continuously while the sprite is visible and in idle/standing state):
+  ```js
+  const timeSec = this.time ? this.time.now * 0.001 : 0;
+  const raw = Math.sin(timeSec * 3.3 + PHASE) * 0.5 + 0.5;
+  const breath = Math.pow(raw, 1.6);
+  sprite.setScale(
+    BASE_SCALE * (1 - breath * 0.006),
+    BASE_SCALE * (1 + breath * 0.022),
+  );
+  ```
+- **Phase offset (`PHASE`)**: give each NPC a distinct phase (e.g., tukang bakso `0.7`, satpam `2.4` at `3.0 rad/s`, Pak Ustad `1.5`) so nearby NPCs never breathe in lockstep.
+- **Reset on walk/hide**: always restore `sprite.setScale(BASE_SCALE)` whenever the NPC resumes walking or is hidden/reset.
+
+

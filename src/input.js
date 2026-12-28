@@ -329,6 +329,18 @@ window.addEventListener('keydown', (event) => {
     ) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryOpenMontirDialogue &&
+      PG.activeScene.tryOpenMontirDialogue()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryOpenUstadDialogue &&
+      PG.activeScene.tryOpenUstadDialogue()
+    ) {
+      event.preventDefault();
+    } else if (
       !PG.activeScene.inBedroom &&
       !PG.activeScene.inKompleks &&
       PG.activeScene.tryReturnCityToKompleks &&
