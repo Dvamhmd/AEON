@@ -171,6 +171,12 @@
       this.vendorDialogueDone = false;
       this.vendorAnimPos = 0;
       this.vendorAnimFrame = 0;
+      this.baksoCustomerSprite = null;
+      this.baksoCustomerShadow = null;
+      this.baksoCustomerAnimStep = 0;
+      this.baksoCustomerAnimTimer = 0;
+      this.baksoCustomerAnimFrame = 0;
+      this.baksoCustomerIdlePause = 1.6;
       this.satpamSprite = null;
       this.satpamShadow = null;
       this.satpamTalkEl = null;
@@ -2906,6 +2912,43 @@
         vendorImg.src = S.GEROBAK_VENDOR_SHEET_DATA_URI;
       }
 
+      // Udin duduk makan bakso di bangku kayu panjang depan Warung Kelontong (14 frame, hadap default kanan)
+      const baksoCustDepthOffset = (C.KOMPLEKS_BAKSO_CUSTOMER_Y - C.ROAD_MIN_Y) * 0.01;
+      this.baksoCustomerShadow = this.add
+        .image(C.KOMPLEKS_BAKSO_CUSTOMER_X, C.KOMPLEKS_BAKSO_CUSTOMER_Y + 0.2, 'player_ground_shadow')
+        .setScale(24 / 48, 0.36)
+        .setAlpha(0.65)
+        .setDepth(3 + baksoCustDepthOffset)
+        .setVisible(Boolean(this.inKompleks));
+      const attachBaksoCustomerSprite = () => {
+        if (this.baksoCustomerSprite || !this.textures.exists('bakso_customer_sheet')) return;
+        this.baksoCustomerSprite = this.add.sprite(
+          C.KOMPLEKS_BAKSO_CUSTOMER_X,
+          C.KOMPLEKS_BAKSO_CUSTOMER_Y,
+          'bakso_customer_sheet',
+          0,
+        );
+        this.baksoCustomerSprite.setOrigin(0.5, 1);
+        this.baksoCustomerSprite.setScale(S.BAKSO_CUSTOMER_SCALE);
+        this.baksoCustomerSprite.setDepth(4 + baksoCustDepthOffset);
+        this.baksoCustomerSprite.setVisible(Boolean(this.inKompleks));
+      };
+      if (this.textures.exists('bakso_customer_sheet')) {
+        attachBaksoCustomerSprite();
+      } else if (S.BAKSO_CUSTOMER_SHEET_DATA_URI) {
+        const baksoCustImg = new Image();
+        baksoCustImg.onload = () => {
+          if (!this.textures.exists('bakso_customer_sheet')) {
+            this.textures.addSpriteSheet('bakso_customer_sheet', baksoCustImg, {
+              frameWidth: S.BAKSO_CUSTOMER_FRAME_W,
+              frameHeight: S.BAKSO_CUSTOMER_FRAME_H,
+            });
+          }
+          attachBaksoCustomerSprite();
+        };
+        baksoCustImg.src = S.BAKSO_CUSTOMER_SHEET_DATA_URI;
+      }
+
       // Satpam duduk di kursi depan Pos Ronda area kompleks (8 frame: 0 = berdiri, 7 = duduk)
       const satpamDepthOffset = (C.KOMPLEKS_SATPAM_Y - C.ROAD_MIN_Y) * 0.01;
       this.satpamShadow = this.add
@@ -3533,6 +3576,7 @@
       this.satpamDialogueDone = false;
       this.ustadDialogueDone = false;
       this.syncVendorVisibility();
+      this.syncBaksoCustomerVisibility();
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
@@ -4590,6 +4634,7 @@
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.syncVendorVisibility();
+      this.syncBaksoCustomerVisibility();
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
@@ -5255,6 +5300,7 @@
         this.playerStartX = this.player.x;
         this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
         this.syncUstadVisibility();
@@ -5357,6 +5403,70 @@
         this.vendorAnimFrame = 0;
         if (this.vendorTalkEl) this.vendorTalkEl.hidden = true;
       }
+    }
+
+    syncBaksoCustomerVisibility() {
+      const show = Boolean(this.inKompleks);
+      if (this.baksoCustomerSprite) {
+        this.baksoCustomerSprite.setVisible(show);
+        if (!show) {
+          this.baksoCustomerSprite.setFrame(0);
+          this.baksoCustomerSprite.setScale(S.BAKSO_CUSTOMER_SCALE);
+        }
+      }
+      if (this.baksoCustomerShadow) this.baksoCustomerShadow.setVisible(show);
+      if (!show) {
+        this.baksoCustomerAnimStep = 0;
+        this.baksoCustomerAnimTimer = 0;
+        this.baksoCustomerAnimFrame = 0;
+        this.baksoCustomerIdlePause = 1.6 + Math.random() * 1.1;
+      }
+    }
+
+    syncBaksoCustomerAnim(dt = 0) {
+      if (!this.baksoCustomerSprite || !this.inKompleks || !this.baksoCustomerSprite.visible) return;
+      // Alur makan bakso Udin 14-frame smooth (jeda santai -> nyendok -> angkat bertahap -> suap -> turun -> kunyah -> senyum)
+      const seq = [
+        { frame: 0, dur: this.baksoCustomerIdlePause || 2.1 },
+        { frame: 1, dur: 0.16 },
+        { frame: 2, dur: 0.08 },
+        { frame: 3, dur: 0.08 },
+        { frame: 4, dur: 0.09 },
+        { frame: 5, dur: 0.08 },
+        { frame: 6, dur: 0.08 },
+        { frame: 7, dur: 0.22 },
+        { frame: 8, dur: 0.08 },
+        { frame: 9, dur: 0.08 },
+        { frame: 10, dur: 0.22 },
+        { frame: 11, dur: 0.24 },
+        { frame: 10, dur: 0.22 },
+        { frame: 11, dur: 0.25 },
+        { frame: 12, dur: 0.34 },
+        { frame: 13, dur: 0.36 },
+      ];
+      if (dt > 0) {
+        this.baksoCustomerAnimTimer = (this.baksoCustomerAnimTimer || 0) + dt;
+        const curStep = seq[this.baksoCustomerAnimStep] || seq[0];
+        if (this.baksoCustomerAnimTimer >= curStep.dur) {
+          this.baksoCustomerAnimTimer -= curStep.dur;
+          this.baksoCustomerAnimStep = (this.baksoCustomerAnimStep + 1) % seq.length;
+          if (this.baksoCustomerAnimStep === 0) {
+            this.baksoCustomerIdlePause = 1.8 + Math.random() * 1.4;
+          }
+        }
+        const nextFrame = (seq[this.baksoCustomerAnimStep] || seq[0]).frame;
+        if (nextFrame !== this.baksoCustomerAnimFrame) {
+          this.baksoCustomerAnimFrame = nextFrame;
+          this.baksoCustomerSprite.setFrame(nextFrame);
+        }
+      }
+      const timeSec = this.time ? this.time.now * 0.001 : 0;
+      const raw = Math.sin(timeSec * 2.8 + 1.9) * 0.5 + 0.5;
+      const breath = Math.pow(raw, 1.6);
+      this.baksoCustomerSprite.setScale(
+        S.BAKSO_CUSTOMER_SCALE * (1 - breath * 0.005),
+        S.BAKSO_CUSTOMER_SCALE * (1 + breath * 0.015),
+      );
     }
 
     syncSatpamVisibility() {
@@ -5682,12 +5792,12 @@
         const wasNear = Boolean(this.ustadBubbleNearNpcs[npc.id]);
         if (!wasNear && dx <= enterDx) {
           this.ustadBubbleNearNpcs[npc.id] = true;
-          this.ustadPauseTimer = Math.max(this.ustadPauseTimer || 0, 2.4);
+          this.ustadPauseTimer = Math.max(this.ustadPauseTimer || 0, 3.6);
           this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.5;
           this.ustadSoloTalkTimer = 3.0;
           this.ustadSprite.setFlipX(npc.sprite.x >= ustadX);
           this.setUstadIdlePose();
-          this.showUstadBubble(this.pickUstadGrumbleLine(npc.id), 4.8, 'npc');
+          this.showUstadBubble(this.pickUstadGrumbleLine(npc.id), 6.0, 'npc');
           break;
         } else if (wasNear && dx >= exitDx) {
           delete this.ustadBubbleNearNpcs[npc.id];
@@ -5806,7 +5916,7 @@
         this.ustadSprite.x = C.KOMPLEKS_USTAD_MIN_X;
         this.ustadDir = 1;
         this.ustadSprite.setFlipX(true);
-        this.ustadPauseTimer = 0.8;
+        this.ustadPauseTimer = 2.5;
         this.setUstadIdlePose();
         this.syncUstadBubble(safeDt);
         return;
@@ -5814,7 +5924,7 @@
         this.ustadSprite.x = C.KOMPLEKS_USTAD_MAX_X;
         this.ustadDir = -1;
         this.ustadSprite.setFlipX(false);
-        this.ustadPauseTimer = 1.2;
+        this.ustadPauseTimer = 3.0;
         this.setUstadIdlePose();
         this.syncUstadBubble(safeDt);
         return;
@@ -5838,7 +5948,7 @@
         ? this.ustadNextRandomStopTimer
         : 4.5 + Math.random() * 5.0) - safeDt;
       if (this.ustadNextRandomStopTimer <= 0) {
-        this.ustadPauseTimer = 1.8 + Math.random() * 2.4;
+        this.ustadPauseTimer = 4.0 + Math.random() * 4.0;
         this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.5;
         this.setUstadIdlePose();
         this.syncUstadBubble(safeDt);
@@ -6426,6 +6536,7 @@
         this.playerStartX = this.player.x;
         this.setCityEntitiesVisible(false);
         this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
         this.syncUstadVisibility();
@@ -6469,6 +6580,7 @@
         );
         this.setCityEntitiesVisible(true);
         this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
         this.syncUstadVisibility();
@@ -6597,6 +6709,7 @@
         this.player.setPosition(C.KOMPLEKS_EXIT_X, this.playerGroundY);
         this.player.setVelocity(0, 0);
         this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
         this.syncUstadVisibility();
@@ -7747,6 +7860,7 @@
             this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
+            this.syncBaksoCustomerAnim(0);
             this.syncSatpamProximity(0);
             this.syncBengkelMechanicTalkIndicator();
             this.syncUstadTalkIndicator();
@@ -7826,6 +7940,7 @@
             this.syncKompleksHomePrompt();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(dt);
+            this.syncBaksoCustomerAnim(dt);
             this.syncSatpamProximity(dt);
             this.syncBengkelMechanicAnim(dt);
             this.updateUstadWalk(dt);
@@ -8465,6 +8580,7 @@
           this.syncKompleksHomePrompt();
           this.syncKompleksExitPrompt();
           this.syncVendorTalkIndicator(dt);
+          this.syncBaksoCustomerAnim(dt);
           this.syncSatpamProximity(dt);
           this.syncBengkelMechanicAnim(dt);
           this.updateUstadWalk(dt);
