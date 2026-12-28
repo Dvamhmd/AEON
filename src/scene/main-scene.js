@@ -177,6 +177,7 @@
       this.baksoCustomerAnimTimer = 0;
       this.baksoCustomerAnimFrame = 0;
       this.baksoCustomerIdlePause = 1.6;
+      this.baksoSteamEmitter = null;
       this.satpamSprite = null;
       this.satpamShadow = null;
       this.satpamTalkEl = null;
@@ -2949,6 +2950,48 @@
         baksoCustImg.src = S.BAKSO_CUSTOMER_SHEET_DATA_URI;
       }
 
+      // Uap panas lembut mengepul dari mangkok bakso Udin
+      if (!this.textures.exists('bakso_steam_puff')) {
+        const sc = document.createElement('canvas');
+        sc.width = 20;
+        sc.height = 20;
+        const sctx = sc.getContext('2d');
+        const lobes = [
+          [10, 10.5, 7.2, 0.72],
+          [7.4, 8.6, 5.0, 0.48],
+          [12.8, 7.8, 5.2, 0.46],
+        ];
+        for (const [lx, ly, lr, la] of lobes) {
+          const grad = sctx.createRadialGradient(lx, ly, 0.5, lx, ly, lr);
+          grad.addColorStop(0, `rgba(255, 253, 246, ${la})`);
+          grad.addColorStop(0.52, `rgba(246, 241, 230, ${la * 0.6})`);
+          grad.addColorStop(1, 'rgba(242, 236, 224, 0)');
+          sctx.fillStyle = grad;
+          sctx.fillRect(0, 0, 20, 20);
+        }
+        this.textures.addCanvas('bakso_steam_puff', sc);
+      }
+      const baksoBowlX = C.KOMPLEKS_BAKSO_CUSTOMER_X + 12 * S.BAKSO_CUSTOMER_SCALE;
+      const baksoBowlY = C.KOMPLEKS_BAKSO_CUSTOMER_Y - 66 * S.BAKSO_CUSTOMER_SCALE;
+      this.baksoSteamEmitter = this.add.particles(baksoBowlX, baksoBowlY, 'bakso_steam_puff', {
+        emitZone: { type: 'random', source: new Phaser.Geom.Rectangle(-2.2, -0.6, 4.4, 1.2) },
+        lifespan: { min: 2100, max: 2950 },
+        speedY: { min: -5.4, max: -3.4 },
+        accelerationY: -0.65,
+        speedX: { min: -0.45, max: 1.2 },
+        scale: { start: 0.14, end: 0.36, ease: 'Sine.easeOut' },
+        alpha: {
+          onEmit: () => 0,
+          onUpdate: (_p, _k, t) => (t < 0.22 ? (t / 0.22) * 0.52 : (1 - (t - 0.22) / 0.78) * 0.52),
+        },
+        tint: [0xfffdf6, 0xf7f1e4, 0xfff8eb],
+        rotate: { min: -28, max: 28 },
+        frequency: 340,
+        quantity: 1,
+        emitting: Boolean(this.inKompleks),
+      });
+      this.baksoSteamEmitter.setDepth(4 + baksoCustDepthOffset + 0.0003);
+
       // Satpam duduk di kursi depan Pos Ronda area kompleks (8 frame: 0 = berdiri, 7 = duduk)
       const satpamDepthOffset = (C.KOMPLEKS_SATPAM_Y - C.ROAD_MIN_Y) * 0.01;
       this.satpamShadow = this.add
@@ -5415,6 +5458,15 @@
         }
       }
       if (this.baksoCustomerShadow) this.baksoCustomerShadow.setVisible(show);
+      if (this.baksoSteamEmitter) {
+        this.baksoSteamEmitter.setVisible(show);
+        if (show) {
+          this.baksoSteamEmitter.start();
+        } else {
+          this.baksoSteamEmitter.stop();
+          this.baksoSteamEmitter.killAll();
+        }
+      }
       if (!show) {
         this.baksoCustomerAnimStep = 0;
         this.baksoCustomerAnimTimer = 0;
