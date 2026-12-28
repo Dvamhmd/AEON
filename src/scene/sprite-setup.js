@@ -162,7 +162,7 @@
       }
     },
 
-    updateScrollingBackground() {
+    updateScrollingBackground(forcedLeftCss, forcedTopCss) {
       const layer = this.ensureScrollingBackground();
       if (!layer) return;
 
@@ -170,14 +170,16 @@
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const tileW = Math.max(1, Math.round(safeH * (2000 / 1125)));
-      const worldLeftCss = this.cameraX * zoom - safeW / 2;
+      const worldLeftCss = Number.isFinite(forcedLeftCss)
+        ? forcedLeftCss
+        : Math.round(this.cameraX * zoom - safeW * 0.5);
 
       if (this.inBedroom && this.bgBedroomImgEl) {
         // Kunci 1:1 dengan kamera Phaser pada semua rasio layar (anchor bawah agar lantai tidak terpotong)
         const roomW = Math.round(C.BEDROOM_WORLD_W * zoom);
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
-        const left = Math.round(-worldLeftCss);
-        const top = Math.round(safeH - roomH);
+        const left = -worldLeftCss || 0;
+        const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
         this.bgBedroomImgEl.style.width = `${roomW}px`;
         this.bgBedroomImgEl.style.height = `${roomH}px`;
         this.bgBedroomImgEl.style.transform = `translate3d(${left}px, ${top}px, 0) scaleX(-1)`;
@@ -191,8 +193,8 @@
       if (this.inKompleks && this.bgKompleksImgEl) {
         const segW = Math.round(C.KOMPLEKS_SEG_W * zoom);
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
-        const left = Math.round(-worldLeftCss);
-        const top = Math.round(safeH - roomH);
+        const left = -worldLeftCss || 0;
+        const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
         this.bgKompleksImgEl.style.width = `${segW + 1}px`;
         this.bgKompleksImgEl.style.height = `${roomH}px`;
         this.bgKompleksImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
@@ -206,7 +208,7 @@
 
       // 3-layer parallax: sky/moon diam (0x), kota sangat lambat (0.14x), jalan & lampu 1:1 (1.0x)
       const cityOffset = Math.round(worldLeftCss * 0.14);
-      const roadOffset = Math.round(worldLeftCss);
+      const roadOffset = worldLeftCss;
       const tileChanged = this.lastBgTileW !== tileW;
 
       if (tileChanged || this.lastBgCityOffset !== cityOffset) {
@@ -242,11 +244,15 @@
           if (Math.abs(roomTargetX - this.cameraX) < 0.1) this.cameraX = roomTargetX;
         }
         const camY = C.BASE_HEIGHT - (safeH * 0.5) / zoom;
+        const snappedLeftCss = Math.round(this.cameraX * zoom - safeW * 0.5);
+        const snappedTopCss = Math.round(camY * zoom - safeH * 0.5);
+        const renderCamX = (snappedLeftCss + safeW * 0.5) / zoom;
+        const renderCamY = (snappedTopCss + safeH * 0.5) / zoom;
         this.cameraY = camY;
         const cam = this.cameras.main;
-        if (cam) cam.centerOn(this.cameraX, camY);
-        if (this.lightningFlash) this.lightningFlash.setPosition(this.cameraX, camY);
-        this.updateScrollingBackground();
+        if (cam) cam.centerOn(renderCamX, renderCamY);
+        if (this.lightningFlash) this.lightningFlash.setPosition(renderCamX, renderCamY);
+        this.updateScrollingBackground(snappedLeftCss, snappedTopCss);
         return;
       }
       // Aturan kamera 30/70: karakter berada di 30% dari tepi belakang hadapan (70% jarak pandang ke depan)
@@ -453,16 +459,20 @@
 
       const cam = this.cameras.main;
       const camY = this.inKompleks ? C.BASE_HEIGHT - (safeH * 0.5) / zoom : C.BASE_HEIGHT / 2;
+      const snappedLeftCss = Math.round(this.cameraX * zoom - safeW * 0.5);
+      const snappedTopCss = Math.round(camY * zoom - safeH * 0.5);
+      const renderCamX = (snappedLeftCss + safeW * 0.5) / zoom;
+      const renderCamY = (snappedTopCss + safeH * 0.5) / zoom;
       if (cam) {
         this.cameraY = camY;
-        cam.centerOn(this.cameraX, this.cameraY);
+        cam.centerOn(renderCamX, renderCamY);
       }
 
       if (this.lightningFlash) {
-        this.lightningFlash.setPosition(this.cameraX, camY);
+        this.lightningFlash.setPosition(renderCamX, renderCamY);
       }
 
-      this.updateScrollingBackground();
+      this.updateScrollingBackground(snappedLeftCss, snappedTopCss);
     },
 
     applyViewportSize(width, height) {
@@ -476,6 +486,10 @@
 
       const cam = this.cameras.main;
       cam.setZoom(zoom);
+      // pixelArt:true memaksa roundPixels=true di Config sehingga Camera.preRender
+      // mem-floor scrollX/scrollY dalam world pixel (lompat 3–4.5px saat zoom > 1).
+      // Nonaktifkan di kamera karena renderCamX/Y sudah di-snap ke grid CSS pixel 1:1 dengan background DOM.
+      cam.setRoundPixels(false);
 
       // Izinkan pergerakan horizontal terus-menerus tanpa dinding kotak
       this.physics.world.setBoundsCollision(false, false, false, false);
