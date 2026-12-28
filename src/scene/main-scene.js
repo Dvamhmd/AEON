@@ -202,6 +202,9 @@
       this.ustadBubbleNearNpcs = {};
       this.ustadBubbleLastIndex = {};
       this.ustadBubbleBags = {};
+      this.ustadBubbleSource = '';
+      this.ustadSoloTalkTimer = 3.0;
+      this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.0;
     }
 
     create() {
@@ -5387,6 +5390,7 @@
           this.ustadWalkPos = 0;
           this.ustadWalkFrame = 0;
           this.ustadPauseTimer = 0;
+          this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.0;
           this.ustadSprite.setFlipX(false);
           this.ustadSprite.setScale(S.USTAD_SCALE_X, S.USTAD_SCALE);
           if (this.ustadSprite.texture.key !== 'ustad_sheet') {
@@ -5548,12 +5552,29 @@
     hideUstadBubble(resetProximity = false) {
       this.ustadBubbleTimer = 0;
       this.ustadBubbleText = '';
+      this.ustadBubbleSource = '';
       if (this.ustadBubbleEl) {
         this.ustadBubbleEl.hidden = true;
         this.ustadBubbleEl.classList.remove('is-fading');
       }
       if (resetProximity) {
         this.ustadBubbleNearNpcs = {};
+        this.ustadSoloTalkTimer = 3.0;
+      }
+    }
+
+    showUstadBubble(text, duration, source = 'npc') {
+      this.ustadBubbleText = text;
+      this.ustadBubbleTimer = duration;
+      this.ustadBubbleSource = source;
+      const el = this.ensureUstadBubbleEl();
+      if (el) {
+        const textEl = el.querySelector('.npc-grumble-bubble__text');
+        if (textEl) textEl.textContent = text;
+        el.classList.remove('is-fading');
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
       }
     }
 
@@ -5590,6 +5611,26 @@
           'Kalau ada begal ya bacain doa, bukan melek setengah sadar begitu.',
           'Sudah saya bilang pasang ayat kursi gede di pos, nggak pernah didengerin!',
           'Kerjaannya duduk melulu... generasi sekarang emang manja semua.',
+        ],
+        solo: [
+          'Untung kampung ini ada saya, kalau nggak... hancur.',
+          'Istri satu mah kurang berkah, idealnya tiga.',
+          'Saya ini tipe pemimpin, bukan warga biasa.',
+          'Aura saya kok makin teduh aja malam ini...',
+          'Nanti kalau istri tiga, jadwal giliran saya rapikan.',
+          'Orang sini dosanya banyak, saya yang nanggung doanya.',
+          'Susah ya jadi orang paling paham agama di komplek.',
+          'Kandidat istri kedua enaknya yang penurut...',
+          'Kalau saya nggak keliling, pasti banyak yang kesurupan.',
+          'Cermin di rumah aja minder lihat kewibawaan saya.',
+          'Poligami itu ujian... dan saya siap diuji tiga kali.',
+          'Warga sini kurang bersyukur punya sosok kayak saya.',
+          'Calon istri ketiga nggak usah pinter debat, penting patuh.',
+          'Hadeh, berat banget jadi manusia setengah wali...',
+          'Doa saya paling tembus langit, yang lain mah antre.',
+          'Cuma saya yang waras di perumahan ini.',
+          'Pas nanti punya istri tiga, rumah sebelah pasti iri.',
+          'Nggak sombong sih, cuma memang derajat saya beda.',
         ],
       };
       const pool = linesByNpc[npcId] || [
@@ -5641,20 +5682,12 @@
         const wasNear = Boolean(this.ustadBubbleNearNpcs[npc.id]);
         if (!wasNear && dx <= enterDx) {
           this.ustadBubbleNearNpcs[npc.id] = true;
-          this.ustadBubbleText = this.pickUstadGrumbleLine(npc.id);
-          this.ustadBubbleTimer = 4.8;
           this.ustadPauseTimer = Math.max(this.ustadPauseTimer || 0, 2.4);
+          this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.5;
+          this.ustadSoloTalkTimer = 3.0;
           this.ustadSprite.setFlipX(npc.sprite.x >= ustadX);
           this.setUstadIdlePose();
-          const el = this.ensureUstadBubbleEl();
-          if (el) {
-            const textEl = el.querySelector('.npc-grumble-bubble__text');
-            if (textEl) textEl.textContent = this.ustadBubbleText;
-            el.classList.remove('is-fading');
-            el.style.animation = 'none';
-            void el.offsetWidth;
-            el.style.animation = '';
-          }
+          this.showUstadBubble(this.pickUstadGrumbleLine(npc.id), 4.8, 'npc');
           break;
         } else if (wasNear && dx >= exitDx) {
           delete this.ustadBubbleNearNpcs[npc.id];
@@ -5735,6 +5768,15 @@
       if (this.ustadPauseTimer > 0) {
         this.ustadPauseTimer = Math.max(0, this.ustadPauseTimer - safeDt);
         this.setUstadIdlePose();
+        if (this.ustadBubbleTimer <= 0) {
+          this.ustadSoloTalkTimer = (Number.isFinite(this.ustadSoloTalkTimer)
+            ? this.ustadSoloTalkTimer
+            : 3.0) - safeDt;
+          if (this.ustadSoloTalkTimer <= 0) {
+            this.ustadSoloTalkTimer = 3.0;
+            this.showUstadBubble(this.pickUstadGrumbleLine('solo'), 2.8, 'solo');
+          }
+        }
         this.syncUstadBubble(safeDt);
         return;
       }
@@ -5792,6 +5834,25 @@
         return;
       }
       this.ustadSprite.setFlipX(this.ustadDir === 1);
+      this.ustadNextRandomStopTimer = (Number.isFinite(this.ustadNextRandomStopTimer)
+        ? this.ustadNextRandomStopTimer
+        : 4.5 + Math.random() * 5.0) - safeDt;
+      if (this.ustadNextRandomStopTimer <= 0) {
+        this.ustadPauseTimer = 1.8 + Math.random() * 2.4;
+        this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.5;
+        this.setUstadIdlePose();
+        this.syncUstadBubble(safeDt);
+        return;
+      }
+      if (this.ustadBubbleTimer <= 0) {
+        this.ustadSoloTalkTimer = (Number.isFinite(this.ustadSoloTalkTimer)
+          ? this.ustadSoloTalkTimer
+          : 3.0) - safeDt;
+        if (this.ustadSoloTalkTimer <= 0) {
+          this.ustadSoloTalkTimer = 3.0;
+          this.showUstadBubble(this.pickUstadGrumbleLine('solo'), 2.8, 'solo');
+        }
+      }
       this.syncUstadBubble(safeDt);
 
       const depthOffset = (curY - C.ROAD_MIN_Y) * 0.01;

@@ -126,4 +126,26 @@ Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chap
 - **Phase offset (`PHASE`)**: give each NPC a distinct phase (e.g., tukang bakso `0.7`, satpam `2.4` at `3.0 rad/s`, Pak Ustad `1.5`) so nearby NPCs never breathe in lockstep.
 - **Reset on walk/hide**: always restore `sprite.setScale(BASE_SCALE)` whenever the NPC resumes walking or is hidden/reset.
 
+## 13. Floating Speech Bubble Trigger (`--chat`)
+- When the user prompt includes `--chat`, reuse the exact rounded comic speech bubble template (`.npc-grumble-bubble`) already defined in `style.css` and used by Pak Ustad in `src/scene/main-scene.js` — do NOT use rectangular boxes (`border-radius: 0`), dark prompt pills, or duplicate custom styles:
+- **CSS & shape (`style.css`)**:
+  - Reuse `.npc-grumble-bubble`, `.npc-grumble-bubble__text`, and `.npc-grumble-bubble__tail` (`z-index: 6`, `pointer-events: none`, `max-width: min(230px, 52vw)`, `min-width: 96px`, `padding: 9px 15px 10px`).
+  - Organic rounded balloon: `border: 2px solid #241918`, `border-radius: 26px 30px 24px 28px / 20px 22px 18px 22px`, warm cream gradient `linear-gradient(180deg, #fffdf7 0%, #f5ebd4 100%)`, ink `#211615`, font `'Pixelify Sans', 'Courier New', monospace`, `font-size: clamp(10.5px, 1.78vh, 13px)`, `font-weight: 600`, `line-height: 1.25`.
+  - Use `filter: drop-shadow(0 2px 0 rgb(5 8 15 / 0.65)) drop-shadow(0 4px 8px rgb(0 0 0 / 0.28))` (follows the curved tail seamlessly — never `box-shadow`), pop-in `npcBubblePop 180ms cubic-bezier(0.22, 1.25, 0.36, 1)`, and fade-out `.is-fading` (`opacity: 0`, `transition: opacity 280ms ease`).
+- **Markup & curved tail (DOM inside `#game-stage`)**:
+  ```html
+  <div class="npc-grumble-bubble" aria-hidden="true" hidden>
+    <span class="npc-grumble-bubble__text"></span>
+    <svg class="npc-grumble-bubble__tail" viewBox="0 0 18 12" aria-hidden="true">
+      <path d="M1 0 Q7 3 9 11 Q11 4 17 0" fill="#f5ebd4" stroke="#241918" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M2.5 0 H15.5" stroke="#f5ebd4" stroke-width="3.5"/>
+    </svg>
+  </div>
+  ```
+- **Behavior & timing (`src/scene/main-scene.js`)**:
+  - Reset animation on each new message (`el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';`) and toggle `.is-fading` when remaining timer `<= 0.35s`.
+  - Pick lines with a **shuffle-bag** per category (exhaust all lines before repeating, never repeat the same line back-to-back).
+  - For periodic idle/walk chatter, only count down the interval gap (e.g. `3.0s`) while no bubble is active (`timer <= 0`), and keep visible duration comfortable (`2.8s`–`4.8s`).
+  - Position above the speaker's head using screen projection; add extra Y offset (`34px`) when the speaker's `.talk-indicator` is visible so they never overlap, and hide when off-screen, paused, exiting, in cutscene, or in dialogue.
+
 
