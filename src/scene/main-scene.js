@@ -3175,6 +3175,11 @@
         this.playerShadow.setScale(34 / 48, 0.42);
       }
       this.syncPauseSaveButton();
+      const autoLoaded = Boolean(appState.devMode && this.loadSavedGame(true));
+      document.documentElement.classList.remove('is-dev-autoload');
+      if (autoLoaded) {
+        return;
+      }
       if (this.setMenuView) this.setMenuView('main');
       PG.hud.syncHud();
     }
@@ -4455,13 +4460,11 @@
       appState.ammo = Number.isFinite(app.ammo)
         ? Phaser.Math.Clamp(Math.floor(app.ammo), 0, C.PISTOL_MAX_AMMO)
         : C.PISTOL_MAX_AMMO;
-      appState.masterControl = Boolean(app.masterControl);
+      appState.masterControl = Boolean(appState.devMode);
       appState.location = app.location === 'desert' ? 'desert' : 'city';
 
-      if (DOM.masterControlToggleBtn) {
-        DOM.masterControlToggleBtn.textContent = appState.masterControl ? 'MASTER: ON' : 'MASTER: OFF';
-        DOM.masterControlToggleBtn.setAttribute('aria-pressed', String(appState.masterControl));
-        DOM.masterControlToggleBtn.classList.toggle('is-active', appState.masterControl);
+      if (PG.hud && PG.hud.syncDevModeButtons) {
+        PG.hud.syncDevModeButtons();
       }
 
       if (DOM.locationToggleBtn) {

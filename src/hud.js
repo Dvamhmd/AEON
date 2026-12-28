@@ -352,19 +352,35 @@
     }
   }
 
-  function toggleMasterControl() {
-    appState.masterControl = !appState.masterControl;
-    if (DOM.masterControlToggleBtn) {
-      DOM.masterControlToggleBtn.textContent = appState.masterControl ? 'MASTER: ON' : 'MASTER: OFF';
-      DOM.masterControlToggleBtn.setAttribute('aria-pressed', String(appState.masterControl));
-      DOM.masterControlToggleBtn.classList.toggle('is-active', appState.masterControl);
+  function syncDevModeButtons() {
+    const isDev = Boolean(appState.devMode);
+    const label = isDev ? 'MODE DEV: ON' : 'MODE DEV: OFF';
+    const pressed = String(isDev);
+    [DOM.devModeToggleBtn, DOM.menuDevModeBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', pressed);
+      btn.classList.toggle('is-active', isDev);
+    });
+  }
+
+  function toggleDevMode() {
+    appState.devMode = !appState.devMode;
+    appState.masterControl = appState.devMode;
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(C.DEV_MODE_KEY, appState.devMode ? '1' : '0');
+      }
+    } catch (_err) {
+      // Abaikan jika localStorage tidak tersedia
     }
+    syncDevModeButtons();
     syncHud();
     if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.showNotice) {
       PG.activeScene.showNotice(
-        appState.masterControl
-          ? 'MASTER CONTROL ON: Knight bebas & peluru tak terbatas'
-          : 'MASTER CONTROL OFF: Syarat Knight & peluru normal',
+        appState.devMode
+          ? 'MODE DEV ON: Master Control aktif & auto-load saat refresh'
+          : 'MODE DEV OFF: Mode normal & mulai dari menu utama',
       );
     }
   }
@@ -376,6 +392,7 @@
     toggleTransform,
     switchWeapon,
     toggleLocation,
-    toggleMasterControl,
+    syncDevModeButtons,
+    toggleDevMode,
   };
 })();

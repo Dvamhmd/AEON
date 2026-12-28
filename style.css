@@ -466,7 +466,8 @@ body {
   white-space: nowrap;
 }
 
-.hud-action-btn--master.is-active {
+.dev-mode-toggle-btn.is-active,
+.menu-util-btn--dev.is-active {
   background: #0e3a4c;
   border-color: #38bdf8;
   color: #e0f2fe;
@@ -2525,6 +2526,10 @@ kbd {
 /* ==========================================================================
    Main Menu (New Game & Load Game) — Pixel-Art Night Jogja Title Screen
    ========================================================================== */
+
+html.is-dev-autoload #overlay-screen {
+  display: none !important;
+}
 
 .overlay-card.is-main-menu {
   display: flex;

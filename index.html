@@ -8,6 +8,17 @@
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;900&family=Cinzel+Decorative:wght@400;700;900&family=Creepster&family=Pixelify+Sans:wght@600;700&family=Press+Start+2P&display=swap">
   <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      if (localStorage.getItem('pixelGunner_devMode_v1') === '1') {
+        var _raw = localStorage.getItem('pixelGunner_save_v1');
+        var _save = _raw ? JSON.parse(_raw) : null;
+        if (_save && typeof _save === 'object' && _save.v === 1) {
+          document.documentElement.classList.add('is-dev-autoload');
+        }
+      }
+    } catch (_e) {}
+  </script>
 </head>
 
 <body>
@@ -38,10 +49,6 @@
             </div>
           </div>
           <div class="hud-actions">
-            <button id="master-control-toggle" class="pixel-btn pixel-btn--small hud-action-btn hud-action-btn--master"
-              type="button" aria-pressed="false" title="Master Control: Bebas transform Knight kapanpun tanpa syarat">
-              MASTER: OFF
-            </button>
             <button id="location-toggle" class="pixel-btn pixel-btn--small hud-action-btn" type="button"
               title="Ganti Lokasi Latar Belakang">
               LOKASI: KOTA
@@ -99,6 +106,11 @@
               <button id="menu-fullscreen-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
                 aria-pressed="false" title="Mode Fullscreen Browser">
                 ⛶ FULL
+              </button>
+              <button id="menu-dev-mode-btn" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev"
+                type="button" aria-pressed="false"
+                title="Mode Dev: Aktifkan Master Control & auto-load save saat refresh">
+                MODE DEV: OFF
               </button>
             </div>
 
@@ -198,6 +210,10 @@
                 <button id="fullscreen-toggle" class="pixel-btn pixel-btn--small" type="button" aria-pressed="false"
                   title="Mode Fullscreen Browser">
                   ⛶ FULL
+                </button>
+                <button id="dev-mode-toggle" class="pixel-btn pixel-btn--small dev-mode-toggle-btn" type="button"
+                  aria-pressed="false" title="Mode Dev: Aktifkan Master Control & auto-load save saat refresh">
+                  MODE DEV: OFF
                 </button>
                 <button id="dev-mode-btn" class="pixel-btn pixel-btn--small" type="button"
                   title="Mode Dev: Klik area hijau yang bisa diakses MC di kamar">

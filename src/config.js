@@ -116,6 +116,7 @@
     knight: { unarmed: 8, sword: 15 },
   };
   const SAVE_KEY = 'pixelGunner_save_v1';
+  const DEV_MODE_KEY = 'pixelGunner_devMode_v1';
 
   PG.constants = {
     BASE_HEIGHT,
@@ -222,6 +223,7 @@
     LOCATIONS,
     DAMAGE_TABLE,
     SAVE_KEY,
+    DEV_MODE_KEY,
   };
 
   const actionEl = document.getElementById('action-value');
@@ -244,6 +246,7 @@
   const overlaySubtitleEl = document.getElementById('overlay-subtitle');
   const soundToggleBtn = document.getElementById('sound-toggle');
   const fullscreenToggleBtn = document.getElementById('fullscreen-toggle');
+  const devModeToggleBtn = document.getElementById('dev-mode-toggle');
   const devModeBtn = document.getElementById('dev-mode-btn');
 
   const overlayScreen = document.getElementById('overlay-screen');
@@ -256,6 +259,7 @@
   const menuLoadView = document.getElementById('menu-load-view');
   const menuSoundBtn = document.getElementById('menu-sound-btn');
   const menuFullscreenBtn = document.getElementById('menu-fullscreen-btn');
+  const menuDevModeBtn = document.getElementById('menu-dev-mode-btn');
   const saveSlotCard = document.getElementById('save-slot-card');
   const saveSlotEmpty = document.getElementById('save-slot-empty');
   const saveSlotPortrait = document.getElementById('save-slot-portrait');
@@ -283,7 +287,6 @@
   const saveToastEl = document.getElementById('save-toast');
   const spawnMonsterBtn = document.getElementById('spawn-monster-btn');
   const locationToggleBtn = document.getElementById('location-toggle');
-  const masterControlToggleBtn = document.getElementById('master-control-toggle');
 
   PG.dom = {
     actionEl,
@@ -306,6 +309,7 @@
     overlaySubtitleEl,
     soundToggleBtn,
     fullscreenToggleBtn,
+    devModeToggleBtn,
     devModeBtn,
     overlayScreen,
     startBtn,
@@ -317,6 +321,7 @@
     menuLoadView,
     menuSoundBtn,
     menuFullscreenBtn,
+    menuDevModeBtn,
     saveSlotCard,
     saveSlotEmpty,
     saveSlotPortrait,
@@ -344,8 +349,16 @@
     saveToastEl,
     spawnMonsterBtn,
     locationToggleBtn,
-    masterControlToggleBtn,
   };
+
+  let savedDevMode = false;
+  try {
+    savedDevMode = Boolean(
+      window.localStorage && window.localStorage.getItem(DEV_MODE_KEY) === '1',
+    );
+  } catch (_err) {
+    savedDevMode = false;
+  }
 
   const appState = {
     actionLabel: 'SIAGA',
@@ -358,7 +371,8 @@
     shotsCount: 0,
     ammo: PISTOL_MAX_AMMO,
     soundEnabled: true,
-    masterControl: false,
+    devMode: savedDevMode,
+    masterControl: savedDevMode,
     location: 'city',
     keyLeft: false,
     keyRight: false,

@@ -526,15 +526,20 @@ if (DOM.spawnMonsterBtn) {
   });
 }
 
-if (DOM.masterControlToggleBtn) {
-  DOM.masterControlToggleBtn.addEventListener('click', () => {
-    DOM.masterControlToggleBtn.blur();
+if (PG.hud && PG.hud.syncDevModeButtons) {
+  PG.hud.syncDevModeButtons();
+}
+
+[DOM.devModeToggleBtn, DOM.menuDevModeBtn].forEach((btn) => {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    btn.blur();
     PG.audio.ensureAudio();
-    if (PG.hud && PG.hud.toggleMasterControl) {
-      PG.hud.toggleMasterControl();
+    if (PG.hud && PG.hud.toggleDevMode) {
+      PG.hud.toggleDevMode();
     }
   });
-}
+});
 
 if (DOM.locationToggleBtn) {
   DOM.locationToggleBtn.addEventListener('click', () => {
