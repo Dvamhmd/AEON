@@ -101,6 +101,12 @@
     { speaker: 'ustad', name: 'PAK USTAD', text: 'Sudah, buruan masuk rumah. Kunci pintu, pasang doa, jangan kebanyakan mikir aneh-aneh. Zaman ini yang paling bahaya justru yang nggak percaya hal gaib.' },
   ];
 
+  const POSTER_HILANG_LINES = [
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Makin banyak saja yang hilang belakangan ini.' },
+    { speaker: 'mc', name: 'Player', text: 'Dan tak ada satu pun yang tahu sebab aslinya.' },
+  ];
+
   const portraitCache = {};
 
   let rootEl = null;
@@ -391,6 +397,7 @@
     SATPAM_DIALOGUE_LINES,
     MONTIR_DIALOGUE_LINES,
     USTAD_DIALOGUE_LINES,
+    POSTER_HILANG_LINES,
     open,
     advance,
     close,

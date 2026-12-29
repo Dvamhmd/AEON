@@ -143,10 +143,12 @@
       this.pendingWorldRestore = null;
       this.inBedroom = true;
       this.inKompleks = false;
+      this.inLorong = false;
       this.bedroomIntroPlayed = false;
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingLorong = false;
       this.isExitingCity = false;
       this.bedroomDoorEl = null;
       this.bedroomGalonEl = null;
@@ -161,6 +163,51 @@
       this.bedroomRadioNewsIndex = 0;
       this.kompleksHomeEl = null;
       this.kompleksExitEl = null;
+      this.kompleksLorongEl = null;
+      this.lorongExitEl = null;
+      this.kosGirlSprite = null;
+      this.kosGirlShadow = null;
+      this.kosGirlX = C.LORONG_GIRL_START_X;
+      this.kosGirlY = C.LORONG_GIRL_Y;
+      this.kosGirlWalkPos = 0;
+      this.kosGirlWalkFrame = 0;
+      this.kosGirlArrived = false;
+      this.kosGirlState = 'walking';
+      this.kosGirlFallTimer = 0;
+      this.kosGirlFallFrame = 0;
+      this.kosGirlFallDir = 1;
+      this.kosGirlFallJumpZ = 0;
+      this.kosGirlFallShook = false;
+      this.lorongCutscenePlayed = false;
+      this.lorongCutsceneDelayTimer = 0;
+      this.lorongEventTriggered = false;
+      this.lorongFocusActive = false;
+      this.lorongFocusZoom = 1;
+      this.lorongMonsterSprite = null;
+      this.lorongMonsterShadow = null;
+      this.lorongMonsterAuraGfx = null;
+      this.lorongMonsterEyeGfx = null;
+      this.lorongMonsterRevealGfx = null;
+      this.lorongMonsterX = C.LORONG_MONSTER_START_X;
+      this.lorongMonsterY = C.LORONG_MONSTER_Y;
+      this.lorongMonsterState = 'lurking';
+      this.lorongMonsterStateTimer = 0;
+      this.lorongMonsterAlpha = 0.28;
+      this.lorongMonsterFacing = 1;
+      this.lorongMonsterSmoke = [];
+      this.lorongMonsterRevealDust = [];
+      this.lorongMonsterRevealShards = [];
+      this.lorongMonsterRevealProgress = 0;
+      this.lorongMonsterRevealSpawnAcc = 0;
+      this.lorongMonsterPeelDir = -1;
+      this.lorongMonsterRevealed = false;
+      this.lorongVignetteEl = null;
+      this.kompleksPosterEl = null;
+      this.kompleksPosterArrowGfx = null;
+      this.kompleksPosterGlowGfx = null;
+      this.kompleksPosterPopupEl = null;
+      this.kompleksPosterPopupOpen = false;
+      this.kompleksPosterDone = false;
       this.cityReturnEl = null;
       this.cityReturnNoticeTimer = 0;
       this.bedroomFadeEl = null;
@@ -185,6 +232,9 @@
       this.udinBubbleNearPlayer = false;
       this.udinBubbleBag = [];
       this.udinBubbleLastIndex = -1;
+      this.udinCounterBag = [];
+      this.udinCounterLastIndex = -1;
+      this.wasUstadScoldingUdin = false;
       this.satpamSprite = null;
       this.satpamShadow = null;
       this.satpamTalkEl = null;
@@ -218,6 +268,7 @@
       this.ustadBubbleLastIndex = {};
       this.ustadBubbleBags = {};
       this.ustadBubbleSource = '';
+      this.ustadBubbleTargetNpc = '';
       this.ustadSoloTalkTimer = 3.0;
       this.ustadNextRandomStopTimer = 4.5 + Math.random() * 5.0;
     }
@@ -230,8 +281,13 @@
       // Lapisan latar belakang dinamis untuk layar penuh
       this.bgGraphics = this.add.graphics();
 
-      // Bayangan di bawah kaki karakter (elips natural berlapis, menempel tepat di sol sepatu)
-      this.playerShadow = this.add.image(160, C.GROUND_Y - 0.8, 'player_ground_shadow').setScale(34 / 48, 0.42).setAlpha(0.86);
+      // Bayangan di bawah kaki karakter (elips vektor berlapis, bebas artefak kotak)
+      this.playerShadow = this.add.container(160, C.GROUND_Y - 0.8, [
+        this.add.ellipse(0, 0.5, 58, 19, 0x040610, 0.26),
+        this.add.ellipse(0, 0, 42, 13.6, 0x03050d, 0.38),
+        this.add.ellipse(-7.5, -0.5, 17, 7.2, 0x020309, 0.4),
+        this.add.ellipse(7.5, -0.5, 17, 7.2, 0x020309, 0.4),
+      ]).setScale(34 / 48, 0.42).setAlpha(0.86);
 
       // Karakter utama 30x34 (bergerak bebas di area jalan C.ROAD_MIN_Y..ROAD_MAX_Y)
       this.player = this.physics.add.sprite(160, C.GROUND_Y, 'player', 0);
@@ -3096,6 +3152,124 @@
         ustadIdleImg.src = S.USTAD_IDLE_DATA_URI;
       }
 
+      // Perempuan pulang malam berjalan dari kanan mendekati pintu masuk kos (8 frame, hadap default kiri)
+      const kosGirlDepthOffset = (C.LORONG_GIRL_Y - C.ROAD_MIN_Y) * 0.01;
+      this.kosGirlShadow = this.add
+        .image(C.LORONG_GIRL_START_X, C.LORONG_GIRL_Y + 0.5, 'player_ground_shadow')
+        .setScale(18 / 48, 0.34)
+        .setAlpha(0.68)
+        .setDepth(3 + kosGirlDepthOffset)
+        .setVisible(Boolean(this.inLorong));
+      const attachKosGirlSprite = () => {
+        if (this.kosGirlSprite || !this.textures.exists('kos_girl_sheet')) return;
+        this.kosGirlSprite = this.add.sprite(
+          this.kosGirlX,
+          this.kosGirlY,
+          'kos_girl_sheet',
+          0,
+        );
+        this.kosGirlSprite.setOrigin(0.5, 1);
+        this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+        this.kosGirlSprite.setFlipX(false); // Default hadap kiri
+        this.kosGirlSprite.setDepth(4 + kosGirlDepthOffset);
+        this.kosGirlSprite.setVisible(Boolean(this.inLorong));
+      };
+      if (this.textures.exists('kos_girl_sheet')) {
+        attachKosGirlSprite();
+      } else if (S.KOS_GIRL_SHEET_DATA_URI) {
+        const kosGirlImg = new Image();
+        kosGirlImg.onload = () => {
+          if (!this.textures.exists('kos_girl_sheet')) {
+            this.textures.addSpriteSheet('kos_girl_sheet', kosGirlImg, {
+              frameWidth: S.KOS_GIRL_FRAME_W,
+              frameHeight: S.KOS_GIRL_FRAME_H,
+            });
+          }
+          attachKosGirlSprite();
+        };
+        kosGirlImg.src = S.KOS_GIRL_SHEET_DATA_URI;
+      }
+      if (!this.textures.exists('kos_girl_idle') && S.KOS_GIRL_IDLE_DATA_URI) {
+        const kosGirlIdleImg = new Image();
+        kosGirlIdleImg.onload = () => {
+          if (!this.textures.exists('kos_girl_idle')) {
+            this.textures.addImage('kos_girl_idle', kosGirlIdleImg);
+          }
+          if (this.kosGirlArrived && this.kosGirlSprite) {
+            this.kosGirlSprite.setTexture('kos_girl_idle');
+          }
+        };
+        kosGirlIdleImg.src = S.KOS_GIRL_IDLE_DATA_URI;
+      }
+      if (!this.textures.exists('kos_girl_fall') && S.KOS_GIRL_FALL_SHEET_DATA_URI) {
+        const kosGirlFallImg = new Image();
+        kosGirlFallImg.onload = () => {
+          if (!this.textures.exists('kos_girl_fall')) {
+            this.textures.addSpriteSheet('kos_girl_fall', kosGirlFallImg, {
+              frameWidth: S.KOS_GIRL_FALL_FRAME_W,
+              frameHeight: S.KOS_GIRL_FALL_FRAME_H,
+            });
+          }
+          if ((this.kosGirlState === 'falling' || this.kosGirlState === 'fallen') && this.kosGirlSprite) {
+            this.kosGirlSprite.setTexture('kos_girl_fall', this.kosGirlFallFrame || 0);
+            this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+          }
+        };
+        kosGirlFallImg.src = S.KOS_GIRL_FALL_SHEET_DATA_URI;
+      }
+
+      // Sosok monster pengintai di lorong kosan (hadap default kiri; flipX = true hadap kanan)
+      const lorongMonsterDepthOffset = (C.LORONG_MONSTER_Y - C.ROAD_MIN_Y) * 0.01;
+      this.lorongMonsterShadow = this.add
+        .image(C.LORONG_MONSTER_START_X, C.LORONG_MONSTER_Y + 0.8, 'player_ground_shadow')
+        .setScale(26 / 48, 0.38)
+        .setAlpha(0.32)
+        .setDepth(3 + lorongMonsterDepthOffset)
+        .setVisible(Boolean(this.inLorong));
+      this.lorongMonsterAuraGfx = this.add
+        .graphics()
+        .setDepth(4 + lorongMonsterDepthOffset - 0.0003)
+        .setVisible(Boolean(this.inLorong));
+      this.lorongMonsterEyeGfx = this.add
+        .graphics()
+        .setDepth(4 + lorongMonsterDepthOffset + 0.0003)
+        .setVisible(Boolean(this.inLorong));
+      this.lorongMonsterRevealGfx = this.add
+        .graphics()
+        .setDepth(4 + lorongMonsterDepthOffset + 0.0004)
+        .setVisible(Boolean(this.inLorong));
+      const attachLorongMonsterSprite = () => {
+        if (this.lorongMonsterSprite || !this.textures.exists('lorong_monster')) return;
+        this.lorongMonsterSprite = this.add.sprite(
+          this.lorongMonsterX,
+          this.lorongMonsterY,
+          'lorong_monster',
+        );
+        this.lorongMonsterSprite.setOrigin(0.5, S.LORONG_MONSTER_ORIGIN_Y);
+        this.lorongMonsterSprite.setScale(S.LORONG_MONSTER_SCALE);
+        this.lorongMonsterSprite.setFlipX(this.lorongMonsterFacing > 0);
+        this.lorongMonsterSprite.setAlpha(this.lorongMonsterAlpha);
+        this.lorongMonsterSprite.setDepth(4 + lorongMonsterDepthOffset);
+        this.lorongMonsterSprite.setVisible(Boolean(this.inLorong));
+      };
+      if (this.textures.exists('lorong_monster')) {
+        attachLorongMonsterSprite();
+      } else if (S.LORONG_MONSTER_DATA_URI) {
+        const lorongMonsterImg = new Image();
+        lorongMonsterImg.onload = () => {
+          if (!this.textures.exists('lorong_monster')) {
+            this.textures.addImage('lorong_monster', lorongMonsterImg);
+          }
+          attachLorongMonsterSprite();
+        };
+        lorongMonsterImg.src = S.LORONG_MONSTER_DATA_URI;
+      }
+
+      // Preload tekstur belati teleport Human agar langsung muncul tanpa jeda saat dilempar
+      if (this.ensureHumanTeleportWeaponTexture) {
+        this.ensureHumanTeleportWeaponTexture();
+      }
+
       // Montir memperbaiki motor di depan bengkel area kompleks (24 frame looping)
       const bengkelDepthOffset = (C.KOMPLEKS_BENGKEL_Y - C.ROAD_MIN_Y) * 0.01;
       this.bengkelMechanicShadow = this.add
@@ -3268,6 +3442,10 @@
             this.startKnightTeleportAim(pointer);
           } else if (appState.weapon === 'pistol') {
             this.startPistolAim(pointer);
+          } else if (this.humanTeleportWeaponActive) {
+            this.triggerHumanTeleportToWeapon();
+          } else {
+            this.startKnightTeleportAim(pointer);
           }
           return;
         }
@@ -3297,7 +3475,11 @@
           const targetY = this.teleportAimY;
           this.cancelKnightTeleportAim();
           if (this.isPlaying && !this.isPaused && !this.isPlayerControlLocked()) {
-            this.startKnightTeleport(targetX, targetY);
+            if (appState.form === 'knight') {
+              this.startKnightTeleport(targetX, targetY);
+            } else {
+              this.throwHumanTeleportWeapon(targetX, targetY);
+            }
           }
           return;
         }
@@ -3323,6 +3505,7 @@
       // Selalu buka di Main Menu terlebih dahulu agar pemain bisa memilih NEW GAME atau LOAD GAME
       this.inBedroom = true;
       this.inKompleks = false;
+      this.inLorong = false;
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
       this.player.setPosition(C.BEDROOM_START_X, C.BEDROOM_START_Y);
@@ -3391,8 +3574,10 @@
       return Boolean(
         (PG.cutscene && PG.cutscene.isActive()) ||
           (PG.dialogue && PG.dialogue.isActive()) ||
+          this.kompleksPosterPopupOpen ||
           this.begalCutscenePending ||
           this.isExitingBedroom ||
+          this.isExitingLorong ||
           this.isDrinking ||
           (this.inBedroom && !this.bedroomIntroPlayed && this.bedroomIntroTimer > 0) ||
           this.isPlayerOffscreenForMoto(),
@@ -3599,10 +3784,12 @@
 
       this.inBedroom = true;
       this.inKompleks = false;
+      this.inLorong = false;
       this.bedroomIntroPlayed = false;
       this.bedroomIntroTimer = skipIntro ? 0 : 0.35;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingLorong = false;
       this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
@@ -3622,6 +3809,10 @@
       this.bedroomRadioNewsIndex = 0;
       if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      if (this.lorongExitEl) this.lorongExitEl.hidden = true;
+      this.hideKompleksPosterUi();
+      this.kompleksPosterDone = false;
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.vendorDialogueDone = false;
       this.satpamDialogueDone = false;
@@ -3631,6 +3822,7 @@
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
+      this.syncKosGirlVisibility(false);
       appState.weapon = 'unarmed';
       appState.knightWeapon = 'unarmed';
       this.playerGroundY = C.BEDROOM_START_Y;
@@ -3919,6 +4111,7 @@
       this.transformSwapped = false;
       this.teleportCooldown = 0;
       this.resetKnightTeleport();
+      if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
       if (this.lightningGfx) this.lightningGfx.clear();
       if (this.lightningFlash) this.lightningFlash.setAlpha(0);
       this.player.play(`${this.getAnimPrefix()}-idle`, true);
@@ -3987,7 +4180,7 @@
       if (DOM.menuDeleteConfirm) DOM.menuDeleteConfirm.hidden = true;
       this.lastMonsterHpPct = -1;
       this.lastMonsterHpColor = -1;
-      if (!this.inBedroom && !this.inKompleks) {
+      if (!this.inBedroom && !this.inKompleks && !this.inLorong) {
         this.spawnMonster();
       }
       PG.hud.syncHud();
@@ -4021,6 +4214,7 @@
       const w = (save && save.world) || {};
       const app = (save && save.app) || {};
       if (w.inBedroom) return 'Kamar Kos';
+      if (w.inLorong) return 'Kos Kosan';
       if (w.inKompleks) return 'Perumahan Jogja';
       if (app.location === 'desert') return 'Gurun Senja';
       return 'Jalanan Kota';
@@ -4241,6 +4435,7 @@
         world: {
           inBedroom: Boolean(this.inBedroom),
           inKompleks: Boolean(this.inKompleks),
+          inLorong: Boolean(this.inLorong),
           bedroomIntroPlayed: Boolean(this.bedroomIntroPlayed),
           vendorDialogueDone: Boolean(this.vendorDialogueDone),
           satpamDialogueDone: Boolean(this.satpamDialogueDone),
@@ -4585,7 +4780,7 @@
         pending.monster = null;
       }
 
-      if (this.inBedroom || this.inKompleks) {
+      if (this.inBedroom || this.inKompleks || this.inLorong) {
         this.setCityEntitiesVisible(false);
       }
 
@@ -4662,7 +4857,8 @@
 
       const w = save.world || {};
       this.inBedroom = Boolean(w.inBedroom);
-      this.inKompleks = !this.inBedroom && Boolean(w.inKompleks);
+      this.inLorong = !this.inBedroom && Boolean(w.inLorong);
+      this.inKompleks = !this.inBedroom && !this.inLorong && Boolean(w.inKompleks);
       this.bedroomIntroPlayed = w.inBedroom ? Boolean(w.bedroomIntroPlayed) : true;
       this.vendorDialogueDone = Boolean(w.vendorDialogueDone);
       this.satpamDialogueDone = Boolean(w.satpamDialogueDone);
@@ -4670,6 +4866,7 @@
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
       this.isExitingKompleks = false;
+      this.isExitingLorong = false;
       this.isExitingCity = false;
       if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active');
       if (this.bedroomDoorEl) this.bedroomDoorEl.hidden = true;
@@ -4683,12 +4880,16 @@
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
       if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      if (this.lorongExitEl) this.lorongExitEl.hidden = true;
+      this.hideKompleksPosterUi();
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       this.syncVendorVisibility();
       this.syncBaksoCustomerVisibility();
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
+      this.syncKosGirlVisibility(this.inLorong);
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
       const moto = w.motorcycle || {};
@@ -4746,6 +4947,11 @@
       if (this.inBedroom) {
         DOM.locationToggleBtn.textContent = 'LOKASI: KAMAR';
         DOM.locationToggleBtn.setAttribute('aria-label', 'Lokasi saat ini: Kamar Malam. Klik untuk keluar.');
+        return;
+      }
+      if (this.inLorong) {
+        DOM.locationToggleBtn.textContent = 'LOKASI: KOS KOSAN';
+        DOM.locationToggleBtn.setAttribute('aria-label', 'Lokasi saat ini: Kos Kosan.');
         return;
       }
       if (this.inKompleks) {
@@ -5179,6 +5385,1494 @@
       }
     }
 
+    ensureKompleksPosterArrowGfx() {
+      if (!this.kompleksPosterGlowGfx) {
+        const glow = this.add.graphics();
+        glow.setDepth(2.49);
+        glow.fillStyle(0xeab308, 0.24);
+        glow.fillEllipse(0, -1.6, 8.6, 6.2);
+        glow.fillStyle(0xfacc15, 0.38);
+        glow.fillEllipse(0, -1.6, 6.2, 4.4);
+        glow.setVisible(false);
+        this.kompleksPosterGlowGfx = glow;
+      }
+      if (!this.kompleksPosterArrowGfx) {
+        const gfx = this.add.graphics();
+        gfx.setDepth(2.5);
+        this.drawBedroomArrowGfx(gfx, false);
+        gfx.setVisible(false);
+        this.kompleksPosterArrowGfx = gfx;
+      }
+      return this.kompleksPosterArrowGfx;
+    }
+
+    ensureKompleksPosterEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.kompleksPosterEl && this.kompleksPosterEl.parentNode === stageEl) {
+        return this.kompleksPosterEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'radio-arrow-indicator';
+      btn.setAttribute('aria-label', 'Periksa poster orang hilang');
+      btn.hidden = true;
+      const handlePosterInteract = (event) => {
+        if (!this.canInteractKompleksPoster() || !this.isNearKompleksPoster()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.openKompleksPosterPopup();
+      };
+      btn.addEventListener('pointerdown', handlePosterInteract);
+      btn.addEventListener('click', handlePosterInteract);
+      stageEl.appendChild(btn);
+      this.kompleksPosterEl = btn;
+      return btn;
+    }
+
+    ensureKompleksPosterPopupEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.kompleksPosterPopupEl && this.kompleksPosterPopupEl.parentNode === stageEl) {
+        return this.kompleksPosterPopupEl;
+      }
+      const overlay = document.createElement('div');
+      overlay.className = 'poster-popup';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Poster orang hilang');
+      overlay.hidden = true;
+      overlay.innerHTML =
+        '<div class="poster-popup__card">' +
+        '<img class="poster-popup__img" src="assets/bg/poster-hilang.png" alt="Poster Orang Hilang" draggable="false">' +
+        '<div class="poster-popup__caption">' +
+        '<div class="poster-popup__title">DIMAS PRASETYO (21 TH) — MAHASISWA</div>' +
+        '<p class="poster-popup__body">Terakhir terlihat 14 hari lalu di dekat persimpangan jalan, usai pulang kerja paruh waktu pukul 22.15 WIB. Hanya motor dan tas kuliahnya yang ditemukan tergeletak di tepi selokan — tanpa bercak darah, tanpa suara, tanpa saksi.</p>' +
+        '<p class="poster-popup__plea">Ibunya masih membuka pintu teras setiap malam. Kalau melihatnya, tolong kabari keluarga...</p>' +
+        '</div>' +
+        '<button type="button" class="poster-popup__close">' +
+        '<span class="poster-popup__key">E / ESC</span>' +
+        '<span>TUTUP</span>' +
+        '</button>' +
+        '</div>';
+      overlay.addEventListener('pointerdown', (event) => {
+        if (event.target === overlay || event.target.closest('.poster-popup__close')) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeKompleksPosterPopup();
+        }
+      });
+      stageEl.appendChild(overlay);
+      this.kompleksPosterPopupEl = overlay;
+      return overlay;
+    }
+
+    isKompleksPosterPopupOpen() {
+      return Boolean(this.kompleksPosterPopupOpen);
+    }
+
+    hideKompleksPosterUi() {
+      this.kompleksPosterPopupOpen = false;
+      if (this.kompleksPosterPopupEl) this.kompleksPosterPopupEl.hidden = true;
+      if (this.kompleksPosterEl) this.kompleksPosterEl.hidden = true;
+      if (this.kompleksPosterArrowGfx) this.kompleksPosterArrowGfx.setVisible(false);
+      if (this.kompleksPosterGlowGfx) this.kompleksPosterGlowGfx.setVisible(false);
+    }
+
+    canInteractKompleksPoster() {
+      return Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingKompleks &&
+          !this.kompleksPosterPopupOpen &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+    }
+
+    isNearKompleksPoster() {
+      if (!this.inKompleks || !this.player) return false;
+      const dx = Math.abs(this.player.x - C.KOMPLEKS_POSTER_X);
+      return dx <= C.KOMPLEKS_POSTER_MAX_DX && this.playerGroundY <= C.KOMPLEKS_POSTER_MAX_Y;
+    }
+
+    tryInteractKompleksPoster() {
+      if (!this.canInteractKompleksPoster() || !this.isNearKompleksPoster()) return false;
+      return this.openKompleksPosterPopup();
+    }
+
+    openKompleksPosterPopup() {
+      if (!this.canInteractKompleksPoster()) return false;
+      const overlay = this.ensureKompleksPosterPopupEl();
+      if (!overlay) return false;
+      this.facing = C.KOMPLEKS_POSTER_X >= this.player.x ? 1 : -1;
+      this.stopPlayerMotionAndActions();
+      this.kompleksPosterPopupOpen = true;
+      if (this.kompleksPosterEl) this.kompleksPosterEl.hidden = true;
+      if (this.kompleksPosterArrowGfx) this.kompleksPosterArrowGfx.setVisible(false);
+      if (this.kompleksPosterGlowGfx) this.kompleksPosterGlowGfx.setVisible(false);
+      if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      overlay.hidden = false;
+      return true;
+    }
+
+    closeKompleksPosterPopup() {
+      if (!this.kompleksPosterPopupOpen) return false;
+      this.kompleksPosterPopupOpen = false;
+      if (this.kompleksPosterPopupEl) this.kompleksPosterPopupEl.hidden = true;
+      const isFirstRead = !this.kompleksPosterDone;
+      this.kompleksPosterDone = true;
+      const lines = PG.dialogue && PG.dialogue.POSTER_HILANG_LINES;
+      if (isFirstRead && Array.isArray(lines) && lines.length && PG.dialogue && PG.dialogue.open) {
+        PG.dialogue.open(lines, {
+          isKnight: appState.form === 'knight',
+          onComplete: () => {
+            this.syncKompleksPosterIndicator();
+            const stageEl = document.getElementById('game-stage');
+            if (stageEl) stageEl.focus({ preventScroll: true });
+          },
+        });
+        return true;
+      }
+      this.syncKompleksPosterIndicator();
+      const stageEl = document.getElementById('game-stage');
+      if (stageEl) stageEl.focus({ preventScroll: true });
+      return true;
+    }
+
+    syncKompleksPosterIndicator() {
+      if (!this.canInteractKompleksPoster()) {
+        if (this.kompleksPosterEl && !this.kompleksPosterEl.hidden) {
+          this.kompleksPosterEl.hidden = true;
+        }
+        if (this.kompleksPosterArrowGfx) this.kompleksPosterArrowGfx.setVisible(false);
+        if (this.kompleksPosterGlowGfx) this.kompleksPosterGlowGfx.setVisible(false);
+        return;
+      }
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.KOMPLEKS_POSTER_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.KOMPLEKS_POSTER_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        if (this.kompleksPosterEl) this.kompleksPosterEl.hidden = true;
+        if (this.kompleksPosterArrowGfx) this.kompleksPosterArrowGfx.setVisible(false);
+        if (this.kompleksPosterGlowGfx) this.kompleksPosterGlowGfx.setVisible(false);
+        return;
+      }
+      const isNear = this.isNearKompleksPoster();
+      const arrowGfx = this.ensureKompleksPosterArrowGfx();
+      const timeSec = (this.time ? this.time.now : performance.now()) * 0.001;
+      const bobOffset = (Math.sin((timeSec * Math.PI * 2) / 1.6) - 1) * 0.6;
+      const arrowY = C.KOMPLEKS_POSTER_PROMPT_Y + bobOffset;
+      const doneAlpha = this.kompleksPosterDone ? (isNear ? 0.65 : 0.45) : 1;
+      if (arrowGfx) {
+        this.drawBedroomArrowGfx(arrowGfx, isNear);
+        arrowGfx.setPosition(C.KOMPLEKS_POSTER_X, arrowY);
+        arrowGfx.setAlpha(doneAlpha);
+        arrowGfx.setVisible(true);
+      }
+      if (this.kompleksPosterGlowGfx) {
+        this.kompleksPosterGlowGfx.setPosition(C.KOMPLEKS_POSTER_X, arrowY);
+        this.kompleksPosterGlowGfx.setAlpha(doneAlpha);
+        this.kompleksPosterGlowGfx.setVisible(isNear);
+      }
+      const el = this.ensureKompleksPosterEl();
+      if (!el) return;
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-near', isNear);
+      el.classList.toggle('is-done', Boolean(this.kompleksPosterDone));
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
+    ensureKompleksLorongEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.kompleksLorongEl && this.kompleksLorongEl.parentNode === stageEl) {
+        return this.kompleksLorongEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'interact-prompt kompleks-lorong-prompt';
+      btn.innerHTML =
+        '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">KOS KOSAN</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
+      btn.hidden = true;
+      btn.addEventListener('pointerdown', (event) => {
+        if (!this.isNearKompleksLorong()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.enterLorongKosan();
+      });
+      stageEl.appendChild(btn);
+      this.kompleksLorongEl = btn;
+      return btn;
+    }
+
+    isNearKompleksLorong() {
+      if (!this.inKompleks || !this.player) return false;
+      const dx = Math.abs(this.player.x - C.KOMPLEKS_LORONG_X);
+      return dx <= C.KOMPLEKS_LORONG_TRIGGER_DX && this.playerGroundY <= C.KOMPLEKS_LORONG_MAX_Y;
+    }
+
+    syncKompleksLorongPrompt() {
+      const canShow = Boolean(
+        this.inKompleks &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingKompleks &&
+          !this.kompleksPosterPopupOpen &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+      if (!canShow) {
+        if (this.kompleksLorongEl && !this.kompleksLorongEl.hidden) {
+          this.kompleksLorongEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureKompleksLorongEl();
+      if (!el) return;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.KOMPLEKS_LORONG_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.KOMPLEKS_LORONG_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      const isNear = this.isNearKompleksLorong();
+      el.classList.toggle('is-near', isNear);
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      el.hidden = false;
+    }
+
+    tryEnterLorongKosan() {
+      if (!this.inKompleks || this.isExitingKompleks || this.kompleksPosterPopupOpen) return false;
+      if (PG.dialogue && PG.dialogue.isActive()) return false;
+      if (!this.isNearKompleksLorong()) return false;
+      this.enterLorongKosan();
+      return true;
+    }
+
+    enterLorongKosan() {
+      if (!this.inKompleks || this.isExitingKompleks || this.isExitingLorong) return;
+      this.isExitingKompleks = true;
+      if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
+      if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      this.hideKompleksPosterUi();
+      this.stopPlayerMotionAndActions();
+      const fade = this.ensureBedroomFadeEl();
+      if (fade) fade.classList.add('is-active');
+      window.setTimeout(() => {
+        if (!this.sys || !this.sys.isActive()) return;
+        this.inKompleks = false;
+        this.inLorong = true;
+        this.isExitingKompleks = false;
+        this.isExitingLorong = false;
+        this.playerGroundY = C.LORONG_START_Y;
+        this.playerJumpZ = 0;
+        this.playerJumpVz = 0;
+        this.facing = 1;
+        this.player.setPosition(C.LORONG_START_X, this.playerGroundY);
+        this.player.setVelocity(0, 0);
+        this.playerStartX = this.player.x;
+        this.setCityEntitiesVisible(false);
+        this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
+        this.syncKosGirlVisibility(true);
+        this.syncLocationButtonLabel();
+        if (this.applyLocation) this.applyLocation();
+        this.updateCamera(0, true);
+        this.syncActiveFormSprite(0, true, 0);
+        PG.hud.syncHud();
+        if (fade) fade.classList.remove('is-active');
+        if (this.showNotice) this.showNotice('Kos Kosan — Malam Hari');
+      }, 400);
+    }
+
+    resetKosGirlWalk() {
+      this.kosGirlX = C.LORONG_GIRL_START_X;
+      this.kosGirlY = C.LORONG_GIRL_Y;
+      this.kosGirlWalkPos = 0;
+      this.kosGirlWalkFrame = 0;
+      this.kosGirlArrived = false;
+      this.kosGirlState = 'walking';
+      this.kosGirlFallTimer = 0;
+      this.kosGirlFallFrame = 0;
+      this.kosGirlFallDir = 1;
+      this.kosGirlFallJumpZ = 0;
+      this.kosGirlFallShook = false;
+      this.lorongCutscenePlayed = false;
+      this.lorongCutsceneDelayTimer = 0;
+      this.lorongEventTriggered = false;
+      this.lorongFocusActive = false;
+      this.lorongFocusZoom = 1;
+      const depthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+      if (this.kosGirlSprite) {
+        this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+        if (this.textures.exists('kos_girl_sheet')) {
+          this.kosGirlSprite.setTexture('kos_girl_sheet', 0);
+        } else {
+          this.kosGirlSprite.setFrame(0);
+        }
+        this.kosGirlSprite.setOrigin(0.5, 1);
+        this.kosGirlSprite.setFlipX(false);
+        this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+        this.kosGirlSprite.setAngle(0);
+        this.kosGirlSprite.setDepth(4 + depthOffset);
+      }
+      if (this.kosGirlShadow) {
+        this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+        this.kosGirlShadow.setScale(18 / 48, 0.34);
+        this.kosGirlShadow.setAlpha(0.68);
+        this.kosGirlShadow.setDepth(3 + depthOffset);
+      }
+    }
+
+    syncKosGirlVisibility(resetWalk = false) {
+      const show = Boolean(this.inLorong);
+      if (resetWalk || !show) {
+        this.resetKosGirlWalk();
+        this.resetLorongMonster();
+      }
+      if (this.kosGirlSprite) this.kosGirlSprite.setVisible(show);
+      if (this.kosGirlShadow) this.kosGirlShadow.setVisible(show);
+      if (this.lorongMonsterSprite) this.lorongMonsterSprite.setVisible(show);
+      if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(show);
+      if (this.lorongMonsterAuraGfx) {
+        this.lorongMonsterAuraGfx.setVisible(show);
+        if (!show) this.lorongMonsterAuraGfx.clear();
+      }
+      if (this.lorongMonsterEyeGfx) {
+        this.lorongMonsterEyeGfx.setVisible(show);
+        if (!show) this.lorongMonsterEyeGfx.clear();
+      }
+      if (this.lorongMonsterRevealGfx) {
+        this.lorongMonsterRevealGfx.setVisible(show);
+        if (!show) this.lorongMonsterRevealGfx.clear();
+      }
+      if (!show) this.syncLorongVignette(0);
+    }
+
+    ensureLorongVignetteEl() {
+      if (this.lorongVignetteEl && this.lorongVignetteEl.isConnected) {
+        return this.lorongVignetteEl;
+      }
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      const el = document.createElement('div');
+      el.setAttribute('aria-hidden', 'true');
+      el.style.cssText =
+        'position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;' +
+        'transition:opacity 180ms ease;' +
+        'background:radial-gradient(ellipse at 54% 62%,rgba(0,0,0,0) 24%,rgba(16,4,6,0.52) 72%,rgba(10,0,4,0.82) 100%);';
+      stageEl.appendChild(el);
+      this.lorongVignetteEl = el;
+      return el;
+    }
+
+    syncLorongVignette(intensity = 0) {
+      const el = this.lorongVignetteEl || (intensity > 0.01 ? this.ensureLorongVignetteEl() : null);
+      if (!el) return;
+      const clamped = Phaser.Math.Clamp(intensity, 0, 1);
+      el.style.opacity = clamped > 0.01 ? clamped.toFixed(3) : '0';
+    }
+
+    resetLorongMonster() {
+      this.lorongMonsterX = C.LORONG_MONSTER_START_X;
+      this.lorongMonsterY = C.LORONG_MONSTER_Y;
+      this.lorongMonsterState = 'lurking';
+      this.lorongMonsterStateTimer = 0;
+      this.lorongMonsterAlpha = 0.28;
+      this.lorongMonsterFacing = 1;
+      this.lorongMonsterSmoke = [];
+      this.lorongMonsterRevealDust = [];
+      this.lorongMonsterRevealShards = [];
+      this.lorongMonsterRevealProgress = 0;
+      this.lorongMonsterRevealSpawnAcc = 0;
+      this.lorongMonsterPeelDir = -1;
+      this.lorongMonsterRevealed = false;
+      for (let i = 0; i < 10; i += 1) {
+        this.lorongMonsterSmoke.push({
+          ox: (Math.random() - 0.5) * 28,
+          oy: -4 - Math.random() * 44,
+          vy: 5 + Math.random() * 9,
+          vx: (Math.random() - 0.5) * 4,
+          r: 2.2 + Math.random() * 3.4,
+          life: Math.random(),
+        });
+      }
+      const depthOffset = (this.lorongMonsterY - C.ROAD_MIN_Y) * 0.01;
+      if (this.lorongMonsterSprite) {
+        this.lorongMonsterSprite.clearTint();
+        this.lorongMonsterSprite.setPosition(this.lorongMonsterX, this.lorongMonsterY);
+        this.lorongMonsterSprite.setOrigin(0.5, S.LORONG_MONSTER_ORIGIN_Y);
+        this.lorongMonsterSprite.setScale(S.LORONG_MONSTER_SCALE);
+        this.lorongMonsterSprite.setFlipX(true);
+        this.lorongMonsterSprite.setAngle(0);
+        this.lorongMonsterSprite.setAlpha(this.lorongMonsterAlpha);
+        this.lorongMonsterSprite.setDepth(4 + depthOffset);
+      }
+      if (this.lorongMonsterShadow) {
+        this.lorongMonsterShadow.setPosition(this.lorongMonsterX, this.lorongMonsterY + 0.8);
+        this.lorongMonsterShadow.setScale(26 / 48, 0.38);
+        this.lorongMonsterShadow.setAlpha(0.24);
+        this.lorongMonsterShadow.setDepth(3 + depthOffset);
+      }
+      if (this.lorongMonsterAuraGfx) {
+        this.lorongMonsterAuraGfx.clear();
+        this.lorongMonsterAuraGfx.setDepth(4 + depthOffset - 0.0003);
+      }
+      if (this.lorongMonsterEyeGfx) {
+        this.lorongMonsterEyeGfx.clear();
+        this.lorongMonsterEyeGfx.setDepth(4 + depthOffset + 0.0003);
+      }
+      if (this.lorongMonsterRevealGfx) {
+        this.lorongMonsterRevealGfx.clear();
+        this.lorongMonsterRevealGfx.setDepth(4 + depthOffset + 0.0004);
+      }
+      this.syncLorongVignette(0);
+    }
+
+    spawnLorongMantraDust(cx, cy, count, peelDir = -1, speedMult = 1, bandOx = null, bandOy = null) {
+      if (!this.lorongMonsterRevealDust) this.lorongMonsterRevealDust = [];
+      // Kapasitas dibatasi agar selalu ringan & halus
+      if (this.lorongMonsterRevealDust.length > 260) {
+        this.lorongMonsterRevealDust.splice(0, this.lorongMonsterRevealDust.length - 220);
+      }
+      // Palet debu/abu mantra dukun halus (arang gelap, abu asap, tulang pudar, emas kemenyan tipis, bara merah redup)
+      const colors = [
+        0x19131c,
+        0x2e222b,
+        0x4c3d46,
+        0x756468,
+        0xa89584,
+        0xcfbfaa,
+        0xdfc088,
+        0xa83834,
+      ];
+      for (let i = 0; i < count; i += 1) {
+        const isRear = Math.random() < 0.4;
+        const spreadX = bandOx !== null ? bandOx + (Math.random() - 0.5) * 8 : (Math.random() - 0.5) * 30;
+        const spreadY = bandOy !== null ? bandOy + (Math.random() - 0.5) * 14 : -4 - Math.random() * 50;
+        // Distribusi ukuran natural: mayoritas debu mikro, sedikit butir abu sedang, jarang serpihan lembut
+        const sizeRoll = Math.random();
+        let radius;
+        let kind;
+        if (sizeRoll < 0.52) {
+          radius = 0.24 + Math.random() * 0.26;
+          kind = 'mote';
+        } else if (sizeRoll < 0.84) {
+          radius = 0.48 + Math.random() * 0.38;
+          kind = 'ash';
+        } else if (sizeRoll < 0.94) {
+          radius = 0.85 + Math.random() * 0.55;
+          kind = 'wisp';
+        } else {
+          radius = 0.26 + Math.random() * 0.2;
+          kind = 'ember';
+        }
+        const maxLife =
+          kind === 'wisp'
+            ? 0.58 + Math.random() * 0.65
+            : kind === 'ember'
+              ? 0.48 + Math.random() * 0.55
+              : 0.78 + Math.random() * 1.12;
+        const speedBias = kind === 'wisp' ? 0.72 : kind === 'mote' ? 0.88 + Math.random() * 0.35 : 1;
+        const driftBias = peelDir * (10 + Math.random() * 26) * speedBias;
+        const baseColor =
+          kind === 'ember'
+            ? Math.random() < 0.6 ? 0xefc984 : 0xd95848
+            : colors[Math.floor(Math.random() * (colors.length - 1))];
+        this.lorongMonsterRevealDust.push({
+          x: cx + spreadX,
+          y: cy + spreadY,
+          vx: (driftBias + (Math.random() - 0.5) * 14) * speedMult,
+          vy: (-7 - Math.random() * 22) * speedMult * speedBias,
+          radius,
+          kind,
+          color: baseColor,
+          alphaMult:
+            kind === 'wisp'
+              ? 0.24 + Math.random() * 0.16
+              : kind === 'mote'
+                ? 0.55 + Math.random() * 0.3
+                : kind === 'ember'
+                  ? 0.72 + Math.random() * 0.25
+                  : 0.45 + Math.random() * 0.32,
+          life: maxLife,
+          maxLife,
+          swayPhase: Math.random() * Math.PI * 2,
+          swayPhase2: Math.random() * Math.PI * 2,
+          swayAmp: 5 + Math.random() * 13,
+          swayFreq: 2.6 + Math.random() * 3.6,
+          stretch: kind === 'ash' ? 1.15 + Math.random() * 0.55 : kind === 'wisp' ? 1.7 + Math.random() * 0.7 : 1,
+          rear: isRear,
+        });
+      }
+      // Serpihan halus runcing menyerupai abu kertas/kemenyan yang terkelupas tipis
+      if (this.lorongMonsterRevealShards && count >= 6 && this.lorongMonsterRevealShards.length < 44) {
+        const shardCount = Math.min(7, Math.max(2, Math.floor(count * 0.14)));
+        for (let i = 0; i < shardCount; i += 1) {
+          const ox = bandOx !== null ? bandOx + (Math.random() - 0.5) * 6 : (Math.random() - 0.5) * 26;
+          const oy = bandOy !== null ? bandOy + (Math.random() - 0.5) * 11 : -8 - Math.random() * 44;
+          const maxLife = 0.54 + Math.random() * 0.64;
+          this.lorongMonsterRevealShards.push({
+            x: cx + ox,
+            y: cy + oy,
+            vx: (peelDir * (14 + Math.random() * 28) + (Math.random() - 0.5) * 12) * speedMult,
+            vy: (-10 - Math.random() * 21) * speedMult,
+            w: 1.5 + Math.random() * 2.1,
+            h: 0.5 + Math.random() * 0.72,
+            angle: Math.random() * Math.PI * 2,
+            spin: peelDir * (2.2 + Math.random() * 4.8),
+            swayPhase: Math.random() * Math.PI * 2,
+            color: i % 3 === 0 ? 0xcfbfaa : i % 3 === 1 ? 0x624b52 : 0xdfc088,
+            life: maxLife,
+            maxLife,
+          });
+        }
+      }
+    }
+
+    updateLorongMonster(dt = 0) {
+      if (!this.inLorong || !this.lorongMonsterSprite || !this.lorongMonsterSprite.visible) return;
+      const timeSec = this.time ? this.time.now * 0.001 : 0;
+      const girlAlive = Boolean(this.kosGirlSprite && this.kosGirlSprite.visible);
+      const girlX = girlAlive ? this.kosGirlX : C.LORONG_GIRL_TARGET_X;
+      const revealDur = 1.08;
+
+      if (this.lorongMonsterState === 'lurking') {
+        this.lorongMonsterFacing = 1;
+        this.lorongMonsterAlpha = 0.26 + Math.sin(timeSec * 2.1) * 0.05;
+        this.lorongMonsterRevealProgress = 0;
+        if (
+          girlAlive &&
+          this.kosGirlState !== 'falling' &&
+          this.kosGirlState !== 'fallen' &&
+          Math.abs(girlX - this.lorongMonsterX) <= C.LORONG_MONSTER_COLLIDE_DX &&
+          Math.abs(this.kosGirlY - this.lorongMonsterY) <= 14
+        ) {
+          this.lorongMonsterState = 'impact';
+          this.lorongMonsterStateTimer = 0;
+          this.lorongMonsterAlpha = 0.34;
+          this.lorongMonsterFacing = girlX >= this.lorongMonsterX ? 1 : -1;
+          this.lorongMonsterPeelDir = girlX >= this.lorongMonsterX ? -1 : 1;
+          this.lorongMonsterRevealProgress = 0.02;
+          this.lorongMonsterRevealSpawnAcc = 0;
+          this.lorongMonsterRevealed = true;
+          this.spawnLorongMantraDust(
+            this.lorongMonsterX,
+            this.lorongMonsterY,
+            68,
+            this.lorongMonsterPeelDir,
+            1.1,
+          );
+          if (PG.audio && PG.audio.playSfx) {
+            PG.audio.playSfx('mantra-peel');
+          }
+          if (this.startKosGirlFall) {
+            this.startKosGirlFall(this.lorongMonsterX);
+          }
+        }
+      } else if (this.lorongMonsterState === 'impact') {
+        this.lorongMonsterStateTimer += dt;
+        const p = Phaser.Math.Clamp(this.lorongMonsterStateTimer / revealDur, 0, 1);
+        this.lorongMonsterRevealProgress = p;
+        // Kurva reveal sinematik: mantra cepat terkelupas di awal lalu menyingkap penuh
+        const eased = 1 - Math.pow(1 - Math.min(1, p / 0.82), 2.3);
+        this.lorongMonsterAlpha = 0.32 + eased * 0.68;
+
+        // Munculkan gelombang debu & serpihan mantra dari garis kelupas yang menyapu tubuh monster
+        if (dt > 0 && p < 0.82) {
+          this.lorongMonsterRevealSpawnAcc += dt;
+          const frontT = Math.min(1, p / 0.78);
+          const seamStart = -this.lorongMonsterPeelDir * 17;
+          const seamEnd = this.lorongMonsterPeelDir * 19;
+          const seamOx = Phaser.Math.Linear(seamStart, seamEnd, frontT);
+          while (this.lorongMonsterRevealSpawnAcc >= 0.026) {
+            this.lorongMonsterRevealSpawnAcc -= 0.026;
+            const bandOy = -4 - Math.random() * 48;
+            this.spawnLorongMantraDust(
+              this.lorongMonsterX,
+              this.lorongMonsterY,
+              8,
+              this.lorongMonsterPeelDir,
+              0.86 + (1 - frontT) * 0.34,
+              seamOx,
+              bandOy,
+            );
+          }
+        }
+
+        if (this.lorongMonsterStateTimer >= revealDur) {
+          this.lorongMonsterState = 'stalking';
+          this.lorongMonsterStateTimer = 0;
+          this.lorongMonsterRevealProgress = 1;
+          this.lorongMonsterAlpha = 1;
+          this.lorongMonsterSprite.clearTint();
+        }
+      } else if (this.lorongMonsterState === 'stalking') {
+        this.lorongMonsterStateTimer += dt;
+        this.lorongMonsterAlpha = 1;
+        this.lorongMonsterRevealProgress = 1;
+        const targetX = Math.max(
+          C.LORONG_MIN_X + 20,
+          Math.min(girlX - C.LORONG_MONSTER_STALK_GAP_X, C.LORONG_MAX_X - 24),
+        );
+        if (this.lorongMonsterX < targetX - 0.5) {
+          this.lorongMonsterFacing = 1;
+          this.lorongMonsterX = Math.min(targetX, this.lorongMonsterX + C.LORONG_MONSTER_STALK_SPEED * dt);
+        } else {
+          this.lorongMonsterState = 'looming';
+          this.lorongMonsterStateTimer = 0;
+        }
+      } else if (this.lorongMonsterState === 'looming') {
+        this.lorongMonsterStateTimer += dt;
+        this.lorongMonsterAlpha = 1;
+        this.lorongMonsterRevealProgress = 1;
+        // Jika MC mendekat untuk melindungi cewek kos, monster menoleh menatap MC
+        if (this.player && !this.isPlayerDying) {
+          const distPlayer = Math.abs(this.player.x - this.lorongMonsterX);
+          if (distPlayer <= C.LORONG_MONSTER_AGGRO_DX) {
+            this.lorongMonsterFacing = this.player.x >= this.lorongMonsterX ? 1 : -1;
+          } else {
+            this.lorongMonsterFacing = girlX >= this.lorongMonsterX ? 1 : -1;
+          }
+        }
+      }
+
+      const depthOffset = (this.lorongMonsterY - C.ROAD_MIN_Y) * 0.01;
+      const isAlertPlayer =
+        this.lorongMonsterState === 'looming' &&
+        this.player &&
+        !this.isPlayerDying &&
+        Math.abs(this.player.x - this.lorongMonsterX) <= C.LORONG_MONSTER_AGGRO_DX;
+      const rawBreath = Math.sin(timeSec * (this.lorongMonsterState === 'looming' ? 4.4 : 2.9) + 4.1) * 0.5 + 0.5;
+      const breath = Math.pow(rawBreath, 1.5);
+      let sx = S.LORONG_MONSTER_SCALE * (1 - breath * 0.008);
+      let sy = S.LORONG_MONSTER_SCALE * (1 + breath * 0.032);
+      let drawX = this.lorongMonsterX;
+      let drawY = this.lorongMonsterY;
+      let rotDeg = 0;
+
+      if (this.lorongMonsterState === 'impact') {
+        const t = this.lorongMonsterRevealProgress;
+        // Tersentak halus lalu membungkuk maju menyingkap wujud asli
+        const snap = Math.sin(Math.min(1, t / 0.35) * Math.PI);
+        const swell = Math.sin(Math.min(1, t / 0.85) * Math.PI);
+        sx *= 1 + swell * 0.08 + snap * 0.04;
+        sy *= 1 - snap * 0.035 + Math.max(0, t - 0.3) * 0.045;
+        drawX += this.lorongMonsterFacing * swell * 4.5;
+        rotDeg = this.lorongMonsterFacing * swell * 3.2;
+        if (t < 0.24) {
+          this.lorongMonsterSprite.setTint(0xd8c3b0);
+        } else if (t < 0.48) {
+          this.lorongMonsterSprite.setTint(0xd99b9b);
+        } else {
+          this.lorongMonsterSprite.clearTint();
+        }
+      } else if (this.lorongMonsterState === 'stalking') {
+        this.lorongMonsterSprite.clearTint();
+        const stepBob = Math.abs(Math.sin(timeSec * 6.5));
+        drawY -= stepBob * 1.4;
+        rotDeg = this.lorongMonsterFacing * (1.8 + Math.sin(timeSec * 6.5) * 1.2);
+      } else if (this.lorongMonsterState === 'looming') {
+        this.lorongMonsterSprite.clearTint();
+        rotDeg = this.lorongMonsterFacing * (2.6 + Math.sin(timeSec * 2.2) * 1.1);
+      } else {
+        this.lorongMonsterSprite.clearTint();
+      }
+
+      const flipX = this.lorongMonsterFacing > 0;
+      this.lorongMonsterSprite.setDepth(4 + depthOffset);
+      this.lorongMonsterSprite.setFlipX(flipX);
+      this.lorongMonsterSprite.setScale(sx, sy);
+      this.lorongMonsterSprite.setAngle(rotDeg);
+      this.lorongMonsterSprite.setAlpha(this.lorongMonsterAlpha);
+      this.lorongMonsterSprite.setPosition(drawX, drawY);
+
+      if (this.lorongMonsterShadow) {
+        const shadowAlpha =
+          this.lorongMonsterState === 'lurking'
+            ? 0.22
+            : this.lorongMonsterState === 'impact'
+              ? 0.22 + this.lorongMonsterRevealProgress * 0.56
+              : 0.78;
+        this.lorongMonsterShadow.setPosition(this.lorongMonsterX, this.lorongMonsterY + 0.8);
+        this.lorongMonsterShadow.setScale((this.lorongMonsterState === 'looming' ? 30 : 26) / 48, 0.4);
+        this.lorongMonsterShadow.setAlpha(shadowAlpha);
+        this.lorongMonsterShadow.setDepth(3 + depthOffset);
+      }
+
+      // Perbarui fisika partikel debu & serpihan mantra dukun (turbulensi halus, tetap melayang saat stalking/looming)
+      const dustList = this.lorongMonsterRevealDust || [];
+      if (dt > 0) {
+        for (let i = dustList.length - 1; i >= 0; i -= 1) {
+          const p = dustList[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            dustList.splice(i, 1);
+            continue;
+          }
+          p.swayPhase += dt * p.swayFreq;
+          p.swayPhase2 += dt * (p.swayFreq * 0.62);
+          const swirlX = Math.sin(p.swayPhase) * p.swayAmp + Math.cos(p.swayPhase2) * (p.swayAmp * 0.45);
+          const swirlY = Math.sin(p.swayPhase2 + 1.1) * 4.2;
+          p.x += (p.vx + swirlX) * dt;
+          p.y += (p.vy + swirlY) * dt;
+          p.vx *= Math.pow(0.93, dt * 60);
+          p.vy -= (p.kind === 'wisp' ? 2.1 : 3.4) * dt; // Debu mantra ringan perlahan terangkat
+        }
+      }
+      const shardList = this.lorongMonsterRevealShards || [];
+      if (dt > 0) {
+        for (let i = shardList.length - 1; i >= 0; i -= 1) {
+          const s = shardList[i];
+          s.life -= dt;
+          if (s.life <= 0) {
+            shardList.splice(i, 1);
+            continue;
+          }
+          s.swayPhase += dt * 4.8;
+          s.x += (s.vx + Math.sin(s.swayPhase) * 9) * dt;
+          s.y += (s.vy + Math.cos(s.swayPhase * 0.8) * 3.5) * dt;
+          s.vx *= Math.pow(0.92, dt * 60);
+          s.vy -= 2.2 * dt;
+          s.angle += s.spin * dt;
+        }
+      }
+
+      // Aura asap gelap + debu mantra lapisan belakang (depth -0.0003 dari sprite)
+      if (this.lorongMonsterAuraGfx) {
+        const ag = this.lorongMonsterAuraGfx;
+        ag.clear();
+        ag.setDepth(4 + depthOffset - 0.0003);
+        const auraPower =
+          this.lorongMonsterState === 'lurking'
+            ? 0.22
+            : this.lorongMonsterState === 'impact'
+              ? 0.32 + this.lorongMonsterRevealProgress * 0.65
+              : isAlertPlayer
+                ? 0.82
+                : 0.58;
+        ag.fillStyle(0x0b0509, 0.38 * auraPower);
+        ag.fillEllipse(this.lorongMonsterX, this.lorongMonsterY - 2, 34, 8);
+        for (let i = 0; i < this.lorongMonsterSmoke.length; i += 1) {
+          const p = this.lorongMonsterSmoke[i];
+          if (dt > 0) {
+            p.life += dt * (this.lorongMonsterState === 'looming' ? 0.95 : 0.65);
+            p.oy -= p.vy * dt;
+            p.ox += (p.vx + Math.sin(timeSec * 2 + i) * 3) * dt;
+            if (p.life >= 1) {
+              p.life = 0;
+              p.ox = (Math.random() - 0.5) * 26;
+              p.oy = -2 - Math.random() * 14;
+              p.r = 2.2 + Math.random() * 3.4;
+            }
+          }
+          const fade = Math.sin(p.life * Math.PI);
+          ag.fillStyle(i % 3 === 0 ? 0x2a0912 : 0x121016, fade * 0.42 * auraPower);
+          ag.fillCircle(drawX + p.ox, drawY + p.oy, p.r * (0.7 + p.life * 0.7));
+        }
+
+        // Kepulan kabut abu tipis berlapis di belakang tubuh monster saat mantra pecah
+        if (this.lorongMonsterState === 'impact') {
+          const p = this.lorongMonsterRevealProgress;
+          const puffAlpha = Math.sin(Math.min(1, p / 0.92) * Math.PI) * 0.2;
+          const drift = p * 20 * this.lorongMonsterPeelDir;
+          ag.fillStyle(0x7e6b62, puffAlpha * 0.72);
+          ag.fillEllipse(drawX + drift * 0.52, drawY - 30, 24 + p * 28, 30 + p * 16);
+          ag.fillStyle(0x523f46, puffAlpha * 0.65);
+          ag.fillEllipse(drawX + drift * 0.8 - this.lorongMonsterPeelDir * 4, drawY - 19, 26 + p * 24, 22 + p * 12);
+          ag.fillStyle(0x2d1f26, puffAlpha * 0.78);
+          ag.fillEllipse(drawX + drift * 0.92, drawY - 8, 28 + p * 22, 10 + p * 5);
+        }
+
+        const drawMantraDust = (gfx, p, layerScale) => {
+          const norm = Math.max(0, Math.min(1, p.life / p.maxLife));
+          const age = 1 - norm;
+          const fadeIn = Math.min(1, age / 0.1);
+          const fadeOut = norm * norm;
+          const alpha = fadeIn * fadeOut * p.alphaMult * layerScale;
+          if (alpha <= 0.015) return;
+          if (p.kind === 'ember') {
+            gfx.fillStyle(p.color, alpha * 0.34);
+            gfx.fillCircle(p.x, p.y, p.radius * 2.4);
+            gfx.fillStyle(0xfff1cf, alpha * 0.92);
+            gfx.fillCircle(p.x, p.y, p.radius * 0.92);
+          } else if (p.kind === 'wisp') {
+            gfx.fillStyle(p.color, alpha * 0.55);
+            gfx.fillEllipse(p.x, p.y, p.radius * p.stretch * 2, p.radius * 1.35);
+            gfx.fillStyle(p.color, alpha);
+            gfx.fillCircle(p.x, p.y, p.radius * 0.68);
+          } else if (p.kind === 'ash') {
+            const grow = 0.85 + age * 0.3;
+            const dLen = Math.min(1.6, Math.hypot(p.vx, p.vy) * 0.032) * p.stretch;
+            gfx.fillStyle(p.color, alpha * 0.86);
+            gfx.fillEllipse(p.x, p.y, (p.radius * 2 + dLen) * grow, p.radius * 1.5 * grow);
+          } else {
+            gfx.fillStyle(p.color, alpha);
+            gfx.fillCircle(p.x, p.y, p.radius * (0.9 + age * 0.25));
+          }
+        };
+
+        for (let i = 0; i < dustList.length; i += 1) {
+          const p = dustList[i];
+          if (!p.rear) continue;
+          drawMantraDust(ag, p, 0.78);
+        }
+      }
+
+      // Kilau mata kuning-merah menatap mangsa / MC (depth +0.0003 dari sprite)
+      if (this.lorongMonsterEyeGfx) {
+        const eg = this.lorongMonsterEyeGfx;
+        eg.clear();
+        eg.setDepth(4 + depthOffset + 0.0003);
+        const eyePulse = 0.55 + (Math.sin(timeSec * (isAlertPlayer ? 11 : 4.6)) * 0.5 + 0.5) * 0.45;
+        let eyeAlpha;
+        if (this.lorongMonsterState === 'lurking') {
+          eyeAlpha = 0.16 * eyePulse;
+        } else if (this.lorongMonsterState === 'impact') {
+          const eyeReveal = Phaser.Math.Clamp((this.lorongMonsterRevealProgress - 0.18) / 0.42, 0, 1);
+          eyeAlpha = (0.18 + eyeReveal * 0.82) * eyePulse;
+        } else {
+          eyeAlpha = 0.78 * eyePulse;
+        }
+        const eyeColor = isAlertPlayer || this.lorongMonsterState === 'impact' ? 0xff3b30 : 0xffbe3b;
+        const rad = Phaser.Math.DegToRad(rotDeg);
+        const cosR = Math.cos(rad);
+        const sinR = Math.sin(rad);
+        const originPx = S.LORONG_MONSTER_W * 0.5;
+        const originPy = S.LORONG_MONSTER_H * S.LORONG_MONSTER_ORIGIN_Y;
+        const eyes = [
+          [S.LORONG_MONSTER_LEFT_EYE_X, S.LORONG_MONSTER_LEFT_EYE_Y],
+          [S.LORONG_MONSTER_RIGHT_EYE_X, S.LORONG_MONSTER_RIGHT_EYE_Y],
+        ];
+        const eyeFlare =
+          this.lorongMonsterState === 'impact' &&
+          this.lorongMonsterRevealProgress > 0.28 &&
+          this.lorongMonsterRevealProgress < 0.72
+            ? Math.sin(((this.lorongMonsterRevealProgress - 0.28) / 0.44) * Math.PI)
+            : 0;
+        for (let i = 0; i < eyes.length; i += 1) {
+          const lx = (eyes[i][0] - originPx) * sx * (flipX ? -1 : 1);
+          const ly = (eyes[i][1] - originPy) * sy;
+          const ex = drawX + lx * cosR - ly * sinR;
+          const ey = drawY + lx * sinR + ly * cosR;
+          eg.fillStyle(eyeColor, eyeAlpha * 0.36);
+          eg.fillCircle(ex, ey, isAlertPlayer ? 4.4 : 3.2 + eyeFlare * 2.4);
+          eg.fillStyle(0xfff3b0, eyeAlpha * 0.9);
+          eg.fillCircle(ex, ey, 1.15 + eyeFlare * 0.45);
+        }
+      }
+
+      // Lapisan depan efek mantra dukun terkelupas: kabut selubung halus, garis robek organik, debu mikro & serpihan runcing (depth +0.0004)
+      if (this.lorongMonsterRevealGfx) {
+        const rg = this.lorongMonsterRevealGfx;
+        rg.clear();
+        rg.setDepth(4 + depthOffset + 0.0004);
+
+        if (this.lorongMonsterState === 'impact') {
+          const p = this.lorongMonsterRevealProgress;
+          const peelDir = this.lorongMonsterPeelDir;
+
+          // Riak tipis di titik kontak tempat mantra mulai retak
+          if (p < 0.48) {
+            const rt = p / 0.48;
+            const easeR = 1 - Math.pow(1 - rt, 2);
+            const ringAlpha = (1 - rt) * 0.48;
+            const contactX = drawX - peelDir * 11;
+            rg.lineStyle(0.95, 0xdfc088, ringAlpha * 0.72);
+            rg.strokeEllipse(contactX, drawY - 26, 7 + easeR * 34, 10 + easeR * 46);
+            rg.lineStyle(0.55, 0xe8dfd0, ringAlpha * 0.5);
+            rg.strokeEllipse(contactX, drawY - 26, 4 + easeR * 23, 6 + easeR * 32);
+          }
+
+          // Tirai kabut mantra organik (gumpalan elips halus, bukan kotak) yang menipis & menyapu lepas
+          if (p < 0.82) {
+            const frontT = p / 0.82;
+            const leftEdge = peelDir < 0 ? drawX - 21 : drawX - 21 + frontT * 42;
+            const rightEdge = peelDir < 0 ? drawX + 21 - frontT * 42 : drawX + 21;
+            const veilW = Math.max(0, rightEdge - leftEdge);
+            const veilAlpha = (1 - frontT) * 0.24;
+            if (veilW > 2) {
+              const cxVeil = (leftEdge + rightEdge) * 0.5;
+              const lobes = 6;
+              for (let l = 0; l < lobes; l += 1) {
+                const lt = l / (lobes - 1);
+                const ly = drawY - 48 + lt * 42;
+                const sway = Math.sin(lt * 5.2 + timeSec * 8 + frontT * 4) * 2.2;
+                const lobeW = veilW * (0.85 + Math.sin(lt * Math.PI) * 0.42);
+                const lobeH = 12 + Math.sin(lt * Math.PI) * 6;
+                rg.fillStyle(0x281c22, veilAlpha * 0.85);
+                rg.fillEllipse(cxVeil + sway, ly, lobeW, lobeH);
+                rg.fillStyle(0x9a8474, veilAlpha * 0.36);
+                rg.fillEllipse(cxVeil + sway - peelDir * 1.2, ly - 1, lobeW * 0.72, lobeH * 0.65);
+              }
+            }
+            // Garis tepi kelupas bergelombang lembut berpendar emas-abu kemenyan + titik bara mikro
+            const seamX = peelDir < 0 ? rightEdge : leftEdge;
+            const seamAlpha = Math.sin(frontT * Math.PI) * 0.62;
+            const pts = 11;
+            rg.lineStyle(1.9, 0xdfc088, seamAlpha * 0.22);
+            rg.beginPath();
+            for (let seg = 0; seg <= pts; seg += 1) {
+              const st = seg / pts;
+              const sySeg = drawY - 52 + st * 49;
+              const wave =
+                Math.sin(st * Math.PI * 3.2 + timeSec * 12) * 2.4 +
+                Math.cos(st * Math.PI * 6.5 - timeSec * 8) * 1.0;
+              const sxPt = seamX + wave * Math.sin(st * Math.PI);
+              if (seg === 0) rg.moveTo(sxPt, sySeg);
+              else rg.lineTo(sxPt, sySeg);
+            }
+            rg.strokePath();
+            rg.lineStyle(0.75, 0xf2e3c2, seamAlpha * 0.72);
+            rg.beginPath();
+            for (let seg = 0; seg <= pts; seg += 1) {
+              const st = seg / pts;
+              const sySeg = drawY - 52 + st * 49;
+              const wave =
+                Math.sin(st * Math.PI * 3.2 + timeSec * 12) * 2.4 +
+                Math.cos(st * Math.PI * 6.5 - timeSec * 8) * 1.0;
+              const sxPt = seamX + wave * Math.sin(st * Math.PI);
+              if (seg === 0) rg.moveTo(sxPt, sySeg);
+              else rg.lineTo(sxPt, sySeg);
+            }
+            rg.strokePath();
+            for (let b = 1; b < pts; b += 2) {
+              const st = b / pts;
+              const sySeg = drawY - 52 + st * 49;
+              const wave =
+                Math.sin(st * Math.PI * 3.2 + timeSec * 12) * 2.4 +
+                Math.cos(st * Math.PI * 6.5 - timeSec * 8) * 1.0;
+              const sxPt = seamX + wave * Math.sin(st * Math.PI);
+              rg.fillStyle(0xfff1cf, seamAlpha * 0.8);
+              rg.fillCircle(sxPt, sySeg, 0.55);
+            }
+          }
+        }
+
+        // Serpihan halus runcing menyerupai abu kertas/kemenyan yang melayang & berputar
+        for (let i = 0; i < shardList.length; i += 1) {
+          const s = shardList[i];
+          const norm = Math.max(0, Math.min(1, s.life / s.maxLife));
+          const alpha = norm * norm * 0.78;
+          if (alpha <= 0.02) continue;
+          const cosA = Math.cos(s.angle);
+          const sinA = Math.sin(s.angle);
+          const hw = s.w * 0.5;
+          const hh = s.h * 0.5;
+          rg.fillStyle(s.color, alpha);
+          rg.beginPath();
+          rg.moveTo(s.x - hw * cosA, s.y - hw * sinA);
+          rg.lineTo(s.x + hh * sinA, s.y - hh * cosA);
+          rg.lineTo(s.x + hw * cosA, s.y + hw * sinA);
+          rg.lineTo(s.x - hh * sinA, s.y + hh * cosA);
+          rg.closePath();
+          rg.fillPath();
+        }
+
+        // Partikel debu/abu mikro lapisan depan yang halus & natural
+        for (let i = 0; i < dustList.length; i += 1) {
+          const p = dustList[i];
+          if (p.rear) continue;
+          const norm = Math.max(0, Math.min(1, p.life / p.maxLife));
+          const age = 1 - norm;
+          const fadeIn = Math.min(1, age / 0.1);
+          const fadeOut = norm * norm;
+          const alpha = fadeIn * fadeOut * p.alphaMult;
+          if (alpha <= 0.015) continue;
+          if (p.kind === 'ember') {
+            rg.fillStyle(p.color, alpha * 0.38);
+            rg.fillCircle(p.x, p.y, p.radius * 2.5);
+            rg.fillStyle(0xfff1cf, alpha * 0.95);
+            rg.fillCircle(p.x, p.y, p.radius * 0.95);
+          } else if (p.kind === 'wisp') {
+            rg.fillStyle(p.color, alpha * 0.58);
+            rg.fillEllipse(p.x, p.y, p.radius * p.stretch * 2, p.radius * 1.35);
+            rg.fillStyle(p.color, alpha);
+            rg.fillCircle(p.x, p.y, p.radius * 0.68);
+          } else if (p.kind === 'ash') {
+            const grow = 0.85 + age * 0.3;
+            const dLen = Math.min(1.6, Math.hypot(p.vx, p.vy) * 0.032) * p.stretch;
+            rg.fillStyle(p.color, alpha * 0.88);
+            rg.fillEllipse(p.x, p.y, (p.radius * 2 + dLen) * grow, p.radius * 1.5 * grow);
+          } else {
+            rg.fillStyle(p.color, alpha);
+            rg.fillCircle(p.x, p.y, p.radius * (0.9 + age * 0.25));
+          }
+        }
+      }
+
+      // Vignette ketegangan tipis saat mantra terkelupas -> stalking -> looming
+      if (this.lorongMonsterState === 'lurking') {
+        this.syncLorongVignette(0);
+      } else if (this.lorongMonsterState === 'impact') {
+        const t = this.lorongMonsterRevealProgress;
+        const peak = Math.sin(Math.min(1, t / 0.45) * Math.PI * 0.5);
+        this.syncLorongVignette(0.32 + peak * 0.52 - Math.max(0, t - 0.5) * 0.6);
+      } else if (this.lorongMonsterState === 'stalking') {
+        this.syncLorongVignette(0.5 + Math.sin(timeSec * 3.8) * 0.06);
+      } else if (this.lorongMonsterState === 'looming') {
+        this.syncLorongVignette((isAlertPlayer ? 0.68 : 0.58) + Math.sin(timeSec * 4.4) * 0.08);
+      }
+    }
+
+    startKosGirlFall(threatX = null) {
+      if (!this.kosGirlSprite || this.kosGirlState === 'falling' || this.kosGirlState === 'fallen') {
+        return;
+      }
+      this.kosGirlState = 'falling';
+      this.kosGirlFallTimer = 0;
+      this.kosGirlFallFrame = 0;
+      this.kosGirlFallJumpZ = 0;
+      this.kosGirlFallShook = false;
+      const refX = Number.isFinite(threatX) ? threatX : this.player ? this.player.x : this.kosGirlX - 1;
+      const threatOnLeft = refX <= this.kosGirlX;
+      this.kosGirlFallDir = threatOnLeft ? 1 : -1;
+      this.kosGirlSprite.setFlipX(!threatOnLeft);
+      if (this.textures.exists('kos_girl_fall')) {
+        this.kosGirlSprite.setTexture('kos_girl_fall', 0);
+        this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+      }
+    }
+
+    updateKosGirl(dt = 0) {
+      if (!this.inLorong || !this.kosGirlSprite || !this.kosGirlSprite.visible) return;
+      const depthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+      const timeSec = this.time ? this.time.now * 0.001 : 0;
+
+      // Fallback kaget oleh player hanya jika sprite monster lorong tidak tersedia
+      if (
+        !this.lorongMonsterSprite &&
+        this.kosGirlState !== 'falling' &&
+        this.kosGirlState !== 'fallen' &&
+        this.player &&
+        !this.isPlayerDying &&
+        this.textures.exists('kos_girl_fall')
+      ) {
+        const dx = Math.abs(this.player.x - this.kosGirlX);
+        const dy = Math.abs(this.playerGroundY - this.kosGirlY);
+        if (dx <= C.LORONG_GIRL_SCARE_DX && dy <= C.LORONG_GIRL_SCARE_DY) {
+          this.startKosGirlFall();
+        }
+      }
+
+      if (this.kosGirlState === 'falling' || this.kosGirlState === 'fallen') {
+        // 15 frame: F0, B0, F1, B1, F2, B2, F3, B3, F4, B4, F5, B5, F6, B6, F7
+        // Frame sela (indeks ganjil) lewat cepat agar transisi gerak mulus tanpa jeda patah
+        const fallDurations = [
+          0.11, 0.06, // F0 -> B0 (tersentak awal)
+          0.12, 0.06, // F1 -> B1 (lompat kaget -> goyah)
+          0.11, 0.06, // F2 -> B2 (kehilangan keseimbangan -> condong belakang)
+          0.13, 0.07, // F3 -> B3 (melayang jatuh -> meluncur ke lantai)
+          0.22, 0.09, // F4 -> B4 (menghantam lantai -> bangkit duduk)
+          0.66, 0.12, // F5 -> B5 (pusing -> berkedip mulai sadar)
+          0.58, 0.13, // F6 -> B6 (bingung -> mulai pucat ketakutan)
+        ];
+        const totalFallDur = 2.52;
+        const lastFallFrame = 14;
+        if (this.kosGirlState === 'falling') {
+          this.kosGirlFallTimer += dt;
+          let acc = 0;
+          let frameIdx = lastFallFrame;
+          let localT = 0;
+          for (let i = 0; i < fallDurations.length; i += 1) {
+            if (this.kosGirlFallTimer < acc + fallDurations[i]) {
+              frameIdx = i;
+              localT = (this.kosGirlFallTimer - acc) / fallDurations[i];
+              break;
+            }
+            acc += fallDurations[i];
+          }
+          if (frameIdx !== this.kosGirlFallFrame) {
+            this.kosGirlFallFrame = frameIdx;
+            if (this.textures.exists('kos_girl_fall')) {
+              this.kosGirlSprite.setTexture('kos_girl_fall', frameIdx);
+              this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+            }
+          } else if (
+            this.textures.exists('kos_girl_fall') &&
+            this.kosGirlSprite.texture.key !== 'kos_girl_fall'
+          ) {
+            this.kosGirlSprite.setTexture('kos_girl_fall', frameIdx);
+            this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+          }
+
+          let sx = S.KOS_GIRL_SCALE;
+          let sy = S.KOS_GIRL_SCALE;
+          let rotDeg = 0;
+          let jumpZ = 0;
+          let moveSpeed = 0;
+
+          if (frameIdx === 0) {
+            // F0: tersentak berhenti melihat player
+            sx = S.KOS_GIRL_SCALE * (1 + 0.012 * (1 - localT));
+            sy = S.KOS_GIRL_SCALE * (1 - 0.012 * (1 - localT));
+          } else if (frameIdx === 1) {
+            // B0: mulai terlonjak kaget
+            jumpZ = localT * 1.4;
+            sx = S.KOS_GIRL_SCALE * (1 - localT * 0.015);
+            sy = S.KOS_GIRL_SCALE * (1 + localT * 0.022);
+            moveSpeed = 9 * localT;
+          } else if (frameIdx === 2) {
+            // F1: lompat kaget kecil!
+            const pop = Math.sin(localT * Math.PI);
+            jumpZ = 1.4 + pop * 1.6;
+            sx = S.KOS_GIRL_SCALE * (0.985 - pop * 0.016);
+            sy = S.KOS_GIRL_SCALE * (1.022 + pop * 0.02);
+            moveSpeed = 9 + localT * 7;
+          } else if (frameIdx === 3) {
+            // B1: goyah kehilangan keseimbangan
+            jumpZ = 1.4 + localT * 0.35;
+            moveSpeed = 16 + localT * 10;
+          } else if (frameIdx === 4) {
+            // F2: kehilangan keseimbangan ke belakang
+            jumpZ = 1.75 + localT * 0.45;
+            moveSpeed = 26 + localT * 3;
+          } else if (frameIdx === 5) {
+            // B2: terhuyung miring ke belakang
+            jumpZ = 2.2 + localT * 1.1;
+            moveSpeed = 29 + localT * 3;
+          } else if (frameIdx === 6) {
+            // F3: puncak melayang jatuh ke belakang mengikuti gravitasi
+            jumpZ = 3.3 - localT * localT * 1.7;
+            moveSpeed = 32 - localT * 6;
+          } else if (frameIdx === 7) {
+            // B3: meluncur deras turun mendekati lantai
+            jumpZ = 1.6 * (1 - localT);
+            moveSpeed = 26 - localT * 14;
+          } else if (frameIdx === 8) {
+            // F4: menghantam lantai beton! Squash elastis halus tanpa guncangan kamera
+            const bounce = Math.exp(-localT * 6.5);
+            sx = S.KOS_GIRL_SCALE * (1 + bounce * 0.08);
+            sy = S.KOS_GIRL_SCALE * (1 - bounce * 0.085);
+            moveSpeed = 9 * (1 - localT);
+            this.kosGirlFallShook = true;
+          } else if (frameIdx === 9) {
+            // B4: memantul kecil & bangkit duduk
+            const settle = Math.sin(localT * Math.PI);
+            sx = S.KOS_GIRL_SCALE * (1 + settle * 0.014);
+            sy = S.KOS_GIRL_SCALE * (1 - settle * 0.016);
+          } else if (frameIdx === 10) {
+            // F5: pusing duduk di tanah sambil memegangi kepala
+            rotDeg = Math.sin(localT * Math.PI * 3) * 0.65 * this.kosGirlFallDir;
+          } else if (frameIdx === 11) {
+            // B5: transisi berkedip mulai sadar
+            const raw = Math.sin(timeSec * 2.6 + 1.1) * 0.5 + 0.5;
+            const breath = Math.pow(raw, 1.5);
+            sx = S.KOS_GIRL_SCALE * (1 - breath * 0.004);
+            sy = S.KOS_GIRL_SCALE * (1 + breath * 0.012);
+          } else if (frameIdx === 12) {
+            // F6: bingung melihat ke arah player
+            const raw = Math.sin(timeSec * 2.6 + 1.1) * 0.5 + 0.5;
+            const breath = Math.pow(raw, 1.5);
+            sx = S.KOS_GIRL_SCALE * (1 - breath * 0.005);
+            sy = S.KOS_GIRL_SCALE * (1 + breath * 0.015);
+          } else if (frameIdx === 13) {
+            // B6: tersadar & mulai terkejut napas cepat
+            const raw = Math.sin(timeSec * 4.2 + 0.9) * 0.5 + 0.5;
+            const pant = Math.pow(raw, 1.45);
+            sx = S.KOS_GIRL_SCALE * (1 - pant * 0.006);
+            sy = S.KOS_GIRL_SCALE * (1 + pant * 0.017);
+          } else {
+            this.kosGirlState = 'fallen';
+          }
+
+          if (dt > 0 && moveSpeed > 0) {
+            this.kosGirlX = Phaser.Math.Clamp(
+              this.kosGirlX + this.kosGirlFallDir * moveSpeed * dt,
+              C.LORONG_MIN_X + 12,
+              C.LORONG_MAX_X - 12,
+            );
+          }
+          this.kosGirlFallJumpZ = jumpZ;
+          this.kosGirlSprite.setScale(sx, sy);
+          this.kosGirlSprite.setAngle(rotDeg);
+          this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY - jumpZ);
+          this.kosGirlSprite.setDepth(4 + depthOffset);
+
+          if (this.kosGirlShadow) {
+            const groundT = frameIdx >= 8 ? 1 : frameIdx === 7 ? localT : 0;
+            const airScaleX = Math.max(0.32, 18 / 48 - jumpZ * 0.018);
+            const airScaleY = Math.max(0.24, 0.34 - jumpZ * 0.012);
+            const shScaleX = Phaser.Math.Linear(airScaleX, 28 / 48, groundT);
+            const shScaleY = Phaser.Math.Linear(airScaleY, 0.4, groundT);
+            const shAlpha = Phaser.Math.Linear(0.62, 0.76, groundT);
+            this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale(shScaleX, shScaleY);
+            this.kosGirlShadow.setAlpha(shAlpha);
+            this.kosGirlShadow.setDepth(3 + depthOffset);
+          }
+
+          if (this.kosGirlFallTimer >= totalFallDur) {
+            this.kosGirlState = 'fallen';
+            this.kosGirlFallFrame = lastFallFrame;
+            this.kosGirlFallJumpZ = 0;
+          }
+          return;
+        }
+
+        // State akhir 'fallen' (frame 14): gemetar ketakutan & napas pendek gugup
+        if (
+          this.textures.exists('kos_girl_fall') &&
+          (this.kosGirlSprite.texture.key !== 'kos_girl_fall' ||
+            String(this.kosGirlSprite.frame.name) !== String(lastFallFrame))
+        ) {
+          this.kosGirlSprite.setTexture('kos_girl_fall', lastFallFrame);
+          this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+        }
+        const burst = Math.sin(timeSec * 3.8) > -0.25 ? 1 : 0.25;
+        const shiverX = Math.sin(timeSec * 44) * 0.52 * burst;
+        const raw = Math.sin(timeSec * 5.2 + 0.8) * 0.5 + 0.5;
+        const pant = Math.pow(raw, 1.4);
+        this.kosGirlSprite.setScale(
+          S.KOS_GIRL_SCALE * (1 - pant * 0.008),
+          S.KOS_GIRL_SCALE * (1 + pant * 0.02),
+        );
+        this.kosGirlSprite.setAngle(0);
+        this.kosGirlSprite.setPosition(this.kosGirlX + shiverX, this.kosGirlY);
+        this.kosGirlSprite.setDepth(4 + depthOffset);
+        if (this.kosGirlShadow) {
+          this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+          this.kosGirlShadow.setScale(28 / 48, 0.4);
+          this.kosGirlShadow.setAlpha(0.76);
+          this.kosGirlShadow.setDepth(3 + depthOffset);
+        }
+        // Picu cutscene penyelamatan setelah cewek jatuh & debu mantra sempat terlihat
+        if (
+          dt > 0 &&
+          !this.lorongCutscenePlayed &&
+          PG.cutscene &&
+          PG.cutscene.playLorongCutscene &&
+          !PG.cutscene.isActive() &&
+          (!PG.dialogue || !PG.dialogue.isActive())
+        ) {
+          this.lorongCutsceneDelayTimer += dt;
+          if (this.lorongCutsceneDelayTimer >= 0.65) {
+            this.lorongCutscenePlayed = true;
+            this.stopPlayerMotionAndActions();
+            PG.cutscene.playLorongCutscene(() => {
+              this.stopPlayerMotionAndActions();
+              this.lorongFocusActive = false;
+              this.lorongFocusZoom = 1;
+              // Posisi akhir sesuai Panel 6: cewek aman di belakang MC, MC berdiri menghadang monster
+              this.kosGirlX = 122;
+              this.kosGirlY = C.LORONG_GIRL_Y;
+              this.kosGirlSprite?.setFlipX(true);
+              this.lorongMonsterX = 292;
+              this.lorongMonsterY = C.LORONG_MONSTER_Y;
+              this.lorongMonsterState = 'looming';
+              this.lorongMonsterStateTimer = 0;
+              this.lorongMonsterAlpha = 1;
+              this.lorongMonsterRevealProgress = 1;
+              this.lorongMonsterFacing = -1;
+              this.lorongMonsterSprite?.clearTint();
+              if (this.player) {
+                const targetPx = 178;
+                const targetPy = 206;
+                const dx = targetPx - this.player.x;
+                const newY = targetPy - (this.playerJumpZ || 0);
+                const dy = newY - this.player.y;
+                this.player.x = targetPx;
+                this.playerGroundY = targetPy;
+                this.player.y = newY;
+                if (this.player.body) {
+                  this.player.body.x += dx;
+                  this.player.body.prev.x += dx;
+                  this.player.body.y += dy;
+                  this.player.body.prev.y += dy;
+                }
+                this.facing = 1;
+              }
+              this.updateCamera(0, true);
+              const stageEl = document.getElementById('game-stage');
+              if (stageEl) stageEl.focus({ preventScroll: true });
+            });
+          }
+        }
+        return;
+      }
+
+      if (!this.kosGirlArrived) {
+        if (dt > 0) {
+          // Irama langkah berat & lelah: berhenti sejenak saat tumpuan (frame 1 & 5), menyeret di passing
+          const stepSpeedWeights = [1.05, 0.58, 0.92, 1.12, 1.05, 0.54, 0.9, 1.1];
+          const weight = stepSpeedWeights[this.kosGirlWalkFrame % stepSpeedWeights.length] || 1;
+          this.kosGirlX -= C.LORONG_GIRL_SPEED * weight * dt;
+          this.kosGirlWalkPos += dt * 3.8;
+          const nextFrame = Math.floor(this.kosGirlWalkPos) % S.KOS_GIRL_FRAME_COUNT;
+          if (nextFrame !== this.kosGirlWalkFrame) {
+            this.kosGirlWalkFrame = nextFrame;
+            this.kosGirlSprite.setFrame(nextFrame);
+          }
+        }
+        if (this.kosGirlX <= C.LORONG_GIRL_TARGET_X) {
+          this.kosGirlX = C.LORONG_GIRL_TARGET_X;
+          this.kosGirlArrived = true;
+          this.kosGirlState = 'idle';
+          this.kosGirlWalkFrame = 0;
+          if (this.textures.exists('kos_girl_idle')) {
+            this.kosGirlSprite.setTexture('kos_girl_idle');
+          } else {
+            this.kosGirlSprite.setFrame(0);
+          }
+        } else {
+          this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+        }
+      }
+      if (this.kosGirlArrived) {
+        if (
+          this.textures.exists('kos_girl_idle') &&
+          this.kosGirlSprite.texture.key !== 'kos_girl_idle'
+        ) {
+          this.kosGirlSprite.setTexture('kos_girl_idle');
+        }
+        const raw = Math.sin(timeSec * 2.3 + 1.9) * 0.5 + 0.5;
+        const breath = Math.pow(raw, 1.6);
+        this.kosGirlSprite.setScale(
+          S.KOS_GIRL_SCALE * (1 - breath * 0.007),
+          S.KOS_GIRL_SCALE * (1 + breath * 0.024),
+        );
+      }
+      this.kosGirlSprite.setAngle(0);
+      this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+      this.kosGirlSprite.setDepth(4 + depthOffset);
+      if (this.kosGirlShadow) {
+        this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+        this.kosGirlShadow.setScale(18 / 48, 0.34);
+        this.kosGirlShadow.setAlpha(0.68);
+        this.kosGirlShadow.setDepth(3 + depthOffset);
+      }
+    }
+
+    ensureLorongExitEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.lorongExitEl && this.lorongExitEl.parentNode === stageEl) {
+        return this.lorongExitEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'interact-prompt lorong-exit-prompt';
+      btn.innerHTML =
+        '<span class="interact-prompt__key">E</span><span class="interact-prompt__label">KELUAR</span><span class="interact-prompt__arrow" aria-hidden="true">▸</span>';
+      btn.hidden = true;
+      btn.addEventListener('pointerdown', (event) => {
+        if (!this.isAtLorongExitEdge()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.exitLorongToKompleks();
+      });
+      stageEl.appendChild(btn);
+      this.lorongExitEl = btn;
+      return btn;
+    }
+
+    isAtLorongExitEdge() {
+      if (!this.inLorong || !this.player) return false;
+      return this.player.x <= C.LORONG_EXIT_TRIGGER_X;
+    }
+
+    syncLorongExitPrompt() {
+      const canShow = Boolean(
+        this.inLorong &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isExitingLorong &&
+          !this.lorongFocusActive &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+      if (!canShow) {
+        if (this.lorongExitEl && !this.lorongExitEl.hidden) {
+          this.lorongExitEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureLorongExitEl();
+      if (!el) return;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.LORONG_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (C.LORONG_EXIT_X - camX) * zoom + safeW * 0.5;
+      const screenY = (C.LORONG_EXIT_PROMPT_Y - camY) * zoom + safeH * 0.5;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      const isNear = this.isAtLorongExitEdge();
+      el.classList.toggle('is-near', isNear);
+      el.setAttribute('aria-disabled', isNear ? 'false' : 'true');
+      el.hidden = false;
+    }
+
+    tryExitLorong() {
+      if (!this.inLorong || this.isExitingLorong) return false;
+      if (PG.dialogue && PG.dialogue.isActive()) return false;
+      if (!this.isAtLorongExitEdge()) return false;
+      this.exitLorongToKompleks();
+      return true;
+    }
+
+    exitLorongToKompleks() {
+      if (!this.inLorong || this.isExitingLorong) return;
+      this.isExitingLorong = true;
+      if (this.lorongExitEl) this.lorongExitEl.hidden = true;
+      this.stopPlayerMotionAndActions();
+      const fade = this.ensureBedroomFadeEl();
+      if (fade) fade.classList.add('is-active');
+      window.setTimeout(() => {
+        if (!this.sys || !this.sys.isActive()) return;
+        this.inLorong = false;
+        this.inKompleks = true;
+        this.isExitingLorong = false;
+        this.isExitingKompleks = false;
+        this.playerGroundY = 212;
+        this.playerJumpZ = 0;
+        this.playerJumpVz = 0;
+        this.facing = 1;
+        this.player.setPosition(C.KOMPLEKS_LORONG_X, this.playerGroundY);
+        this.player.setVelocity(0, 0);
+        this.playerStartX = this.player.x;
+        this.setCityEntitiesVisible(false);
+        this.syncVendorVisibility();
+        this.syncBaksoCustomerVisibility();
+        this.syncSatpamVisibility();
+        this.syncBengkelMechanicVisibility();
+        this.syncUstadVisibility();
+        this.syncKosGirlVisibility(false);
+        this.syncLocationButtonLabel();
+        if (this.applyLocation) this.applyLocation();
+        this.updateCamera(0, true);
+        this.syncActiveFormSprite(0, true, 0);
+        PG.hud.syncHud();
+        if (fade) fade.classList.remove('is-active');
+        if (this.showNotice) this.showNotice('Perumahan — Malam Hari');
+      }, 400);
+    }
+
     ensureKompleksExitEl() {
       const stageEl = document.getElementById('game-stage');
       if (!stageEl) return null;
@@ -5212,6 +6906,7 @@
           this.isPlaying &&
           !this.isPaused &&
           !this.isExitingKompleks &&
+          !this.kompleksPosterPopupOpen &&
           !(PG.dialogue && PG.dialogue.isActive()),
       );
       if (!canShow) {
@@ -5282,6 +6977,7 @@
           this.isPlaying &&
           !this.isPaused &&
           !this.isExitingKompleks &&
+          !this.kompleksPosterPopupOpen &&
           !(PG.dialogue && PG.dialogue.isActive()),
       );
       if (!canShow) {
@@ -5324,6 +7020,8 @@
       this.isExitingKompleks = true;
       if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      this.hideKompleksPosterUi();
       this.stopPlayerMotionAndActions();
       if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('door');
       const fade = this.ensureBedroomFadeEl();
@@ -5515,6 +7213,7 @@
       if (resetProximity) {
         this.udinBubbleNearPlayer = false;
         this.udinBubbleCooldownTimer = 0;
+        this.wasUstadScoldingUdin = false;
       }
     }
 
@@ -5571,6 +7270,43 @@
       return lines[nextIdx];
     }
 
+    pickUdinCounterLine() {
+      const lines = [
+        'Santai aja, Tad. Pahala nggak diukur dari seberapa kenceng ngomel.',
+        'Saya makan bakso pakai duit sendiri, Tad. Yang penting bukan makan hak orang.',
+        'Urusi dulu niat nikah tiga itu, Tad. Jangan saya terus yang diceramahin.',
+        'Dosa saya urusan saya sama Tuhan, Tad. Sampean nggak perlu merangkap panitia.',
+        'Kritis dikit dibilang kurang iman... giliran dikritik balik malah bawa-bawa dalil.',
+      ];
+      if (!Array.isArray(this.udinCounterBag) || this.udinCounterBag.length === 0) {
+        const bag = [];
+        for (let i = 0; i < lines.length; i += 1) bag.push(i);
+        for (let i = bag.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = bag[i];
+          bag[i] = bag[j];
+          bag[j] = tmp;
+        }
+        if (bag.length > 1 && bag[bag.length - 1] === this.udinCounterLastIndex) {
+          const tmp = bag[0];
+          bag[0] = bag[bag.length - 1];
+          bag[bag.length - 1] = tmp;
+        }
+        this.udinCounterBag = bag;
+      }
+      const nextIdx = this.udinCounterBag.pop();
+      this.udinCounterLastIndex = nextIdx;
+      return lines[nextIdx];
+    }
+
+    isUstadScoldingUdin() {
+      return Boolean(
+        this.ustadBubbleTimer > 0 &&
+        this.ustadBubbleSource === 'npc' &&
+        this.ustadBubbleTargetNpc === 'udin',
+      );
+    }
+
     checkUdinPlayerPassBy(dt = 0) {
       if (!this.baksoCustomerSprite || !this.inKompleks || !this.baksoCustomerSprite.visible) {
         this.udinBubbleNearPlayer = false;
@@ -5583,8 +7319,10 @@
       const exitDx = 76;
       if (!this.udinBubbleNearPlayer && dx <= enterDx) {
         this.udinBubbleNearPlayer = true;
-        this.udinBubbleCooldownTimer = 0;
-        this.showUdinBubble(this.pickUdinChatLine(), 6.0);
+        if (this.udinBubbleTimer <= 0) {
+          this.udinBubbleCooldownTimer = 0;
+          this.showUdinBubble(this.pickUdinChatLine(), 6.0);
+        }
       } else if (this.udinBubbleNearPlayer && dx >= exitDx) {
         this.udinBubbleNearPlayer = false;
         this.udinBubbleCooldownTimer = 0;
@@ -5615,7 +7353,27 @@
         }
         return;
       }
-      if (dt > 0) {
+      if (this.isUstadScoldingUdin()) {
+        this.wasUstadScoldingUdin = true;
+        if (this.udinBubbleTimer > 0 || (this.udinBubbleEl && !this.udinBubbleEl.hidden)) {
+          this.hideUdinBubble(false);
+        }
+        if (this.player) {
+          const dx = Math.abs(this.player.x - this.baksoCustomerSprite.x);
+          if (!this.udinBubbleNearPlayer && dx <= 42) {
+            this.udinBubbleNearPlayer = true;
+          } else if (this.udinBubbleNearPlayer && dx >= 76) {
+            this.udinBubbleNearPlayer = false;
+            this.udinBubbleCooldownTimer = 0;
+          }
+        }
+        return;
+      }
+      if (this.wasUstadScoldingUdin) {
+        this.wasUstadScoldingUdin = false;
+        this.udinBubbleCooldownTimer = 0;
+        this.showUdinBubble(this.pickUdinCounterLine(), 6.0);
+      } else if (dt > 0) {
         this.checkUdinPlayerPassBy(dt);
       }
       if (this.udinBubbleTimer <= 0 || !this.udinBubbleText) {
@@ -5798,7 +7556,8 @@
           !(PG.cutscene && PG.cutscene.isActive()) &&
           !(PG.dialogue && PG.dialogue.isActive()) &&
           this.ustadSprite &&
-          this.ustadSprite.visible,
+          this.ustadSprite.visible &&
+          !(this.ustadBubbleTimer > 0 && this.ustadBubbleText),
       );
     }
 
@@ -5897,6 +7656,7 @@
       this.ustadBubbleTimer = 0;
       this.ustadBubbleText = '';
       this.ustadBubbleSource = '';
+      this.ustadBubbleTargetNpc = '';
       if (this.ustadBubbleEl) {
         this.ustadBubbleEl.hidden = true;
         this.ustadBubbleEl.classList.remove('is-fading');
@@ -5907,10 +7667,14 @@
       }
     }
 
-    showUstadBubble(text, duration, source = 'npc') {
+    showUstadBubble(text, duration, source = 'npc', targetNpc = '') {
       this.ustadBubbleText = text;
       this.ustadBubbleTimer = duration;
       this.ustadBubbleSource = source;
+      this.ustadBubbleTargetNpc = targetNpc;
+      if (this.ustadTalkEl && !this.ustadTalkEl.hidden) {
+        this.ustadTalkEl.hidden = true;
+      }
       const el = this.ensureUstadBubbleEl();
       if (el) {
         const textEl = el.querySelector('.npc-grumble-bubble__text');
@@ -6039,7 +7803,7 @@
           this.ustadSoloTalkTimer = 3.0;
           this.ustadSprite.setFlipX(npc.sprite.x >= ustadX);
           this.setUstadIdlePose();
-          this.showUstadBubble(this.pickUstadGrumbleLine(npc.id), 6.0, 'npc');
+          this.showUstadBubble(this.pickUstadGrumbleLine(npc.id), 6.0, 'npc', npc.id);
           break;
         } else if (wasNear && dx >= exitDx) {
           delete this.ustadBubbleNearNpcs[npc.id];
@@ -6860,6 +8624,8 @@
       this.isExitingKompleks = true;
       if (this.kompleksHomeEl) this.kompleksHomeEl.hidden = true;
       if (this.kompleksExitEl) this.kompleksExitEl.hidden = true;
+      if (this.kompleksLorongEl) this.kompleksLorongEl.hidden = true;
+      this.hideKompleksPosterUi();
       this.stopPlayerMotionAndActions();
       const fade = this.ensureBedroomFadeEl();
       if (fade) fade.classList.add('is-active');
@@ -7485,7 +9251,7 @@
     }
 
     updateMotorcycle(dt, timeSec = 0) {
-      if (!this.motorcycleSprite || this.inBedroom || this.inKompleks) return;
+      if (!this.motorcycleSprite || this.inBedroom || this.inKompleks || this.inLorong) return;
       if (!this.motorcycleTriggered) {
         const distPx = this.player.x - this.playerStartX;
         const triggerPx = C.MOTORCYCLE_TRIGGER_METERS * C.PIXELS_PER_METER;
@@ -8128,6 +9894,55 @@
         return;
       }
 
+      // Saat masuk lorong & berjalan ~5m ke kanan: hentikan gerakan player dan fokus kamera ke cewek & monster
+      if (
+        this.inLorong &&
+        !controlLocked &&
+        !this.isPlayerDying &&
+        !this.lorongEventTriggered &&
+        !this.lorongCutscenePlayed &&
+        this.player &&
+        this.player.x >= C.LORONG_EVENT_TRIGGER_X
+      ) {
+        this.lorongEventTriggered = true;
+        this.lorongFocusActive = true;
+        this.facing = 1;
+        this.stopPlayerMotionAndActions();
+      }
+
+      if (this.inLorong && this.lorongFocusActive && !controlLocked) {
+        this.player.setVelocity(0, 0);
+        this.playerVy = 0;
+        this.facing = 1;
+        if (this.playerJumpZ > 0 || this.playerJumpVz > 0) {
+          this.playerJumpVz -= C.GRAVITY_Y * dt;
+          this.playerJumpZ += this.playerJumpVz * dt;
+          if (this.playerJumpZ <= 0) {
+            this.playerJumpZ = 0;
+            this.playerJumpVz = 0;
+          }
+        }
+        this.player.y = this.playerGroundY - this.playerJumpZ;
+        const onGround = this.playerJumpZ <= 0.5;
+        this.syncActiveFormSprite(timeSec, onGround, 0, false);
+        const playerDepthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
+        const activeSprite = this.getActiveDisplaySprite();
+        if (activeSprite) {
+          activeSprite.setDepth(4 + playerDepthOffset);
+          activeSprite.setAlpha(1);
+        }
+        const shadowScale = Math.max(0.45, 1 - this.playerJumpZ / 95);
+        this.playerShadow.setPosition(this.player.x, this.playerGroundY - 0.8);
+        this.playerShadow.setDepth(3 + playerDepthOffset);
+        this.playerShadow.setScale((34 * shadowScale) / 48, 0.42 * shadowScale);
+        this.playerShadow.setAlpha(0.86 * shadowScale);
+        this.updateCamera(dt);
+        this.syncLorongExitPrompt();
+        this.updateKosGirl(dt);
+        this.updateLorongMonster(dt);
+        return;
+      }
+
       if (controlLocked) {
         this.player.setVelocity(0, 0);
         this.playerVy = 0;
@@ -8154,7 +9969,7 @@
         this.playerShadow.setScale((34 * shadowScale) / 48, 0.42 * shadowScale);
         this.playerShadow.setAlpha(0.86 * shadowScale);
         this.updateCamera(dt);
-        if (this.inBedroom || this.inKompleks) {
+        if (this.inBedroom || this.inKompleks || this.inLorong) {
           if (this.teleportInvulnTimer > 0) {
             this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
           }
@@ -8162,8 +9977,14 @@
             this.syncBedroomDoorPrompt();
             this.syncBedroomGalonPrompt();
             this.syncBedroomRadioIndicator();
+          } else if (this.inLorong) {
+            this.syncLorongExitPrompt();
+            this.updateKosGirl(0);
+            this.updateLorongMonster(0);
           } else {
             this.syncKompleksHomePrompt();
+            this.syncKompleksLorongPrompt();
+            this.syncKompleksPosterIndicator();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
             this.syncBaksoCustomerAnim(0);
@@ -8238,13 +10059,19 @@
         this.playerVy = 0;
         this.updateKnightTeleport(dt);
         this.updateCamera(dt);
-        if (this.inBedroom || this.inKompleks) {
+        if (this.inBedroom || this.inKompleks || this.inLorong) {
           if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
             this.syncBedroomGalonPrompt();
             this.syncBedroomRadioIndicator();
+          } else if (this.inLorong) {
+            this.syncLorongExitPrompt();
+            this.updateKosGirl(dt);
+            this.updateLorongMonster(dt);
           } else {
             this.syncKompleksHomePrompt();
+            this.syncKompleksLorongPrompt();
+            this.syncKompleksPosterIndicator();
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(dt);
             this.syncBaksoCustomerAnim(dt);
@@ -8457,14 +10284,18 @@
       this.playerVy = vy;
       const walkMinY = this.inBedroom
         ? C.BEDROOM_MIN_Y
-        : this.inKompleks
-          ? C.KOMPLEKS_MIN_Y
-          : C.ROAD_MIN_Y;
+        : this.inLorong
+          ? C.LORONG_MIN_Y
+          : this.inKompleks
+            ? C.KOMPLEKS_MIN_Y
+            : C.ROAD_MIN_Y;
       const walkMaxY = this.inBedroom
         ? C.BEDROOM_MAX_Y
-        : this.inKompleks
-          ? C.KOMPLEKS_MAX_Y
-          : C.ROAD_MAX_Y;
+        : this.inLorong
+          ? C.LORONG_MAX_Y
+          : this.inKompleks
+            ? C.KOMPLEKS_MAX_Y
+            : C.ROAD_MAX_Y;
       const prevX = this.player.x;
       const rawNextX = prevX + vx * dt;
       const prevPlayerGroundY = this.playerGroundY;
@@ -8568,6 +10399,31 @@
         }
         if (nextX !== prevX) {
           this.player.setX(nextX);
+        }
+      } else if (!this.isPlayerDying && this.inLorong) {
+        const resolved = this.resolveCharacterCollision(
+          rawNextX,
+          this.playerGroundY,
+          8.5,
+          4.5,
+          'player',
+          vx > 0 ? 1 : vx < 0 ? -1 : 0,
+        );
+        const nextX = Phaser.Math.Clamp(resolved.x, C.LORONG_MIN_X, C.LORONG_MAX_X);
+        this.playerGroundY = Phaser.Math.Clamp(resolved.y, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+        if (
+          (rawNextX <= C.LORONG_MIN_X && vx < 0) ||
+          (rawNextX >= C.LORONG_MAX_X && vx > 0)
+        ) {
+          vx = 0;
+        }
+        if (nextX !== prevX) {
+          const dx = nextX - prevX;
+          this.player.setX(nextX);
+          if (this.player.body) {
+            this.player.body.x += dx;
+            this.player.body.prev.x += dx;
+          }
         }
       } else if (!this.isPlayerDying && this.inKompleks) {
         const resolved = this.resolveCharacterCollision(
@@ -8705,7 +10561,7 @@
       // Menembak / menyerang
       const freshShootTap = shootHeld && !this.prevShootHeld;
       this.prevShootHeld = shootHeld;
-      if (this.inBedroom || this.inKompleks) {
+      if (this.inBedroom || this.inKompleks || this.inLorong) {
         this.knightPunchBuffered = false;
       } else if (this.isDashing) {
         this.knightPunchBuffered = false;
@@ -8800,6 +10656,9 @@
       if (this.isTeleportAiming) {
         this.updateKnightTeleportAim(timeSec);
       }
+      if (this.humanTeleportWeaponActive && this.updateHumanTeleportWeapon) {
+        this.updateHumanTeleportWeapon(dt, timeSec);
+      }
       if (this.isPistolAiming) {
         this.updatePistolAim(timeSec);
       }
@@ -8860,7 +10719,7 @@
         bullet.setData('prevY', bullet.y);
       }
 
-      if (this.inBedroom || this.inKompleks) {
+      if (this.inBedroom || this.inKompleks || this.inLorong) {
         if (this.teleportInvulnTimer > 0) {
           this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
         }
@@ -8884,8 +10743,14 @@
           this.syncBedroomDoorPrompt();
           this.syncBedroomGalonPrompt();
           this.syncBedroomRadioIndicator();
+        } else if (this.inLorong) {
+          this.syncLorongExitPrompt();
+          this.updateKosGirl(dt);
+          this.updateLorongMonster(dt);
         } else {
           this.syncKompleksHomePrompt();
+          this.syncKompleksLorongPrompt();
+          this.syncKompleksPosterIndicator();
           this.syncKompleksExitPrompt();
           this.syncVendorTalkIndicator(dt);
           this.syncBaksoCustomerAnim(dt);

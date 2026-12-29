@@ -8,6 +8,9 @@
   const KOSAN_COMIC_SRC = 'assets/cutscenes/kosan-comic.jpg';
   const KOSAN_IMG_W = 1498;
   const KOSAN_IMG_H = 2000;
+  const LORONG_COMIC_SRC = 'assets/cutscenes/lorong-comic.jpg';
+  const LORONG_IMG_W = 1500;
+  const LORONG_IMG_H = 2000;
   const EXIT_MS = 420;
 
   // Tiap panel dipotong langsung dari 1 gambar komik dengan polygon presisi
@@ -300,6 +303,87 @@
     },
   ];
 
+  const LORONG_SCENES = [
+    {
+      id: 'lorong-scream',
+      duration: 3000,
+      anim: 'wide-push',
+      accent: 'rgba(130, 155, 220, 0.36)',
+      pts: [
+        [71, 71],
+        [1428, 71],
+        [1428, 540],
+        [71, 540],
+      ],
+      sfx: 'lorong-shock',
+    },
+    {
+      id: 'lorong-mc-worry',
+      duration: 2550,
+      anim: 'slam-left',
+      accent: 'rgba(255, 168, 92, 0.42)',
+      pts: [
+        [71, 566],
+        [797, 566],
+        [709, 982],
+        [71, 982],
+      ],
+      sfx: 'tension-tick',
+    },
+    {
+      id: 'lorong-teleport',
+      duration: 2200,
+      anim: 'cut-right',
+      accent: 'rgba(235, 48, 64, 0.56)',
+      pts: [
+        [812, 566],
+        [1428, 566],
+        [1428, 982],
+        [726, 982],
+      ],
+      sfx: 'lorong-teleport',
+    },
+    {
+      id: 'lorong-rescue',
+      duration: 2500,
+      anim: 'snap-left',
+      accent: 'rgba(235, 58, 70, 0.5)',
+      pts: [
+        [71, 1007],
+        [814, 1007],
+        [712, 1410],
+        [71, 1410],
+      ],
+      sfx: 'lorong-rescue',
+    },
+    {
+      id: 'lorong-safe-drop',
+      duration: 2500,
+      anim: 'cut-right',
+      accent: 'rgba(140, 175, 220, 0.36)',
+      pts: [
+        [832, 1007],
+        [1428, 1007],
+        [1428, 1410],
+        [729, 1410],
+      ],
+      sfx: 'footsteps',
+    },
+    {
+      id: 'lorong-standoff',
+      duration: 3300,
+      anim: 'crimson-climax',
+      accent: 'rgba(255, 52, 48, 0.48)',
+      pts: [
+        [71, 1435],
+        [1428, 1435],
+        [1428, 1928],
+        [71, 1928],
+      ],
+      sfx: 'climax-boom',
+    },
+  ];
+
   const CUTSCENE_DEFS = {
     begal: {
       src: BEGAL_COMIC_SRC,
@@ -314,6 +398,12 @@
       bgm: 'intro',
       introSlides: KOSAN_INTRO_SLIDES,
       scenes: prepareScenes(KOSAN_SCENES, KOSAN_IMG_W, KOSAN_IMG_H),
+    },
+    lorong: {
+      src: LORONG_COMIC_SRC,
+      label: 'Cutscene Lorong Kosan',
+      alt: 'Adegan komik penyelamatan di lorong kosan',
+      scenes: prepareScenes(LORONG_SCENES, LORONG_IMG_W, LORONG_IMG_H),
     },
   };
 
@@ -423,6 +513,25 @@
     } else if (sfx === 'impact-sharp') {
       audio.playTone(185, 0.22, 'sawtooth', 0.07, 48);
       audio.playNoiseBurst(0.13, 0.08, 1380);
+    } else if (sfx === 'lorong-shock') {
+      audio.playTone(108, 0.62, 'triangle', 0.065, 48);
+      audio.playNoiseBurst(0.24, 0.048, 860);
+      const id = setTimeout(() => {
+        if (!active || exiting) return;
+        audio.playTone(290, 0.28, 'sine', 0.036, 170);
+      }, 320);
+      sfxTimers.push(id);
+    } else if (sfx === 'lorong-teleport') {
+      if (audio.playSfx) audio.playSfx('teleport');
+      audio.playNoiseBurst(0.18, 0.06, 1850);
+    } else if (sfx === 'lorong-rescue') {
+      audio.playNoiseBurst(0.16, 0.07, 1520);
+      audio.playTone(220, 0.16, 'sawtooth', 0.06, 62);
+      const id = setTimeout(() => {
+        if (!active || exiting) return;
+        audio.playNoiseBurst(0.1, 0.055, 620);
+      }, 240);
+      sfxTimers.push(id);
     } else if (sfx === 'climax-boom') {
       audio.playTone(86, 0.9, 'sawtooth', 0.09, 28);
       audio.playTone(54, 1.15, 'triangle', 0.095, 24);
@@ -841,6 +950,10 @@
     return playCutscene('kosan', onComplete, options);
   }
 
+  function playLorongCutscene(onComplete, options) {
+    return playCutscene('lorong', onComplete, options);
+  }
+
   function advance() {
     if (!active || exiting) return;
     if (introActive) {
@@ -894,6 +1007,7 @@
     isActive,
     playBegalCutscene,
     playKosanCutscene,
+    playLorongCutscene,
     advance,
     skip,
     reset,

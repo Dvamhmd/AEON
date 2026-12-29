@@ -17,9 +17,11 @@
       if (this.bgLayerEl && this.bgLayerEl.parentNode === stageEl && this.bgCityBandEl && this.bgRoadBandEl) {
         const loc = this.inBedroom
           ? 'bedroom'
-          : this.inKompleks
-            ? 'kompleks'
-            : (PG.state && PG.state.location) || 'city';
+          : this.inLorong
+            ? 'lorong'
+            : this.inKompleks
+              ? 'kompleks'
+              : (PG.state && PG.state.location) || 'city';
         if (this.bgLayerEl.dataset.location !== loc) {
           this.bgLayerEl.dataset.location = loc;
         }
@@ -83,22 +85,55 @@
         layer.appendChild(kompleksExtImg);
       }
 
+      let kompleksPosterImg = layer.querySelector('.bg-kompleks-poster-img');
+      if (!kompleksPosterImg) {
+        kompleksPosterImg = document.createElement('img');
+        kompleksPosterImg.className = 'bg-kompleks-poster-img';
+        kompleksPosterImg.src = 'assets/bg/poster-hilang.png';
+        kompleksPosterImg.alt = '';
+        kompleksPosterImg.draggable = false;
+        layer.appendChild(kompleksPosterImg);
+      }
+
+      let kompleksLorongDark = layer.querySelector('.bg-kompleks-lorong-dark');
+      if (!kompleksLorongDark) {
+        kompleksLorongDark = document.createElement('div');
+        kompleksLorongDark.className = 'bg-kompleks-lorong-dark';
+        kompleksLorongDark.setAttribute('aria-hidden', 'true');
+        layer.appendChild(kompleksLorongDark);
+      }
+
+      let lorongImg = layer.querySelector('.bg-lorong-img');
+      if (!lorongImg) {
+        lorongImg = document.createElement('img');
+        lorongImg.className = 'bg-lorong-img';
+        lorongImg.src = 'assets/bg/bg-lorong.jpg';
+        lorongImg.alt = '';
+        lorongImg.draggable = false;
+        layer.appendChild(lorongImg);
+      }
+
       this.bgLayerEl = layer;
       this.bgLayerEl.dataset.location = this.inBedroom
         ? 'bedroom'
-        : this.inKompleks
-          ? 'kompleks'
-          : (PG.state && PG.state.location) || 'city';
+        : this.inLorong
+          ? 'lorong'
+          : this.inKompleks
+            ? 'kompleks'
+            : (PG.state && PG.state.location) || 'city';
       this.bgCityBandEl = cityBand;
       this.bgRoadBandEl = roadBand;
       this.bgBedroomImgEl = bedroomImg;
       this.bgKompleksImgEl = kompleksImg;
       this.bgKompleksExtImgEl = kompleksExtImg;
+      this.bgKompleksPosterImgEl = kompleksPosterImg;
+      this.bgKompleksLorongDarkEl = kompleksLorongDark;
+      this.bgLorongImgEl = lorongImg;
       this.bgCityTiles = Array.from(cityBand.querySelectorAll('.bg-tile'));
       this.bgRoadTiles = Array.from(roadBand.querySelectorAll('.bg-tile'));
       if (!this.bgPreloaded) {
         this.bgPreloaded = true;
-        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
+        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/bg-lorong.jpg', 'assets/bg/poster-hilang.png', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
           const img = new Image();
           img.src = src;
         });
@@ -111,6 +146,9 @@
       if (this.inBedroom) {
         return Math.max(baseZoom, safeW / C.BEDROOM_WORLD_W);
       }
+      if (this.inLorong) {
+        return Math.max(baseZoom, safeW / C.LORONG_WORLD_W);
+      }
       if (this.inKompleks) {
         return Math.max(baseZoom, safeW / C.KOMPLEKS_WORLD_W);
       }
@@ -122,9 +160,11 @@
       if (!layer) return;
       layer.dataset.location = this.inBedroom
         ? 'bedroom'
-        : this.inKompleks
-          ? 'kompleks'
-          : (PG.state && PG.state.location) || 'city';
+        : this.inLorong
+          ? 'lorong'
+          : this.inKompleks
+            ? 'kompleks'
+            : (PG.state && PG.state.location) || 'city';
       const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const targetZoom = this.getActiveCameraZoom(safeW, safeH);
@@ -162,13 +202,15 @@
       }
     },
 
-    updateScrollingBackground(forcedLeftCss, forcedTopCss) {
+    updateScrollingBackground(forcedLeftCss, forcedTopCss, forcedZoom) {
       const layer = this.ensureScrollingBackground();
       if (!layer) return;
 
       const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
-      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const zoom = Number.isFinite(forcedZoom)
+        ? forcedZoom
+        : this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const tileW = Math.max(1, Math.round(safeH * (2000 / 1125)));
       const worldLeftCss = Number.isFinite(forcedLeftCss)
         ? forcedLeftCss
@@ -190,6 +232,17 @@
         return;
       }
 
+      if (this.inLorong && this.bgLorongImgEl) {
+        const roomW = Math.round(C.LORONG_WORLD_W * zoom);
+        const roomH = Math.round(C.BASE_HEIGHT * zoom);
+        const left = -worldLeftCss || 0;
+        const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
+        this.bgLorongImgEl.style.width = `${roomW}px`;
+        this.bgLorongImgEl.style.height = `${roomH}px`;
+        this.bgLorongImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        return;
+      }
+
       if (this.inKompleks && this.bgKompleksImgEl) {
         const segW = Math.round(C.KOMPLEKS_SEG_W * zoom);
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
@@ -202,6 +255,24 @@
           this.bgKompleksExtImgEl.style.width = `${segW}px`;
           this.bgKompleksExtImgEl.style.height = `${roomH}px`;
           this.bgKompleksExtImgEl.style.transform = `translate3d(${left + segW}px, ${top}px, 0)`;
+        }
+        if (this.bgKompleksPosterImgEl) {
+          const posterW = (18 / 2000) * segW;
+          const posterH = (23.5 / 562) * roomH;
+          const posterX = left + segW + (1137.5 / 2000) * segW - posterW * 0.5;
+          const posterY = top + (389 / 562) * roomH - posterH * 0.5;
+          this.bgKompleksPosterImgEl.style.width = `${posterW}px`;
+          this.bgKompleksPosterImgEl.style.height = `${posterH}px`;
+          this.bgKompleksPosterImgEl.style.transform = `translate3d(${posterX}px, ${posterY}px, 0)`;
+        }
+        if (this.bgKompleksLorongDarkEl) {
+          const lorongW = (92 / 2000) * segW;
+          const lorongH = (128 / 562) * roomH;
+          const lorongX = left + segW + (659 / 2000) * segW;
+          const lorongY = top + (322 / 562) * roomH;
+          this.bgKompleksLorongDarkEl.style.width = `${lorongW}px`;
+          this.bgKompleksLorongDarkEl.style.height = `${lorongH}px`;
+          this.bgKompleksLorongDarkEl.style.transform = `translate3d(${lorongX}px, ${lorongY}px, 0)`;
         }
         return;
       }
@@ -227,44 +298,93 @@
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const viewWorldW = safeW / zoom;
-      if (this.inBedroom) {
-        const roomW = C.BEDROOM_WORLD_W;
+      if (this.inBedroom || this.inLorong) {
+        const roomW = this.inBedroom ? C.BEDROOM_WORLD_W : C.LORONG_WORLD_W;
+        const isLorongFocus = Boolean(this.inLorong && this.lorongFocusActive);
+        const targetFocusZoom = isLorongFocus ? 1.48 : 1;
+        if (this.inBedroom || snap || !Number.isFinite(this.lorongFocusZoom)) {
+          this.lorongFocusZoom = targetFocusZoom;
+        } else if (dt > 0) {
+          const zBlend = 1 - Math.exp(-3.6 * dt);
+          this.lorongFocusZoom += (targetFocusZoom - this.lorongFocusZoom) * zBlend;
+          if (Math.abs(targetFocusZoom - this.lorongFocusZoom) < 0.002) {
+            this.lorongFocusZoom = targetFocusZoom;
+          }
+        }
+        const effZoom = zoom * (this.inLorong ? this.lorongFocusZoom : 1);
+        const effViewW = safeW / effZoom;
+        const effViewH = safeH / effZoom;
         let roomTargetX;
-        if (viewWorldW >= roomW) {
-          roomTargetX = roomW * 0.5;
+        let roomTargetY;
+        if (isLorongFocus) {
+          const mX = Number.isFinite(this.lorongMonsterX)
+            ? this.lorongMonsterX
+            : C.LORONG_MONSTER_START_X;
+          const gX = Number.isFinite(this.kosGirlX)
+            ? this.kosGirlX
+            : C.LORONG_GIRL_TARGET_X;
+          const gXFocus = Math.min(gX, mX + 118);
+          roomTargetX =
+            effViewW >= roomW
+              ? roomW * 0.5
+              : Phaser.Math.Clamp((mX + gXFocus) * 0.5, effViewW * 0.5, roomW - effViewW * 0.5);
+          roomTargetY =
+            effViewH >= C.BASE_HEIGHT
+              ? C.BASE_HEIGHT - (safeH * 0.5) / effZoom
+              : Phaser.Math.Clamp(
+                  C.LORONG_MONSTER_Y - 26,
+                  effViewH * 0.5,
+                  C.BASE_HEIGHT - effViewH * 0.5,
+                );
         } else {
-          const rawX = this.player ? this.player.x : C.BEDROOM_START_X;
-          roomTargetX = Phaser.Math.Clamp(rawX, viewWorldW * 0.5, roomW - viewWorldW * 0.5);
+          if (effViewW >= roomW) {
+            roomTargetX = roomW * 0.5;
+          } else {
+            const fallbackX = this.inBedroom ? C.BEDROOM_START_X : C.LORONG_START_X;
+            const rawX = this.player ? this.player.x : fallbackX;
+            roomTargetX = Phaser.Math.Clamp(rawX, effViewW * 0.5, roomW - effViewW * 0.5);
+          }
+          roomTargetY = C.BASE_HEIGHT - (safeH * 0.5) / effZoom;
         }
         if (snap || dt <= 0 || !Number.isFinite(this.cameraX)) {
           this.cameraX = roomTargetX;
         } else {
-          const blend = 1 - Math.exp(-8 * dt);
+          const blend = 1 - Math.exp(-(isLorongFocus ? 3.8 : 8) * dt);
           this.cameraX += (roomTargetX - this.cameraX) * blend;
           if (Math.abs(roomTargetX - this.cameraX) < 0.1) this.cameraX = roomTargetX;
         }
-        const camY = C.BASE_HEIGHT - (safeH * 0.5) / zoom;
-        const snappedLeftCss = Math.round(this.cameraX * zoom - safeW * 0.5);
-        const snappedTopCss = Math.round(camY * zoom - safeH * 0.5);
-        const renderCamX = (snappedLeftCss + safeW * 0.5) / zoom;
-        const renderCamY = (snappedTopCss + safeH * 0.5) / zoom;
-        this.cameraY = camY;
+        if (snap || dt <= 0 || !Number.isFinite(this.cameraY)) {
+          this.cameraY = roomTargetY;
+        } else {
+          const yBlend = 1 - Math.exp(-(isLorongFocus ? 3.8 : 8) * dt);
+          this.cameraY += (roomTargetY - this.cameraY) * yBlend;
+          if (Math.abs(roomTargetY - this.cameraY) < 0.1) this.cameraY = roomTargetY;
+        }
+        const camY = this.cameraY;
+        const snappedLeftCss = Math.round(this.cameraX * effZoom - safeW * 0.5);
+        const snappedTopCss = Math.round(camY * effZoom - safeH * 0.5);
+        const renderCamX = (snappedLeftCss + safeW * 0.5) / effZoom;
+        const renderCamY = (snappedTopCss + safeH * 0.5) / effZoom;
         const cam = this.cameras.main;
-        if (cam) cam.centerOn(renderCamX, renderCamY);
+        if (cam) {
+          if (Math.abs(cam.zoom - effZoom) > 0.0005) cam.setZoom(effZoom);
+          cam.centerOn(renderCamX, renderCamY);
+        }
         if (this.lightningFlash) this.lightningFlash.setPosition(renderCamX, renderCamY);
-        this.updateScrollingBackground(snappedLeftCss, snappedTopCss);
+        this.updateScrollingBackground(snappedLeftCss, snappedTopCss, effZoom);
         return;
       }
       // Aturan kamera 30/70: karakter berada di 30% dari tepi belakang hadapan (70% jarak pandang ke depan)
       const LOOKAHEAD_RATIO = 0.2;
       const isMotoFocus =
         !this.inKompleks &&
+        !this.inLorong &&
         this.motorcycleSprite &&
         this.motorcycleSprite.visible &&
         (this.motorcyclePhase === 'camera-focus-ride' ||
           (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0));
       const dialogueLeash =
-        !this.inKompleks && !isMotoFocus && this.getRiderDialogueLeash
+        !this.inKompleks && !this.inLorong && !isMotoFocus && this.getRiderDialogueLeash
           ? this.getRiderDialogueLeash()
           : null;
       const isDialogueFocus = Boolean(dialogueLeash);
@@ -557,46 +677,61 @@
         sparkTex.refresh();
       }
 
-      // Tekstur bayangan pijakan natural (soft radial + ambient occlusion + titik tumpuan kaki)
-      const drawSoftEllipse = (ctx, cx, cy, rx, ry, innerColor, midColor, midStop = 0.55) => {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(1, ry / rx);
-        const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-        grad.addColorStop(0, innerColor);
-        grad.addColorStop(midStop, midColor);
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(0, 0, rx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      // Tekstur bayangan pijakan natural (ImageData radial murni agar bebas kotak hitam WebGL/Canvas)
+      const buildShadowTexture = (key, w, h, layers) => {
+        if (this.textures.exists(key)) return;
+        const tex = this.textures.createCanvas(key, w, h);
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, w, h);
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            let accA = 0;
+            let accR = 0;
+            let accG = 0;
+            let accB = 0;
+            for (let i = 0; i < layers.length; i += 1) {
+              const L = layers[i];
+              const dx = (x + 0.5 - L.cx) / L.rx;
+              const dy = (y + 0.5 - L.cy) / L.ry;
+              const d = Math.hypot(dx, dy);
+              if (d >= 1) continue;
+              const t = 1 - d;
+              const a = L.alpha * t * t;
+              const outA = a + accA * (1 - a);
+              if (outA > 0) {
+                accR = (L.r * a + accR * accA * (1 - a)) / outA;
+                accG = (L.g * a + accG * accA * (1 - a)) / outA;
+                accB = (L.b * a + accB * accA * (1 - a)) / outA;
+                accA = outA;
+              }
+            }
+            const idx = (y * w + x) * 4;
+            data[idx] = Math.round(accR);
+            data[idx + 1] = Math.round(accG);
+            data[idx + 2] = Math.round(accB);
+            data[idx + 3] = Math.round(Math.min(1, accA) * 255);
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.refresh();
       };
 
-      if (!this.textures.exists('player_ground_shadow')) {
-        const pc = document.createElement('canvas');
-        pc.width = 64;
-        pc.height = 24;
-        const pctx = pc.getContext('2d');
-        drawSoftEllipse(pctx, 32, 12.5, 29, 9.5, 'rgba(4, 6, 16, 0.34)', 'rgba(6, 9, 20, 0.16)', 0.5);
-        drawSoftEllipse(pctx, 32, 12, 21, 6.8, 'rgba(3, 5, 13, 0.48)', 'rgba(4, 6, 15, 0.22)', 0.58);
-        drawSoftEllipse(pctx, 24.5, 11.5, 8.5, 3.6, 'rgba(2, 3, 9, 0.56)', 'rgba(2, 3, 9, 0.2)', 0.55);
-        drawSoftEllipse(pctx, 39.5, 11.5, 8.5, 3.6, 'rgba(2, 3, 9, 0.56)', 'rgba(2, 3, 9, 0.2)', 0.55);
-        this.textures.addCanvas('player_ground_shadow', pc);
-      }
+      buildShadowTexture('player_ground_shadow', 64, 24, [
+        { cx: 32, cy: 12.5, rx: 29, ry: 9.5, r: 4, g: 6, b: 16, alpha: 0.34 },
+        { cx: 32, cy: 12, rx: 21, ry: 6.8, r: 3, g: 5, b: 13, alpha: 0.48 },
+        { cx: 24.5, cy: 11.5, rx: 8.5, ry: 3.6, r: 2, g: 3, b: 9, alpha: 0.56 },
+        { cx: 39.5, cy: 11.5, rx: 8.5, ry: 3.6, r: 2, g: 3, b: 9, alpha: 0.56 },
+      ]);
 
-      if (!this.textures.exists('monster_ground_shadow')) {
-        const mc = document.createElement('canvas');
-        mc.width = 96;
-        mc.height = 32;
-        const mctx = mc.getContext('2d');
-        drawSoftEllipse(mctx, 48, 16.5, 45, 13.5, 'rgba(3, 2, 10, 0.36)', 'rgba(6, 4, 18, 0.16)', 0.5);
-        drawSoftEllipse(mctx, 48, 16, 33, 9.5, 'rgba(2, 1, 8, 0.54)', 'rgba(4, 2, 14, 0.26)', 0.56);
-        drawSoftEllipse(mctx, 33.5, 15.5, 13, 5.2, 'rgba(1, 0, 6, 0.58)', 'rgba(2, 1, 10, 0.2)', 0.52);
-        drawSoftEllipse(mctx, 60.5, 16, 13.5, 5.6, 'rgba(1, 0, 6, 0.56)', 'rgba(2, 1, 10, 0.2)', 0.52);
-        drawSoftEllipse(mctx, 47, 17, 16, 5.8, 'rgba(1, 0, 6, 0.44)', 'rgba(2, 1, 10, 0.16)', 0.52);
-        this.textures.addCanvas('monster_ground_shadow', mc);
-      }
+      buildShadowTexture('monster_ground_shadow', 96, 32, [
+        { cx: 48, cy: 16.5, rx: 45, ry: 13.5, r: 3, g: 2, b: 10, alpha: 0.36 },
+        { cx: 48, cy: 16, rx: 33, ry: 9.5, r: 2, g: 1, b: 8, alpha: 0.54 },
+        { cx: 33.5, cy: 15.5, rx: 13, ry: 5.2, r: 1, g: 0, b: 6, alpha: 0.58 },
+        { cx: 60.5, cy: 16, rx: 13.5, ry: 5.6, r: 1, g: 0, b: 6, alpha: 0.56 },
+        { cx: 47, cy: 17, rx: 16, ry: 5.8, r: 1, g: 0, b: 6, alpha: 0.44 },
+      ]);
 
       const registerWeaponAnims = (prefix, textureKey, attackAnimName, attackFrames, attackRate, breatheFrame) => {
         if (!this.anims.exists(`${prefix}-idle`)) {

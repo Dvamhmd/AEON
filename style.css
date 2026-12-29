@@ -175,8 +175,142 @@ body {
   display: none;
 }
 
-.bg-layer[data-location="kompleks"] .bg-kompleks-img {
+.bg-kompleks-poster-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  display: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  filter: brightness(0.72) sepia(0.14) contrast(1.06) drop-shadow(0 1px 1px rgb(0 0 0 / 0.55));
+}
+
+.bg-kompleks-lorong-dark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(ellipse 68% 64% at 50% 42%,
+      rgb(3 6 14 / 0.56) 0%,
+      rgb(4 8 18 / 0.42) 45%,
+      rgb(5 9 20 / 0.16) 76%,
+      rgb(5 9 20 / 0) 100%),
+    linear-gradient(180deg,
+      rgb(3 6 14 / 0.04) 0%,
+      rgb(3 6 14 / 0.36) 28%,
+      rgb(3 6 14 / 0.46) 52%,
+      rgb(4 7 16 / 0.28) 78%,
+      rgb(4 7 16 / 0.1) 92%,
+      rgb(4 7 16 / 0) 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 20%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 20%, #000 80%, transparent 100%);
+  animation: lorongDarkPulse 4.8s ease-in-out infinite;
+}
+
+.bg-kompleks-lorong-dark::before {
+  content: "";
+  position: absolute;
+  inset: -12% -28%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 52% 40% at 38% 58%,
+      rgb(12 18 32 / 0.38) 0%,
+      rgb(6 10 20 / 0.18) 52%,
+      rgb(6 10 20 / 0) 100%),
+    radial-gradient(ellipse 46% 36% at 68% 36%,
+      rgb(4 7 16 / 0.44) 0%,
+      rgb(4 7 16 / 0) 78%);
+  will-change: transform, opacity;
+  animation: lorongMistDrift 7.2s ease-in-out infinite alternate;
+}
+
+@keyframes lorongDarkPulse {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes lorongMistDrift {
+  0% {
+    transform: translate3d(-10%, 4%, 0) scale(0.96);
+    opacity: 0.55;
+  }
+
+  50% {
+    transform: translate3d(4%, -2%, 0) scale(1.04);
+    opacity: 0.92;
+  }
+
+  100% {
+    transform: translate3d(12%, -7%, 0) scale(1);
+    opacity: 0.62;
+  }
+}
+
+.bg-layer[data-location="kompleks"] .bg-kompleks-img,
+.bg-layer[data-location="kompleks"] .bg-kompleks-poster-img,
+.bg-layer[data-location="kompleks"] .bg-kompleks-lorong-dark {
   display: block;
+}
+
+.bg-lorong-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: none;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.bg-layer[data-location="lorong"] {
+  background: #050810;
+}
+
+.bg-layer[data-location="lorong"] .bg-sky,
+.bg-layer[data-location="lorong"] .bg-band {
+  display: none;
+}
+
+.bg-layer[data-location="lorong"] .bg-lorong-img {
+  display: block;
+  filter: brightness(0.82) contrast(1.08) saturate(0.88);
+}
+
+.game-stage:has(.bg-layer[data-location="lorong"]) canvas {
+  filter: brightness(0.84) contrast(1.06) saturate(0.9);
+}
+
+.game-stage:has(.bg-layer[data-location="lorong"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 76% 70% at 50% 56%,
+      rgb(4 7 14 / 0) 0%,
+      rgb(4 6 14 / 0.24) 72%,
+      rgb(3 5 12 / 0.62) 100%);
 }
 
 .game-stage:has(.bg-layer[data-location="bedroom"]) canvas {
@@ -3117,5 +3251,135 @@ html.is-dev-autoload #overlay-screen {
 
   .menu-actions {
     inline-size: 100%;
+  }
+}
+
+/* Popup inspeksi poster orang hilang (persimpangan kompleks) */
+.poster-popup {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(4 7 15 / 0.78);
+  animation: posterPopupFade 160ms ease-out;
+}
+
+.poster-popup[hidden] {
+  display: none;
+}
+
+.poster-popup__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  animation: posterPopupIn 200ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+.poster-popup__img {
+  width: min(300px, 60vw);
+  max-height: 46vh;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  user-select: none;
+  filter: drop-shadow(0 12px 26px rgb(0 0 0 / 0.72));
+}
+
+.poster-popup__caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  max-width: min(440px, 84vw);
+  padding: 0.65rem 0.9rem;
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  color: #f3ead3;
+  text-align: center;
+  background: rgb(12 15 24 / 0.88);
+  border: 2px solid rgb(226 213 181 / 0.38);
+  box-shadow: 0 4px 0 rgb(4 6 12 / 0.85);
+}
+
+.poster-popup__title {
+  font-size: clamp(0.84rem, 1.95vh, 1rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #fca5a5;
+  text-shadow: 0 2px 0 rgb(5 8 15 / 0.9);
+}
+
+.poster-popup__body,
+.poster-popup__plea {
+  margin: 0;
+  font-size: clamp(0.76rem, 1.65vh, 0.88rem);
+  font-weight: 600;
+  line-height: 1.42;
+  letter-spacing: 0.015em;
+  text-shadow: 0 1px 0 rgb(5 8 15 / 0.9);
+}
+
+.poster-popup__body {
+  color: #ebe2cb;
+}
+
+.poster-popup__plea {
+  color: #fde68a;
+  font-style: italic;
+}
+
+.poster-popup__close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.75rem;
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  font-size: clamp(0.76rem, 1.75vh, 0.9rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  background: #141a29;
+  border: 2px solid #facc15;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 rgb(0 0 0 / 0.45),
+    0 3px 0 rgb(5 8 15 / 0.85);
+  cursor: pointer;
+}
+
+.poster-popup__close:hover,
+.poster-popup__close:focus-visible {
+  background: #1e293b;
+  outline: none;
+}
+
+.poster-popup__key {
+  padding: 0.1rem 0.34rem;
+  font-size: 0.82em;
+  color: #111827;
+  background: #facc15;
+}
+
+@keyframes posterPopupFade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes posterPopupIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }

@@ -163,6 +163,15 @@ window.addEventListener('keydown', (event) => {
       PG.devWalkable.closeEditor(false);
       return;
     }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isKompleksPosterPopupOpen &&
+      PG.activeScene.isKompleksPosterPopupOpen()
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeKompleksPosterPopup();
+      return;
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) {
       event.preventDefault();
       if (
@@ -186,6 +195,31 @@ window.addEventListener('keydown', (event) => {
       } else {
         PG.activeScene.resumeGame();
       }
+    }
+    return;
+  }
+
+  // Nonaktifkan semua tombol gerak & aksi player saat popup poster terbuka
+  if (
+    PG.activeScene &&
+    PG.activeScene.isKompleksPosterPopupOpen &&
+    PG.activeScene.isKompleksPosterPopupOpen()
+  ) {
+    if (
+      !event.repeat &&
+      (code === 'KeyE' ||
+        key === 'e' ||
+        code === 'KeyC' ||
+        key === 'c' ||
+        code === 'Enter' ||
+        key === 'enter' ||
+        code === 'Space' ||
+        key === ' ')
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeKompleksPosterPopup();
+    } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
     }
     return;
   }
@@ -306,6 +340,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
     } else if (
       PG.activeScene.inKompleks &&
+      PG.activeScene.tryInteractKompleksPoster &&
+      PG.activeScene.tryInteractKompleksPoster()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inKompleks &&
       PG.activeScene.tryExitKompleks &&
       PG.activeScene.tryExitKompleks()
     ) {
@@ -314,6 +354,12 @@ window.addEventListener('keydown', (event) => {
       PG.activeScene.inKompleks &&
       PG.activeScene.tryEnterHomeFromKompleks &&
       PG.activeScene.tryEnterHomeFromKompleks()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inKompleks &&
+      PG.activeScene.tryEnterLorongKosan &&
+      PG.activeScene.tryEnterLorongKosan()
     ) {
       event.preventDefault();
     } else if (
@@ -341,8 +387,15 @@ window.addEventListener('keydown', (event) => {
     ) {
       event.preventDefault();
     } else if (
+      PG.activeScene.inLorong &&
+      PG.activeScene.tryExitLorong &&
+      PG.activeScene.tryExitLorong()
+    ) {
+      event.preventDefault();
+    } else if (
       !PG.activeScene.inBedroom &&
       !PG.activeScene.inKompleks &&
+      !PG.activeScene.inLorong &&
       PG.activeScene.tryReturnCityToKompleks &&
       PG.activeScene.tryReturnCityToKompleks()
     ) {
@@ -359,9 +412,9 @@ window.addEventListener('keydown', (event) => {
     (code === 'Enter' || key === 'enter') &&
     PG.activeScene &&
     PG.activeScene.isPlaying &&
-    PG.activeScene.inKompleks &&
-    PG.activeScene.tryEnterHomeFromKompleks &&
-    PG.activeScene.tryEnterHomeFromKompleks()
+    (PG.activeScene.inKompleks || PG.activeScene.inLorong) &&
+    ((PG.activeScene.tryEnterHomeFromKompleks && PG.activeScene.tryEnterHomeFromKompleks()) ||
+      (PG.activeScene.tryExitLorong && PG.activeScene.tryExitLorong()))
   ) {
     event.preventDefault();
   } else if ((code === 'Enter' || key === 'enter') && PG.activeScene && !PG.activeScene.isPlaying) {

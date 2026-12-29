@@ -1278,6 +1278,13 @@
       playNoiseBurst(0.22, 0.085, 1600);
       playNoiseBurst(0.45, 0.06, 680);
       playTone(220, 0.28, 'triangle', 0.06, 72);
+    } else if (kind === 'mantra-peel') {
+      // Suara mantra dukun retak & terkelupas menjadi debu halus di udara
+      playNoiseBurst(0.18, 0.055, 2200);
+      playNoiseBurst(0.65, 0.07, 920);
+      playNoiseBurst(0.85, 0.045, 420);
+      playTone(340, 0.36, 'sine', 0.04, 110);
+      playTone(158, 0.58, 'triangle', 0.055, 58);
     } else if (kind === 'transform') {
       playTransformSfx();
     } else if (kind === 'eye-shine') {

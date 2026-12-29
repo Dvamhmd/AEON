@@ -71,11 +71,11 @@ Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these ru
   - Hide arrow, glow, and hit-area on reset, location switch, room exit, and active cutscene/dialogue. If optional/repeatable and completed, dim alpha (`0.45` far / `0.65` near) and toggle `.is-done`.
 - **Text/keycap prompt (`.interact-prompt` — doors, transitions, or explicit labeled actions)**:
   - **Font & style**: `Pixelify Sans` (`600`/`700`, loaded in `index.html`) — keeps unmistakable pixel-retro charm while staying cleaner/more readable than `Press Start 2P`. NEVER use `Press Start 2P` or glassy rounded pills (`border-radius: 999px`, `backdrop-filter: blur(...)`) for interaction prompts.
-  - **Frame & states**: sharp `border-radius: 0`, `2px` pixel-bevel border + dark outer outline + inner highlight/bottom bevel, downward pixel pointer (`::after`), stepped bobbing (`talkBubbleBob 1.35s steps(6, end) infinite`), `z-index: 7`, `aria-disabled` toggled with proximity. Toggle `.is-near` for yellow active state (`#facc15` border, keycap fill, glow, `cursor: pointer`, arrow nudge `▸`).
+  - **Frame & states**: sharp `border-radius: 0`, `2px` pixel-bevel border + dark outer outline + inner highlight/bottom bevel, downward pixel pointer (`::after`), stepped bobbing (`talkBubbleBob 1.35s steps(6, end) infinite`), `z-index: 7`, `aria-disabled` toggled with proximity. Toggle `.is-near` for yellow active state (`#facc15` border, keycap fill, glow, `cursor: pointer`, arrow nact-prompt__key">E</span>udge `▸`).
   - **Standard markup**:
     ```html
     <button type="button" class="interact-prompt" hidden>
-      <span class="interact-prompt__key">E</span>
+      <span class="inter
       <span class="interact-prompt__label">AKSI</span>
       <span class="interact-prompt__arrow" aria-hidden="true">▸</span>
     </button>

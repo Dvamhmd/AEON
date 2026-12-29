@@ -1645,8 +1645,40 @@
           ry: 4.5,
         });
       }
+      if (
+        excludeId !== 'kos-girl' &&
+        this.inLorong &&
+        this.kosGirlSprite &&
+        this.kosGirlSprite.visible
+      ) {
+        colliders.push({
+          id: 'kos-girl',
+          x: Number.isFinite(this.kosGirlX) ? this.kosGirlX : this.kosGirlSprite.x,
+          y: Number.isFinite(this.kosGirlY) ? this.kosGirlY : this.kosGirlSprite.y,
+          rx: 8,
+          ry: 4.5,
+        });
+      }
+      if (
+        excludeId !== 'lorong-monster' &&
+        this.inLorong &&
+        this.lorongMonsterSprite &&
+        this.lorongMonsterSprite.visible
+      ) {
+        colliders.push({
+          id: 'lorong-monster',
+          x: Number.isFinite(this.lorongMonsterX)
+            ? this.lorongMonsterX
+            : this.lorongMonsterSprite.x,
+          y: Number.isFinite(this.lorongMonsterY)
+            ? this.lorongMonsterY
+            : this.lorongMonsterSprite.y,
+          rx: 10.5,
+          ry: 4.5,
+        });
+      }
       const isCity = !PG.state || PG.state.location !== 'desert';
-      if (isCity && !this.inKompleks && !this.inBedroom) {
+      if (isCity && !this.inKompleks && !this.inBedroom && !this.inLorong) {
         const tileWWorld =
           this.viewHeightPx && this.cameraZoom
             ? Math.max(1, Math.round(this.viewHeightPx * C.BG_ROAD_TILE_ASPECT)) / this.cameraZoom
@@ -1671,6 +1703,7 @@
     },
 
     getWalkMinY() {
+      if (this.inLorong) return C.LORONG_MIN_Y;
       if (this.inKompleks) return C.KOMPLEKS_MIN_Y;
       return PG.state && PG.state.location === 'desert' ? C.DESERT_MIN_Y : C.ROAD_MIN_Y;
     },
