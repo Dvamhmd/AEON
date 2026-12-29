@@ -178,6 +178,13 @@
       this.baksoCustomerAnimFrame = 0;
       this.baksoCustomerIdlePause = 1.6;
       this.baksoSteamEmitter = null;
+      this.udinBubbleEl = null;
+      this.udinBubbleTimer = 0;
+      this.udinBubbleCooldownTimer = 0;
+      this.udinBubbleText = '';
+      this.udinBubbleNearPlayer = false;
+      this.udinBubbleBag = [];
+      this.udinBubbleLastIndex = -1;
       this.satpamSprite = null;
       this.satpamShadow = null;
       this.satpamTalkEl = null;
@@ -5473,6 +5480,179 @@
         this.baksoCustomerAnimTimer = 0;
         this.baksoCustomerAnimFrame = 0;
         this.baksoCustomerIdlePause = 1.6 + Math.random() * 1.1;
+        this.hideUdinBubble(true);
+      }
+    }
+
+    ensureUdinBubbleEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.udinBubbleEl && this.udinBubbleEl.parentNode === stageEl) {
+        return this.udinBubbleEl;
+      }
+      const el = document.createElement('div');
+      el.className = 'npc-grumble-bubble';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML =
+        '<span class="npc-grumble-bubble__text"></span>' +
+        '<svg class="npc-grumble-bubble__tail" viewBox="0 0 18 12" aria-hidden="true">' +
+        '<path d="M1 0 Q7 3 9 11 Q11 4 17 0" fill="#f5ebd4" stroke="#241918" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M2.5 0 H15.5" stroke="#f5ebd4" stroke-width="3.5"/>' +
+        '</svg>';
+      el.hidden = true;
+      stageEl.appendChild(el);
+      this.udinBubbleEl = el;
+      return el;
+    }
+
+    hideUdinBubble(resetProximity = false) {
+      this.udinBubbleTimer = 0;
+      this.udinBubbleText = '';
+      if (this.udinBubbleEl) {
+        this.udinBubbleEl.hidden = true;
+        this.udinBubbleEl.classList.remove('is-fading');
+      }
+      if (resetProximity) {
+        this.udinBubbleNearPlayer = false;
+        this.udinBubbleCooldownTimer = 0;
+      }
+    }
+
+    showUdinBubble(text, duration = 4.2) {
+      this.udinBubbleText = text;
+      this.udinBubbleTimer = duration;
+      const el = this.ensureUdinBubbleEl();
+      if (el) {
+        const textEl = el.querySelector('.npc-grumble-bubble__text');
+        if (textEl) textEl.textContent = text;
+        el.classList.remove('is-fading');
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
+      }
+    }
+
+    pickUdinChatLine() {
+      const lines = [
+        'Mampir, Mas! Baksonya masih panas, nanti kuahnya keburu adem.',
+        'Cobain bakso sini, Mas. Uratnya mantep, nggak pelit bawang.',
+        'Duduk dulu, Mas, pesen semangkuk. Nanti sambelnya tak operin.',
+        'Kalau belum makan, pesen aja dulu, Mas. Biar kuat mikirin hidup.',
+        'Abang baksonya baik, Mas. Porsi segini masih murah meriah.',
+        'Minyak mentah aja bisa dikorupsi ratusan triliun... kita beli bensin tetep ngantre.',
+        'Makan bergizi gratis anggarannya gede, eh malah banyak yang keracunan sama dikorupsi.',
+        'Katanya ekonomi tumbuh lima persen, tapi di warung aja pembeli makin sepi.',
+        'Dana daerah dipangkas, giliran lapangan kerja seret disuruh maklum. Aneh.',
+        'Pejabat korupsi, penegak hukumnya ikut kena kasus. Mau percaya siapa coba?',
+        'Ustad itu ceramah terus soal surga, padahal pikirannya istri tiga melulu.',
+        'Giliran bahas nafsu, label agamanya paling kenceng. Heran deh.',
+        'Hati-hati sama Pak Ustad, Mas. Dalilnya hafal, matanya nggak pernah libur.',
+        'Ngomongnya prihatin warga, tapi tiap lewat yang dicari calon istri baru.',
+        'Aneh ya, jualan pahala tapi kelakuan masih kebelet nikah lagi terus.',
+      ];
+      if (!Array.isArray(this.udinBubbleBag) || this.udinBubbleBag.length === 0) {
+        const bag = [];
+        for (let i = 0; i < lines.length; i += 1) bag.push(i);
+        for (let i = bag.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = bag[i];
+          bag[i] = bag[j];
+          bag[j] = tmp;
+        }
+        if (bag.length > 1 && bag[bag.length - 1] === this.udinBubbleLastIndex) {
+          const tmp = bag[0];
+          bag[0] = bag[bag.length - 1];
+          bag[bag.length - 1] = tmp;
+        }
+        this.udinBubbleBag = bag;
+      }
+      const nextIdx = this.udinBubbleBag.pop();
+      this.udinBubbleLastIndex = nextIdx;
+      return lines[nextIdx];
+    }
+
+    checkUdinPlayerPassBy(dt = 0) {
+      if (!this.baksoCustomerSprite || !this.inKompleks || !this.baksoCustomerSprite.visible) {
+        this.udinBubbleNearPlayer = false;
+        this.udinBubbleCooldownTimer = 0;
+        return;
+      }
+      if (!this.player) return;
+      const dx = Math.abs(this.player.x - this.baksoCustomerSprite.x);
+      const enterDx = 42;
+      const exitDx = 76;
+      if (!this.udinBubbleNearPlayer && dx <= enterDx) {
+        this.udinBubbleNearPlayer = true;
+        this.udinBubbleCooldownTimer = 0;
+        this.showUdinBubble(this.pickUdinChatLine(), 6.0);
+      } else if (this.udinBubbleNearPlayer && dx >= exitDx) {
+        this.udinBubbleNearPlayer = false;
+        this.udinBubbleCooldownTimer = 0;
+        if (this.udinBubbleTimer > 3.0) {
+          this.udinBubbleTimer = 3.0;
+        }
+      } else if (this.udinBubbleNearPlayer && this.udinBubbleTimer <= 0 && dt > 0) {
+        this.udinBubbleCooldownTimer = Math.max(0, (this.udinBubbleCooldownTimer || 0) - dt);
+        if (this.udinBubbleCooldownTimer <= 0) {
+          this.showUdinBubble(this.pickUdinChatLine(), 6.0);
+        }
+      }
+    }
+
+    syncUdinBubble(dt = 0) {
+      if (
+        !this.baksoCustomerSprite ||
+        !this.inKompleks ||
+        !this.baksoCustomerSprite.visible ||
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isExitingKompleks ||
+        (PG.cutscene && PG.cutscene.isActive()) ||
+        (PG.dialogue && PG.dialogue.isActive())
+      ) {
+        if (this.udinBubbleEl && !this.udinBubbleEl.hidden) {
+          this.udinBubbleEl.hidden = true;
+        }
+        return;
+      }
+      if (dt > 0) {
+        this.checkUdinPlayerPassBy(dt);
+      }
+      if (this.udinBubbleTimer <= 0 || !this.udinBubbleText) {
+        if (this.udinBubbleEl && !this.udinBubbleEl.hidden) {
+          this.udinBubbleEl.hidden = true;
+          this.udinBubbleEl.classList.remove('is-fading');
+        }
+        return;
+      }
+      if (dt > 0) {
+        this.udinBubbleTimer = Math.max(0, this.udinBubbleTimer - dt);
+        if (this.udinBubbleTimer <= 0) {
+          this.hideUdinBubble(false);
+          if (this.udinBubbleNearPlayer) {
+            this.udinBubbleCooldownTimer = 3.0;
+          }
+          return;
+        }
+      }
+      const el = this.ensureUdinBubbleEl();
+      if (!el) return;
+      const udinTopY = this.baksoCustomerSprite.y - S.BAKSO_CUSTOMER_FRAME_H * S.BAKSO_CUSTOMER_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.KOMPLEKS_WORLD_W * 0.5;
+      const screenX = (this.baksoCustomerSprite.x - camX) * zoom + safeW * 0.5;
+      const screenY = (udinTopY - C.BASE_HEIGHT * 0.5) * zoom + safeH * 0.5 - 10;
+      if (screenX < -140 || screenX > safeW + 140) {
+        el.hidden = true;
+        return;
+      }
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-fading', this.udinBubbleTimer <= 0.35);
+      if (el.hidden) {
+        el.hidden = false;
       }
     }
 
@@ -5776,6 +5956,13 @@
           'Sudah saya bilang pasang ayat kursi gede di pos, nggak pernah didengerin!',
           'Kerjaannya duduk melulu... generasi sekarang emang manja semua.',
         ],
+        udin: [
+          'Malam-malam nongkrong makan bakso mulu, Din. Kapan belajar agama benernya?',
+          'Heh Udin, mulutmu tuh jangan kebanyakan nyinyir. Dosa itu nggak kenal ampun!',
+          'Duduk santai ngomentarin orang terus, padahal pahalamu sendiri belum tentu cukup!',
+          'Udin! Kalau nggak paham dalil, mending mingkem. Jangan sok paling kritis!',
+          'Pantes rezekimu segitu-segitu aja, Din... suka suudzon sama orang berilmu!',
+        ],
         solo: [
           'Untung kampung ini ada saya, kalau nggak... hancur.',
           'Istri satu mah kurang berkah, idealnya tiga.',
@@ -5830,6 +6017,7 @@
       if (!this.ustadBubbleNearNpcs) this.ustadBubbleNearNpcs = {};
       const npcs = [
         { id: 'bakso', sprite: this.vendorSprite },
+        { id: 'udin', sprite: this.baksoCustomerSprite },
         { id: 'montir', sprite: this.bengkelMechanicSprite },
         { id: 'satpam', sprite: this.satpamSprite },
       ];
@@ -6846,6 +7034,7 @@
       this.isPaused = true;
       if (this.ustadTalkEl) this.ustadTalkEl.hidden = true;
       if (this.ustadBubbleEl) this.ustadBubbleEl.hidden = true;
+      if (this.udinBubbleEl) this.udinBubbleEl.hidden = true;
       PG.input.clearAllInputs();
       this.pointerShootHeld = false;
       this.physics.world.pause();
@@ -7978,6 +8167,7 @@
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(0);
             this.syncBaksoCustomerAnim(0);
+            this.syncUdinBubble(0);
             this.syncSatpamProximity(0);
             this.syncBengkelMechanicTalkIndicator();
             this.syncUstadTalkIndicator();
@@ -8058,6 +8248,7 @@
             this.syncKompleksExitPrompt();
             this.syncVendorTalkIndicator(dt);
             this.syncBaksoCustomerAnim(dt);
+            this.syncUdinBubble(dt);
             this.syncSatpamProximity(dt);
             this.syncBengkelMechanicAnim(dt);
             this.updateUstadWalk(dt);
@@ -8698,6 +8889,7 @@
           this.syncKompleksExitPrompt();
           this.syncVendorTalkIndicator(dt);
           this.syncBaksoCustomerAnim(dt);
+          this.syncUdinBubble(dt);
           this.syncSatpamProximity(dt);
           this.syncBengkelMechanicAnim(dt);
           this.updateUstadWalk(dt);
