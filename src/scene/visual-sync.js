@@ -1334,7 +1334,7 @@
         let bladeDeg = grip.deg;
         if (throwFrame === 3 && this.pendingHumanTeleportThrow) {
           const pdx = this.pendingHumanTeleportThrow.targetX - this.player.x;
-          const pdy = this.pendingHumanTeleportThrow.targetY - this.playerGroundY;
+          const pdy = this.pendingHumanTeleportThrow.targetY - (this.playerGroundY - (this.playerJumpZ || 0) - 23);
           const aimRad = Math.atan2(pdy, Math.max(1, Math.abs(pdx)));
           bladeDeg = Phaser.Math.RadToDeg(aimRad);
         }

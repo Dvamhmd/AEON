@@ -3647,6 +3647,9 @@
         PG.audio.ensureAudio();
         const isRightClick = pointer.button === 2 || (pointer.event && pointer.event.button === 2);
         if (isRightClick) {
+          if (this.isHumanTutorialFreezeActive() && !this.isTutorialActionAllowed('rmb-down')) {
+            return;
+          }
           if (appState.form === 'knight') {
             this.startKnightTeleportAim(pointer);
           } else if (appState.weapon === 'pistol') {
@@ -3668,6 +3671,9 @@
           } else if (this.startKnightTeleportAim(pointer)) {
             this.onHumanTeleportTutorialEvent('aiming');
           }
+          return;
+        }
+        if (this.isHumanTutorialFreezeActive() && !this.isTutorialActionAllowed('lmb-down')) {
           return;
         }
         if (this.isTeleportAiming) return;
@@ -6253,6 +6259,7 @@
 
     updateLorongMonster(dt = 0) {
       if (!this.inLorong || !this.lorongMonsterSprite || !this.lorongMonsterSprite.visible) return;
+      if (dt <= 0 && this.isHumanTutorialFreezeActive && this.isHumanTutorialFreezeActive()) return;
       const timeSec = this.time ? this.time.now * 0.001 : 0;
       const girlAlive = Boolean(this.kosGirlSprite && this.kosGirlSprite.visible);
       const girlX = girlAlive ? this.kosGirlX : C.LORONG_GIRL_TARGET_X;
@@ -6950,11 +6957,211 @@
       }
     }
 
+    startLorongCutsceneNow() {
+      if (this.lorongCutscenePlayed) return false;
+      this.lorongCutscenePlayed = true;
+      this.lorongCutsceneDelayTimer = 0;
+      this.hideKosGirlBubble();
+      this.stopPlayerMotionAndActions();
+      const applyLorongRescuePose = () => {
+        this.stopPlayerMotionAndActions();
+        this.lorongFocusActive = false;
+        this.lorongFocusZoom = 1;
+        this.hideKosGirlBubble();
+        // Posisi akhir sesuai Panel 6: cewek aman duduk di belakang MC, MC berdiri menghadang monster
+        this.kosGirlArrived = true;
+        this.kosGirlState = 'fallen';
+        this.kosGirlFallJumpZ = 0;
+        this.kosGirlFallFrame = 14;
+        this.kosGirlX = 122;
+        this.kosGirlY = C.LORONG_GIRL_Y;
+        if (this.kosGirlSprite) {
+          if (this.textures.exists('kos_girl_fall')) {
+            this.kosGirlSprite.setTexture('kos_girl_fall', 14);
+            this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+          }
+          this.kosGirlSprite.setFlipX(true);
+          this.kosGirlSprite.setAngle(0);
+          this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+          this.kosGirlSprite.setVisible(true);
+        }
+        if (this.kosGirlShadow) this.kosGirlShadow.setVisible(true);
+        this.lorongMonsterX = 292;
+        this.lorongMonsterY = C.LORONG_MONSTER_Y;
+        this.lorongMonsterState = 'looming';
+        this.lorongMonsterStateTimer = 0;
+        this.lorongMonsterAlpha = 1;
+        this.lorongMonsterRevealProgress = 1;
+        this.lorongMonsterFacing = -1;
+        this.lorongMonsterWalkFrame = 0;
+        this.lorongMonsterWalkPos = 0;
+        this.lorongMonsterAttackTimer = 0;
+        if (this.lorongMonsterSprite) {
+          if (this.textures.exists('lorong_monster')) {
+            this.lorongMonsterSprite.setTexture('lorong_monster');
+          }
+          this.lorongMonsterSprite.clearTint();
+          this.lorongMonsterSprite.setAlpha(1);
+          this.lorongMonsterSprite.setVisible(true);
+        }
+        if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(true);
+        if (this.player) {
+          const targetPx = 178;
+          const targetPy = 206;
+          const dx = targetPx - this.player.x;
+          const newY = targetPy - (this.playerJumpZ || 0);
+          const dy = newY - this.player.y;
+          this.player.x = targetPx;
+          this.playerGroundY = targetPy;
+          this.player.y = newY;
+          if (this.player.body) {
+            this.player.body.x += dx;
+            this.player.body.prev.x += dx;
+            this.player.body.y += dy;
+            this.player.body.prev.y += dy;
+          }
+          this.facing = 1;
+        }
+        // Buka skill & wujud Belati Teleport saat adegan penyelamatan cewek di kosan
+        appState.humanTeleportUnlocked = true;
+        if (appState.form !== 'knight') {
+          appState.weapon = appState.humanTeleportTutorialDone ? 'knife' : 'unarmed';
+          this.humanKnifePhase = 'ready';
+          if (this.humanPistolSprite) this.humanPistolPhase = 'idle';
+          this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, 0);
+        }
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+        this.updateCamera(0, true);
+        this.updateKosGirl(0);
+        this.updateLorongMonster(0);
+        if (!appState.humanTeleportTutorialDone) {
+          this.lorongPreTutorialFreeze = true;
+          this.syncHumanTutorialDim();
+        }
+      };
+      if (PG.cutscene && PG.cutscene.playLorongCutscene) {
+        PG.cutscene.playLorongCutscene(
+          () => {
+            if (!this.lorongPreTutorialFreeze && !appState.humanTeleportTutorialDone) {
+              applyLorongRescuePose();
+            }
+            this.lorongPreTutorialFreeze = false;
+            if (!appState.humanTeleportTutorialDone) {
+              this.startHumanTeleportTutorial();
+            } else {
+              applyLorongRescuePose();
+              if (this.showNotice) {
+                this.showNotice('Belati Teleport siap digunakan');
+              }
+            }
+            const stageEl = document.getElementById('game-stage');
+            if (stageEl) stageEl.focus({ preventScroll: true });
+          },
+          {
+            exitMs: 680,
+            onExitStart: applyLorongRescuePose,
+          },
+        );
+        return true;
+      }
+      applyLorongRescuePose();
+      this.lorongPreTutorialFreeze = false;
+      if (!appState.humanTeleportTutorialDone) {
+        this.startHumanTeleportTutorial();
+      }
+      return true;
+    }
+
+    skipMotorcycleFocusAdegan() {
+      if (!this.motorcycleActive) return false;
+      if (this.begalCutscenePending) {
+        this.begalCutsceneDelayTimer = 0;
+        return true;
+      }
+      if (
+        this.motorcyclePhase === 'camera-focus-ride' ||
+        (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0)
+      ) {
+        if (this.motorcycleSprite) {
+          this.motorcycleSprite.setPosition(this.motorcycleStopX, this.motorcycleY);
+          this.motorcycleSprite.setRotation(0);
+          if (this.textures.exists('motorcycle_stop_sheet')) {
+            this.motorcycleSprite.setTexture('motorcycle_stop_sheet', 5);
+            this.motorcycleSprite.setOrigin(0.5, S.MOTORCYCLE_STOP_ORIGIN_Y);
+            this.motorcycleUsingStopSheet = true;
+          }
+        }
+        if (this.motorcycleWheelOverlay) {
+          this.motorcycleWheelOverlay.clear();
+          this.motorcycleWheelOverlay.setVisible(false);
+        }
+        if (this.motorcycleShadow) {
+          this.motorcycleShadow.setPosition(
+            Math.round(this.motorcycleStopX),
+            Math.round(this.motorcycleY) + 1,
+          );
+        }
+        this.motorcyclePhaseTimer = 0;
+        this.motorcycleSettleTimer = 0;
+        this.motorcycleConfrontTimer = 0;
+        this.motorcyclePhase = 'confrontation';
+        this.cameraReturnActive = false;
+        if (this.player && this.isPlayerOffscreenForMoto()) {
+          const begalX = this.begalSprite
+            ? this.begalSprite.x
+            : this.motorcycleStopX + this.motorcycleDir * C.MOTORCYCLE_BEGAL_STANDOFF_PX;
+          const relocateDistPx = C.PLAYER_RELOCATE_BEGAL_DISTANCE_METERS * C.PIXELS_PER_METER;
+          const signedDist = (begalX - this.player.x) * this.motorcycleDir;
+          if (signedDist > relocateDistPx) {
+            const targetX = begalX - this.motorcycleDir * relocateDistPx;
+            if (this.player.body) {
+              this.player.body.reset(targetX, this.player.y);
+            } else {
+              this.player.setX(targetX);
+            }
+          }
+        }
+        this.updateCamera(0, true);
+        this.showNotice('Berhadapan dengan begal!');
+        return true;
+      }
+      return false;
+    }
+
+    getSkippableAdegan() {
+      if (!this.isPlaying || this.isPaused || this.isPlayerDying) return null;
+      if (
+        this.inLorong &&
+        this.lorongFocusActive &&
+        !this.lorongCutscenePlayed &&
+        !(PG.cutscene && PG.cutscene.isActive())
+      ) {
+        return {
+          canNext: false,
+          onSkip: () => this.startLorongCutsceneNow(),
+        };
+      }
+      if (
+        this.motorcycleActive &&
+        (this.motorcyclePhase === 'camera-focus-ride' ||
+          (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0) ||
+          this.begalCutscenePending) &&
+        !(PG.cutscene && PG.cutscene.isActive())
+      ) {
+        return {
+          canNext: false,
+          onSkip: () => this.skipMotorcycleFocusAdegan(),
+        };
+      }
+      return null;
+    }
+
     updateKosGirl(dt = 0) {
       if (!this.inLorong || !this.kosGirlSprite || !this.kosGirlSprite.visible) {
         this.hideKosGirlBubble();
         return;
       }
+      if (dt <= 0 && this.isHumanTutorialFreezeActive && this.isHumanTutorialFreezeActive()) return;
       const depthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
       const timeSec = this.time ? this.time.now * 0.001 : 0;
 
@@ -7173,59 +7380,7 @@
         ) {
           this.lorongCutsceneDelayTimer += dt;
           if (this.lorongCutsceneDelayTimer >= 0.65) {
-            this.lorongCutscenePlayed = true;
-            this.stopPlayerMotionAndActions();
-            PG.cutscene.playLorongCutscene(() => {
-              this.stopPlayerMotionAndActions();
-              this.lorongFocusActive = false;
-              this.lorongFocusZoom = 1;
-              // Posisi akhir sesuai Panel 6: cewek aman di belakang MC, MC berdiri menghadang monster
-              this.kosGirlX = 122;
-              this.kosGirlY = C.LORONG_GIRL_Y;
-              this.kosGirlSprite?.setFlipX(true);
-              this.lorongMonsterX = 292;
-              this.lorongMonsterY = C.LORONG_MONSTER_Y;
-              this.lorongMonsterState = 'looming';
-              this.lorongMonsterStateTimer = 0;
-              this.lorongMonsterAlpha = 1;
-              this.lorongMonsterRevealProgress = 1;
-              this.lorongMonsterFacing = -1;
-              this.lorongMonsterSprite?.clearTint();
-              if (this.player) {
-                const targetPx = 178;
-                const targetPy = 206;
-                const dx = targetPx - this.player.x;
-                const newY = targetPy - (this.playerJumpZ || 0);
-                const dy = newY - this.player.y;
-                this.player.x = targetPx;
-                this.playerGroundY = targetPy;
-                this.player.y = newY;
-                if (this.player.body) {
-                  this.player.body.x += dx;
-                  this.player.body.prev.x += dx;
-                  this.player.body.y += dy;
-                  this.player.body.prev.y += dy;
-                }
-                this.facing = 1;
-              }
-              // Buka skill & wujud Belati Teleport saat adegan penyelamatan cewek di kosan
-              appState.humanTeleportUnlocked = true;
-              if (appState.form !== 'knight') {
-                appState.weapon = appState.humanTeleportTutorialDone ? 'knife' : 'unarmed';
-                this.humanKnifePhase = 'ready';
-                if (this.humanPistolSprite) this.humanPistolPhase = 'idle';
-                this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, 0);
-              }
-              if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
-              this.updateCamera(0, true);
-              if (!appState.humanTeleportTutorialDone) {
-                this.startHumanTeleportTutorial();
-              } else if (this.showNotice) {
-                this.showNotice('Belati Teleport siap digunakan');
-              }
-              const stageEl = document.getElementById('game-stage');
-              if (stageEl) stageEl.focus({ preventScroll: true });
-            });
+            this.startLorongCutsceneNow();
           }
         }
         return;
@@ -7581,38 +7736,198 @@
       if (step === 'equip') {
         el.classList.add('is-equip');
         if (keyEl) keyEl.textContent = 'TEKAN 2';
-        if (tagEl) tagEl.textContent = '1/5 SENJATA';
+        if (tagEl) tagEl.textContent = '1/6 SENJATA';
         if (descEl) descEl.textContent = overrideDesc || 'Ganti tangan kosong ke Belati Teleport';
       } else if (step === 'aim') {
         if (keyEl) keyEl.textContent = 'TAHAN KLIK KANAN';
-        if (tagEl) tagEl.textContent = '2/5 BIDIK';
+        if (tagEl) tagEl.textContent = '2/6 BIDIK';
         if (descEl) descEl.textContent = overrideDesc || 'Tahan klik kanan & arahkan ke monster';
       } else if (step === 'throw') {
         if (keyEl) keyEl.textContent = 'LEPAS KLIK KANAN';
-        if (tagEl) tagEl.textContent = '2/5 LEMPAR';
+        if (tagEl) tagEl.textContent = '2/6 LEMPAR';
         if (descEl) descEl.textContent = overrideDesc || 'Lepas klik kanan untuk melempar belati!';
       } else if (step === 'boost') {
         el.classList.add('is-boost');
         if (keyEl) keyEl.textContent = 'TAHAN SHIFT';
-        if (tagEl) tagEl.textContent = '3/5 PERCEPAT';
+        if (tagEl) tagEl.textContent = '3/6 PERCEPAT';
         if (descEl) descEl.textContent = overrideDesc || 'Tahan Shift untuk mempercepat belati!';
       } else if (step === 'execute') {
         el.classList.add('is-urgent');
         if (keyEl) keyEl.textContent = 'KLIK KANAN';
-        if (tagEl) tagEl.textContent = '4/5 EKSEKUSI';
+        if (tagEl) tagEl.textContent = '4/6 EKSEKUSI';
         if (descEl) descEl.textContent = overrideDesc || 'Klik kanan lagi sekarang untuk teleport!';
-      } else if (step === 'attack') {
-        el.classList.add('is-attack');
-        if (keyEl) keyEl.textContent = 'KLIK KIRI';
-        if (tagEl) tagEl.textContent = '5/5 SERANG';
-        if (descEl) descEl.textContent = overrideDesc || 'Klik kiri untuk menyerang monster!';
+      } else if (step === 'practice') {
+        const count = Math.min(3, this.humanTeleportPracticeCount || 0);
+        if (keyEl) keyEl.textContent = `TELEPORT ${count}/3`;
+        if (tagEl) tagEl.textContent = '5/6 LATIHAN';
+        if (descEl) descEl.textContent = overrideDesc || 'Lakukan teleport belati 3 kali lagi!';
+      } else if (step === 'strike-aim') {
+        if (keyEl) keyEl.textContent = 'TAHAN KLIK KANAN';
+        if (tagEl) tagEl.textContent = '6/6 BIDIK MUSUH';
+        if (descEl) descEl.textContent = overrideDesc || 'Arahkan belati melewati monster!';
+      } else if (step === 'strike-throw') {
+        if (keyEl) keyEl.textContent = 'LEPAS KLIK KANAN';
+        if (tagEl) tagEl.textContent = '6/6 LEMPAR';
+        if (descEl) descEl.textContent = overrideDesc || 'Lepas klik kanan untuk melempar melewati monster!';
+      } else if (step === 'strike-execute') {
+        el.classList.add('is-urgent');
+        if (keyEl) keyEl.textContent = 'KLIK KANAN';
+        if (tagEl) tagEl.textContent = '6/6 SERANG';
+        if (descEl) descEl.textContent = overrideDesc || 'Klik kanan untuk tebasan teleport!';
       } else if (step === 'done') {
         el.classList.add('is-done');
         if (keyEl) keyEl.textContent = 'BERHASIL!';
         if (tagEl) tagEl.textContent = 'TUTORIAL SELESAI';
-        if (descEl) descEl.textContent = overrideDesc || 'Belati Teleport & serangan siap dipakai!';
+        if (descEl) descEl.textContent = overrideDesc || 'Tebasan Belati Teleport berhasil!';
       }
       el.hidden = false;
+    }
+
+    ensureHumanTutorialDimEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.humanTutorialDimEl && this.humanTutorialDimEl.parentNode === stageEl) {
+        return this.humanTutorialDimEl;
+      }
+      const dim = document.createElement('div');
+      dim.className = 'teleport-tutorial-dim';
+      dim.setAttribute('aria-hidden', 'true');
+      dim.hidden = true;
+      stageEl.appendChild(dim);
+      this.humanTutorialDimEl = dim;
+      return dim;
+    }
+
+    isHumanTutorialFreezeActive() {
+      return Boolean(
+        this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          this.inLorong &&
+          this.humanTeleportTutorialActive &&
+          !appState.humanTeleportTutorialDone &&
+          this.humanTeleportTutorialStep &&
+          this.humanTeleportTutorialStep !== 'done' &&
+          this.humanTeleportTutorialStep !== 'practice' &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+    }
+
+    isTutorialBasicTeleportPhase() {
+      if (!this.inLorong || !this.humanTeleportTutorialActive || appState.humanTeleportTutorialDone) {
+        return false;
+      }
+      const step = this.humanTeleportTutorialStep;
+      return (
+        step === 'equip' ||
+        step === 'aim' ||
+        step === 'throw' ||
+        step === 'boost' ||
+        step === 'execute' ||
+        step === 'practice'
+      );
+    }
+
+    isTutorialActionAllowed(action) {
+      if (!this.isHumanTutorialFreezeActive()) return true;
+      const step = this.humanTeleportTutorialStep;
+      if (step === 'equip') return action === 'weapon-knife';
+      if (step === 'aim' || step === 'strike-aim') return action === 'rmb-down';
+      if (step === 'throw' || step === 'strike-throw') {
+        return action === 'rmb-up' || action === 'pointer-move';
+      }
+      if (step === 'boost') return action === 'shift';
+      if (step === 'execute' || step === 'strike-execute') return action === 'rmb-down';
+      return true;
+    }
+
+    syncHumanTutorialDim() {
+      const active = this.isHumanTutorialFreezeActive() || Boolean(this.lorongPreTutorialFreeze);
+      if (!active) {
+        if (this.humanTutorialDimEl) {
+          this.humanTutorialDimEl.classList.remove('is-active');
+        }
+        return;
+      }
+      const dim = this.ensureHumanTutorialDimEl();
+      if (!dim || !this.player) return;
+      const wasHidden = dim.hidden;
+      dim.hidden = false;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const baseZoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const effZoom =
+        baseZoom * (this.inLorong && Number.isFinite(this.lorongFocusZoom) ? this.lorongFocusZoom : 1);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : safeW / 2;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT / 2;
+      const project = (wx, wy) => ({
+        x: (wx - camX) * effZoom + safeW * 0.5,
+        y: (wy - camY) * effZoom + safeH * 0.5,
+      });
+      const pp = project(this.player.x, this.playerGroundY - 19);
+      const prx = Math.round(28 * effZoom);
+      const pry = Math.round(35 * effZoom);
+      const masks = [
+        `radial-gradient(ellipse ${prx}px ${pry}px at ${Math.round(pp.x)}px ${Math.round(pp.y)}px, transparent 0%, transparent 48%, rgba(0,0,0,0.48) 76%, #000 100%)`,
+      ];
+      if (
+        this.isTeleportAiming &&
+        Number.isFinite(this.teleportAimX) &&
+        Number.isFinite(this.teleportAimY)
+      ) {
+        const aimStartY = appState.form !== 'knight' ? this.playerGroundY - 23 : this.playerGroundY;
+        const startP = project(this.player.x, aimStartY);
+        const endP = project(this.teleportAimX, this.teleportAimY);
+        const lineDx = endP.x - startP.x;
+        const lineDy = endP.y - startP.y;
+        const lineDist = Math.hypot(lineDx, lineDy);
+        const segR = Math.round(11 * effZoom);
+        const stepCount = Math.min(14, Math.max(1, Math.ceil(lineDist / Math.max(12, segR * 1.1))));
+        for (let i = 1; i < stepCount; i += 1) {
+          const t = i / stepCount;
+          const sx = Math.round(startP.x + lineDx * t);
+          const sy = Math.round(startP.y + lineDy * t);
+          masks.push(
+            `radial-gradient(circle ${segR}px at ${sx}px ${sy}px, transparent 0%, transparent 45%, rgba(0,0,0,0.45) 75%, #000 100%)`,
+          );
+        }
+        const trx = Math.round(25 * effZoom);
+        const tryR = Math.round(12 * effZoom);
+        masks.push(
+          `radial-gradient(ellipse ${trx}px ${tryR}px at ${Math.round(endP.x)}px ${Math.round(endP.y)}px, transparent 0%, transparent 50%, rgba(0,0,0,0.45) 78%, #000 100%)`,
+        );
+      }
+      if (this.humanTeleportWeaponActive && this.humanTeleportWeapon) {
+        const w = this.humanTeleportWeapon;
+        const wy = w.phase === 'dropped' ? w.groundY - 2 : w.groundY - (w.heightOffset || 0);
+        const dp = project(w.x, wy);
+        const dr = Math.round(26 * effZoom);
+        masks.push(
+          `radial-gradient(circle ${dr}px at ${Math.round(dp.x)}px ${Math.round(dp.y)}px, transparent 0%, transparent 42%, rgba(0,0,0,0.48) 74%, #000 100%)`,
+        );
+      }
+      if (
+        (this.humanTeleportTutorialStep === 'strike-aim' ||
+          this.humanTeleportTutorialStep === 'strike-throw' ||
+          this.humanTeleportTutorialStep === 'strike-execute') &&
+        this.lorongMonsterSprite &&
+        this.lorongMonsterSprite.visible
+      ) {
+        const mp = project(this.lorongMonsterX, this.lorongMonsterY - 26);
+        const mrx = Math.round(30 * effZoom);
+        const mry = Math.round(38 * effZoom);
+        masks.push(
+          `radial-gradient(ellipse ${mrx}px ${mry}px at ${Math.round(mp.x)}px ${Math.round(mp.y)}px, transparent 0%, transparent 48%, rgba(0,0,0,0.46) 76%, #000 100%)`,
+        );
+      }
+      const maskVal = masks.join(', ');
+      dim.style.maskImage = maskVal;
+      dim.style.webkitMaskImage = maskVal;
+      dim.style.maskComposite = masks.length > 1 ? 'intersect' : 'add';
+      dim.style.webkitMaskComposite = masks.length > 1 ? 'destination-in' : 'source-over';
+      if (wasHidden) void dim.offsetWidth;
+      dim.classList.add('is-active');
     }
 
     startHumanTeleportTutorial() {
@@ -7622,7 +7937,15 @@
       this.humanTeleportTutorialStep = startStep;
       this.humanTeleportTutorialTimer = 0;
       this.humanTeleportTutorialMissedMsg = false;
+      this.humanTeleportPracticeCount = 0;
+      this.humanTeleportPracticePendingAttack = false;
+      this.stopPlayerMotionAndActions();
+      this.isBlocking = false;
+      this.isDashing = false;
+      this.dashTimer = 0;
+      if (PG.input && PG.input.clearAllInputs) PG.input.clearAllInputs();
       this.renderHumanTeleportTutorial(startStep);
+      this.syncHumanTutorialDim();
     }
 
     stopHumanTeleportTutorial() {
@@ -7630,48 +7953,98 @@
       this.humanTeleportTutorialStep = null;
       this.humanTeleportTutorialTimer = 0;
       this.humanTeleportTutorialMissedMsg = false;
+      this.humanTeleportPracticeCount = 0;
+      this.humanTeleportPracticePendingAttack = false;
+      this.lorongPreTutorialFreeze = false;
       this.tutorialTimeScale = 1;
       if (this.anims) this.anims.globalTimeScale = 1;
+      if (this.humanTutorialDimEl) {
+        this.humanTutorialDimEl.classList.remove('is-active');
+        this.humanTutorialDimEl.hidden = true;
+      }
       if (this.humanTeleportTutorialEl) {
         this.humanTeleportTutorialEl.hidden = true;
         this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
       }
     }
 
-    onHumanTeleportTutorialEvent(evt) {
+    onHumanTeleportTutorialEvent(evt, meta = null) {
       if (!this.humanTeleportTutorialActive) return;
       if (this.humanTeleportTutorialStep === 'done') return;
+      const step = this.humanTeleportTutorialStep;
       if (evt === 'aiming' && appState.form !== 'knight') {
-        if (this.humanTeleportTutorialStep === 'equip') return;
-        if (this.humanTeleportTutorialStep === 'attack') return;
+        if (step === 'equip' || step === 'practice') return;
+        if (step === 'strike-aim' || step === 'strike-throw' || step === 'strike-execute') {
+          this.humanTeleportTutorialStep = 'strike-throw';
+          this.humanTeleportTutorialMissedMsg = false;
+          this.renderHumanTeleportTutorial('strike-throw');
+          return;
+        }
         this.humanTeleportTutorialStep = 'throw';
         this.humanTeleportTutorialMissedMsg = false;
         this.renderHumanTeleportTutorial('throw');
       } else if (evt === 'aim-cancelled') {
-        if (this.humanTeleportTutorialStep === 'throw' && !this.humanTeleportWeaponActive && !this.pendingHumanTeleportThrow) {
+        if (step === 'throw' && !this.humanTeleportWeaponActive && !this.pendingHumanTeleportThrow) {
           this.humanTeleportTutorialStep = 'aim';
           this.renderHumanTeleportTutorial('aim');
+        } else if (
+          step === 'strike-throw' &&
+          !this.humanTeleportWeaponActive &&
+          !this.pendingHumanTeleportThrow
+        ) {
+          this.humanTeleportTutorialStep = 'strike-aim';
+          this.renderHumanTeleportTutorial('strike-aim');
         }
       } else if (evt === 'thrown') {
+        if (step === 'practice') return;
+        if (step === 'strike-aim' || step === 'strike-throw') {
+          this.humanTeleportTutorialStep = 'strike-execute';
+          this.humanTeleportTutorialMissedMsg = false;
+          this.renderHumanTeleportTutorial('strike-execute');
+          return;
+        }
         this.humanTeleportTutorialStep = 'boost';
         this.humanTeleportTutorialMissedMsg = false;
         this.renderHumanTeleportTutorial('boost');
       } else if (evt === 'missed') {
-        if (!this.isTeleporting && this.humanTeleportTutorialStep !== 'attack') {
-          this.humanTeleportTutorialStep = 'aim';
+        if (this.isTeleporting || step === 'practice') return;
+        if (step === 'strike-execute' || step === 'strike-throw' || step === 'strike-aim') {
+          this.humanTeleportTutorialStep = 'strike-aim';
           this.humanTeleportTutorialMissedMsg = true;
-          this.renderHumanTeleportTutorial('aim', 'Terlewat! Tahan klik kanan untuk lempar ulang');
+          this.renderHumanTeleportTutorial('strike-aim', 'Terlewat! Arahkan melewati monster');
+          return;
         }
+        this.humanTeleportTutorialStep = 'aim';
+        this.humanTeleportTutorialMissedMsg = true;
+        this.renderHumanTeleportTutorial('aim', 'Terlewat! Tahan klik kanan untuk lempar ulang');
       } else if (evt === 'executed') {
-        this.humanTeleportTutorialStep = 'attack';
-        this.humanTeleportTutorialMissedMsg = false;
-        this.renderHumanTeleportTutorial('attack');
-      } else if (evt === 'attacked' && this.humanTeleportTutorialStep === 'attack') {
-        appState.humanTeleportTutorialDone = true;
-        this.humanTeleportTutorialStep = 'done';
-        this.humanTeleportTutorialTimer = 2.6;
-        this.humanTeleportTutorialMissedMsg = false;
-        this.renderHumanTeleportTutorial('done');
+        if (step === 'strike-execute') {
+          if (meta && meta.didStrike) {
+            appState.humanTeleportTutorialDone = true;
+            this.humanTeleportTutorialStep = 'done';
+            this.humanTeleportTutorialTimer = 2.6;
+            this.humanTeleportTutorialMissedMsg = false;
+            this.renderHumanTeleportTutorial('done');
+          } else {
+            this.humanTeleportTutorialStep = 'strike-aim';
+            this.humanTeleportTutorialMissedMsg = true;
+            this.renderHumanTeleportTutorial('strike-aim', 'Arahkan melewati monster untuk menyerang!');
+          }
+          return;
+        }
+        if (step === 'practice') {
+          this.humanTeleportPracticeCount = (this.humanTeleportPracticeCount || 0) + 1;
+          if (this.humanTeleportPracticeCount >= 3) {
+            this.humanTeleportPracticePendingAttack = true;
+          }
+          this.renderHumanTeleportTutorial('practice');
+        } else {
+          this.humanTeleportPracticeCount = 0;
+          this.humanTeleportPracticePendingAttack = false;
+          this.humanTeleportTutorialStep = 'practice';
+          this.humanTeleportTutorialMissedMsg = false;
+          this.renderHumanTeleportTutorial('practice');
+        }
       }
     }
 
@@ -7684,6 +8057,9 @@
       }
       const el = this.humanTeleportTutorialEl;
       if (this.humanTeleportTutorialStep === 'done') {
+        if (this.humanTutorialDimEl) {
+          this.humanTutorialDimEl.classList.remove('is-active');
+        }
         this.humanTeleportTutorialTimer -= dt;
         if (el && this.humanTeleportTutorialTimer <= 0.35) {
           el.classList.add('is-fading');
@@ -7705,6 +8081,39 @@
       }
       if (!this.inLorong && !appState.humanTeleportTutorialDone) {
         if (el) el.hidden = true;
+        return;
+      }
+      // Step 5: latihan bebas teleport 3 kali (tanpa freeze/grayscale), lalu freeze lagi ke tebasan teleport
+      if (this.humanTeleportTutorialStep === 'practice') {
+        if (this.humanTeleportPracticePendingAttack && !this.isTeleporting) {
+          this.humanTeleportPracticePendingAttack = false;
+          if (appState.form !== 'knight' && appState.weapon !== 'knife') {
+            appState.weapon = 'knife';
+            this.humanKnifePhase = 'ready';
+            if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+          }
+          this.humanTeleportTutorialStep = 'strike-aim';
+          this.stopPlayerMotionAndActions();
+          this.isBlocking = false;
+          this.isDashing = false;
+          this.dashTimer = 0;
+          if (PG.input && PG.input.clearAllInputs) PG.input.clearAllInputs();
+          this.renderHumanTeleportTutorial('strike-aim');
+          this.syncHumanTutorialDim();
+          return;
+        }
+        if (el && el.hidden) this.renderHumanTeleportTutorial('practice');
+        return;
+      }
+      // Step 6: pastikan kembali ke strike-aim jika melepas klik kanan tanpa melempar
+      if (
+        this.humanTeleportTutorialStep === 'strike-throw' &&
+        !this.isTeleportAiming &&
+        !this.pendingHumanTeleportThrow &&
+        !this.humanTeleportWeaponActive
+      ) {
+        this.humanTeleportTutorialStep = 'strike-aim';
+        this.renderHumanTeleportTutorial('strike-aim');
         return;
       }
       // Step 1: tangan kosong -> Belati Teleport (tekan 2)
@@ -7737,6 +8146,9 @@
         const boostHeld = Boolean(appState.keyRun || appState.touchRun);
         const daggerLanded = Boolean(this.humanTeleportWeapon && this.humanTeleportWeapon.phase !== 'flying');
         if (boostHeld || daggerLanded) {
+          if (boostHeld && this.humanTeleportWeapon) {
+            this.humanTeleportWeapon.boostBlend = 1;
+          }
           this.humanTeleportTutorialStep = 'execute';
           this.renderHumanTeleportTutorial('execute');
           return;
@@ -10758,26 +11170,13 @@
     update(time, delta) {
       if (this.isPaused) return;
       const rawDt = Math.min(delta / 1000, 0.05);
-      const tutorialSlowMoActive = Boolean(
-        this.isPlaying &&
-          !this.isPlayerDying &&
-          this.inLorong &&
-          this.humanTeleportTutorialActive &&
-          !appState.humanTeleportTutorialDone &&
-          this.humanTeleportTutorialStep &&
-          this.humanTeleportTutorialStep !== 'done' &&
-          !(PG.cutscene && PG.cutscene.isActive()) &&
-          !(PG.dialogue && PG.dialogue.isActive()),
-      );
-      const targetTimeScale = tutorialSlowMoActive ? 0.28 : 1;
-      if (!Number.isFinite(this.tutorialTimeScale)) this.tutorialTimeScale = 1;
-      const tsBlend = 1 - Math.exp(-(tutorialSlowMoActive ? 10 : 7) * rawDt);
-      this.tutorialTimeScale += (targetTimeScale - this.tutorialTimeScale) * tsBlend;
-      if (Math.abs(targetTimeScale - this.tutorialTimeScale) < 0.005) {
-        this.tutorialTimeScale = targetTimeScale;
+      const dt = rawDt;
+      const tutFreeze = this.isHumanTutorialFreezeActive();
+      const worldDt = tutFreeze ? 0 : dt;
+      this.tutorialTimeScale = 1;
+      if (this.anims && this.anims.globalTimeScale !== 1) {
+        this.anims.globalTimeScale = 1;
       }
-      if (this.anims) this.anims.globalTimeScale = this.tutorialTimeScale;
-      const dt = rawDt * this.tutorialTimeScale;
       const timeSec = time / 1000;
 
       // Bintang tetap berkedip pelan di menu maupun saat main
@@ -10923,6 +11322,7 @@
         this.syncLorongExitPrompt();
         this.updateKosGirl(dt);
         this.updateLorongMonster(dt);
+        if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
         return;
       }
 
@@ -10984,6 +11384,7 @@
           this.updateMotorcycle(dt, timeSec);
           this.syncCityReturnPrompt();
         }
+        if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
         return;
       }
 
@@ -11095,8 +11496,9 @@
             this.syncBedroomRadioIndicator();
           } else if (this.inLorong) {
             this.syncLorongExitPrompt();
-            this.updateKosGirl(dt);
-            this.updateLorongMonster(dt);
+            this.updateKosGirl(worldDt);
+            this.updateLorongMonster(worldDt);
+            this.syncHumanTutorialDim();
           } else {
             this.syncKompleksHomePrompt();
             this.syncKompleksLorongPrompt();
@@ -11115,6 +11517,7 @@
           this.updateMotorcycle(dt, timeSec);
           this.syncCityReturnPrompt();
         }
+        if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
         return;
       }
       if (this.teleportTrailActive) {
@@ -11138,7 +11541,8 @@
 
       // Gerakan 8 arah / serong WASD & Panah di sepanjang jalur jalan
       this.blockImpactTimer = Math.max(0, this.blockImpactTimer - dt);
-      const blockHeld = Boolean(appState.keyBlock || (this.keys.blockAlt && this.keys.blockAlt.isDown));
+      const blockHeld =
+        !tutFreeze && Boolean(appState.keyBlock || (this.keys.blockAlt && this.keys.blockAlt.isDown));
       const canBlock =
         !this.isDashing &&
         this.transformTimer <= 0 &&
@@ -11179,13 +11583,15 @@
       let moveX = 0;
       let moveY = 0;
       const leftHeld =
-        appState.keyLeft || this.cursors.left.isDown || this.keys.left.isDown || appState.touchLeft;
+        !tutFreeze &&
+        (appState.keyLeft || this.cursors.left.isDown || this.keys.left.isDown || appState.touchLeft);
       const rightHeld =
-        appState.keyRight || this.cursors.right.isDown || this.keys.right.isDown || appState.touchRight;
+        !tutFreeze &&
+        (appState.keyRight || this.cursors.right.isDown || this.keys.right.isDown || appState.touchRight);
       const upHeld =
-        appState.keyUp || this.cursors.up.isDown || this.keys.up.isDown;
+        !tutFreeze && (appState.keyUp || this.cursors.up.isDown || this.keys.up.isDown);
       const downHeld =
-        appState.keyDown || this.cursors.down.isDown || this.keys.down.isDown;
+        !tutFreeze && (appState.keyDown || this.cursors.down.isDown || this.keys.down.isDown);
 
       const isHoldingWeapon =
         appState.form === 'knight'
@@ -11224,13 +11630,14 @@
       const shootHeld =
         !this.isBlocking &&
         this.transformTimer <= 0 &&
-        (appState.keyShoot ||
-          this.keys.space.isDown ||
-          this.keys.shootJ.isDown ||
-          this.keys.shootF.isDown ||
-          this.keys.shootZ.isDown ||
-          appState.touchShoot ||
-          this.pointerShootHeld);
+        ((!tutFreeze &&
+          (appState.keyShoot ||
+            this.keys.space.isDown ||
+            this.keys.shootJ.isDown ||
+            this.keys.shootF.isDown ||
+            this.keys.shootZ.isDown ||
+            appState.touchShoot)) ||
+          (this.pointerShootHeld && this.isTutorialActionAllowed('lmb-down')));
       const isTransitioningWeapon =
         this.humanPistolPhase === 'drawing' ||
         this.humanPistolPhase === 'holstering' ||
@@ -11311,6 +11718,8 @@
 
         if (this.isPistolAiming) {
           this.facing = this.pistolAimX < this.player.x ? -1 : 1;
+        } else if (this.isTeleportAiming && appState.form !== 'knight') {
+          this.facing = this.teleportAimX < this.player.x ? -1 : this.teleportAimX > this.player.x ? 1 : this.facing;
         } else if (moveX !== 0) {
           this.facing = moveX < 0 ? -1 : 1;
         }
@@ -11557,7 +11966,8 @@
       }
 
       const jumpDown = Boolean(
-        !this.isBlocking &&
+        !tutFreeze &&
+          !this.isBlocking &&
           !this.isDashing &&
           (appState.keyJump || (this.keys.jumpK && this.keys.jumpK.isDown) || appState.touchJump),
       );
@@ -11697,10 +12107,12 @@
       if (this.humanTeleportWeaponActive && this.updateHumanTeleportWeapon) {
         this.updateHumanTeleportWeapon(dt, timeSec);
       }
+      if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
       if (this.teleportLockedNoticeTimer > 0) {
         this.teleportLockedNoticeTimer = Math.max(0, this.teleportLockedNoticeTimer - rawDt);
       }
       this.updateHumanTeleportTutorial(rawDt);
+      this.syncHumanTutorialDim();
       if (this.isPistolAiming) {
         this.updatePistolAim(timeSec);
       }
@@ -11790,8 +12202,8 @@
           this.syncBedroomRadioIndicator();
         } else if (this.inLorong) {
           this.syncLorongExitPrompt();
-          this.updateKosGirl(dt);
-          this.updateLorongMonster(dt);
+          this.updateKosGirl(worldDt);
+          this.updateLorongMonster(worldDt);
         } else {
           this.syncKompleksHomePrompt();
           this.syncKompleksLorongPrompt();

@@ -23,6 +23,7 @@ function clearAllInputs() {
   appState.touchRun = false;
   appState.touchJump = false;
   appState.touchShoot = false;
+  if (PG.skipHold && PG.skipHold.cancel) PG.skipHold.cancel();
   if (PG.activeScene && PG.activeScene.cancelKnightTeleportAim) {
     PG.activeScene.cancelKnightTeleportAim();
   }
@@ -94,16 +95,21 @@ window.addEventListener('keydown', (event) => {
   }
 
   if (PG.cutscene && PG.cutscene.isActive()) {
+    if (code === 'Space' || key === ' ') {
+      event.preventDefault();
+      if (!event.repeat && PG.skipHold && PG.skipHold.onKeyDown) {
+        PG.skipHold.onKeyDown();
+      }
+      return;
+    }
     if (event.repeat) return;
     if (code === 'Escape' || key === 'escape') {
       event.preventDefault();
       PG.cutscene.skip();
     } else if (
-      code === 'Space' ||
       code === 'Enter' ||
       code === 'KeyJ' ||
       code === 'ArrowRight' ||
-      key === ' ' ||
       key === 'enter' ||
       key === 'j' ||
       key === 'arrowright'
@@ -111,6 +117,17 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       PG.cutscene.advance();
     }
+    return;
+  }
+
+  if (
+    (code === 'Space' || key === ' ') &&
+    PG.skipHold &&
+    PG.skipHold.hasAdeganContext &&
+    PG.skipHold.hasAdeganContext()
+  ) {
+    event.preventDefault();
+    if (!event.repeat) PG.skipHold.onKeyDown();
     return;
   }
 
@@ -232,6 +249,30 @@ window.addEventListener('keydown', (event) => {
     PG.activeScene.isPlayerControlLocked &&
     PG.activeScene.isPlayerControlLocked()
   ) {
+    if (code === 'Space' || key === ' ' || code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  if (
+    PG.activeScene &&
+    PG.activeScene.isHumanTutorialFreezeActive &&
+    PG.activeScene.isHumanTutorialFreezeActive()
+  ) {
+    if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+      if (PG.activeScene.isTutorialActionAllowed('shift')) {
+        appState.keyRun = true;
+      }
+      return;
+    }
+    if (!event.repeat && (code === 'Digit2' || key === '2')) {
+      if (PG.activeScene.isTutorialActionAllowed('weapon-knife')) {
+        PG.audio.ensureAudio();
+        PG.hud.switchWeapon('knife');
+      }
+      return;
+    }
     if (code === 'Space' || key === ' ' || code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
       event.preventDefault();
     }
@@ -426,6 +467,13 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => {
   const code = event.code;
   const key = (event.key || '').toLowerCase();
+
+  if ((code === 'Space' || key === ' ') && PG.skipHold && PG.skipHold.isHolding && PG.skipHold.isHolding()) {
+    event.preventDefault();
+    PG.skipHold.onKeyUp();
+    appState.keyShoot = false;
+    return;
+  }
 
   if (code === 'ArrowLeft' || code === 'KeyA' || key === 'a' || key === 'arrowleft') {
     appState.keyLeft = false;

@@ -426,6 +426,8 @@
   let introTimer = null;
   let sfxTimers = [];
   let onCompleteCb = null;
+  let onExitStartCb = null;
+  let currentExitMs = EXIT_MS;
 
   let rootEl = null;
   let stageEl = null;
@@ -855,12 +857,18 @@
     if (currentDef && currentDef.bgm === 'intro' && PG.audio && PG.audio.stopIntroBgm) {
       PG.audio.stopIntroBgm();
     }
+    const exitStart = onExitStartCb;
+    onExitStartCb = null;
+    if (typeof exitStart === 'function') exitStart();
     if (rootEl) {
+      if (currentExitMs !== EXIT_MS) rootEl.classList.add('is-smooth-exit');
       rootEl.classList.add('is-exiting');
       rootEl.classList.remove('is-open');
     }
     const cb = onCompleteCb;
+    const waitMs = currentExitMs;
     onCompleteCb = null;
+    currentExitMs = EXIT_MS;
     exitTimer = setTimeout(() => {
       active = false;
       exiting = false;
@@ -868,7 +876,7 @@
       sceneIndex = -1;
       if (rootEl) {
         rootEl.hidden = true;
-        rootEl.classList.remove('is-exiting', 'is-open', 'is-intro');
+        rootEl.classList.remove('is-exiting', 'is-open', 'is-intro', 'is-smooth-exit');
         delete rootEl.dataset.scene;
       }
       if (introEl) {
@@ -881,8 +889,9 @@
         introTextEl.style.removeProperty('--intro-dur');
       }
       if (eyeFlareEl) eyeFlareEl.hidden = true;
+      if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
       if (typeof cb === 'function') cb();
-    }, EXIT_MS);
+    }, waitMs);
   }
 
   function playCutscene(cutsceneKey, onComplete, options = {}) {
@@ -905,6 +914,8 @@
     introIndex = -1;
     introFading = false;
     onCompleteCb = onComplete || null;
+    onExitStartCb = typeof options.onExitStart === 'function' ? options.onExitStart : null;
+    currentExitMs = Number.isFinite(options.exitMs) ? options.exitMs : EXIT_MS;
 
     if (pipsEl && pipsEl.children.length !== def.scenes.length) {
       pipsEl.innerHTML = def.scenes.map(
@@ -939,6 +950,7 @@
     } else {
       showScene(0);
     }
+    if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
     return true;
   }
 
@@ -982,9 +994,11 @@
     introFading = false;
     sceneIndex = -1;
     onCompleteCb = null;
+    onExitStartCb = null;
+    currentExitMs = EXIT_MS;
     if (rootEl) {
       rootEl.hidden = true;
-      rootEl.classList.remove('is-open', 'is-exiting', 'is-intro', 'is-smooth-enter');
+      rootEl.classList.remove('is-open', 'is-exiting', 'is-intro', 'is-smooth-enter', 'is-smooth-exit');
       delete rootEl.dataset.scene;
     }
     if (introEl) {
@@ -997,11 +1011,174 @@
       introTextEl.style.removeProperty('--intro-dur');
     }
     if (eyeFlareEl) eyeFlareEl.hidden = true;
+    if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
   }
 
   function isActive() {
     return active;
   }
+
+  // Indikator hold-Space bersama untuk cutscene (tap: next, tahan: skip) & adegan (tahan: skip saja)
+  const SKIP_HOLD_MS = 850;
+  const SKIP_RING_CIRC = 2 * Math.PI * 20;
+  let skipEl = null;
+  let skipFillEl = null;
+  let skipBound = false;
+  let skipHolding = false;
+  let skipCompleted = false;
+  let skipStartAt = 0;
+  let skipRafId = 0;
+  let skipCtx = null;
+
+  function ensureSkipEl() {
+    if (!skipEl) {
+      skipEl = document.getElementById('skip-hold-indicator');
+      skipFillEl = skipEl ? skipEl.querySelector('.skip-hold-indicator__fill') : null;
+    }
+    if (skipEl && !skipBound) {
+      skipBound = true;
+      skipEl.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 && event.pointerType === 'mouse') return;
+        event.stopPropagation();
+        event.preventDefault();
+        startSkipHold();
+      });
+      const endPointer = (event) => {
+        if (!skipHolding) return;
+        event.stopPropagation();
+        endSkipHold();
+      };
+      skipEl.addEventListener('pointerup', endPointer);
+      skipEl.addEventListener('pointercancel', cancelSkipHold);
+      skipEl.addEventListener('pointerleave', cancelSkipHold);
+    }
+    return skipEl;
+  }
+
+  function setSkipProgress(p) {
+    if (!skipFillEl) return;
+    const clamped = Math.max(0, Math.min(1, p));
+    skipFillEl.style.strokeDashoffset = String(SKIP_RING_CIRC * (1 - clamped));
+  }
+
+  function getSkipContext() {
+    if (active && !exiting) {
+      return { canNext: true, onNext: advance, onSkip: skip };
+    }
+    if (PG.dialogue && PG.dialogue.isActive && PG.dialogue.isActive()) {
+      return null;
+    }
+    if (PG.activeScene && PG.activeScene.getSkippableAdegan) {
+      return PG.activeScene.getSkippableAdegan();
+    }
+    return null;
+  }
+
+  function syncSkipHold() {
+    const el = ensureSkipEl();
+    if (!el) return;
+    const ctx = getSkipContext();
+    if (!ctx) {
+      if (skipHolding) cancelSkipHold();
+      el.hidden = true;
+      return;
+    }
+    el.setAttribute(
+      'aria-label',
+      ctx.canNext ? 'Tekan Spasi untuk lanjut, tahan untuk lewati' : 'Tahan Spasi untuk lewati adegan',
+    );
+    if (el.hidden) {
+      setSkipProgress(0);
+      el.hidden = false;
+    }
+  }
+
+  function stepSkipHold(now) {
+    if (!skipHolding) return;
+    const ctx = getSkipContext();
+    if (!ctx) {
+      cancelSkipHold();
+      syncSkipHold();
+      return;
+    }
+    const progress = (now - skipStartAt) / SKIP_HOLD_MS;
+    if (progress >= 1) {
+      setSkipProgress(1);
+      skipHolding = false;
+      skipCompleted = true;
+      skipRafId = 0;
+      if (skipEl) skipEl.classList.remove('is-holding');
+      setSkipProgress(0);
+      if (typeof ctx.onSkip === 'function') ctx.onSkip();
+      syncSkipHold();
+      return;
+    }
+    setSkipProgress(progress);
+    skipRafId = window.requestAnimationFrame(stepSkipHold);
+  }
+
+  function startSkipHold() {
+    const ctx = getSkipContext();
+    if (!ctx) return false;
+    ensureSkipEl();
+    if (skipHolding) return true;
+    skipCtx = ctx;
+    skipHolding = true;
+    skipCompleted = false;
+    skipStartAt = performance.now();
+    if (skipEl) {
+      skipEl.hidden = false;
+      skipEl.classList.add('is-holding');
+    }
+    setSkipProgress(0);
+    if (skipRafId) window.cancelAnimationFrame(skipRafId);
+    skipRafId = window.requestAnimationFrame(stepSkipHold);
+    return true;
+  }
+
+  function endSkipHold() {
+    if (skipRafId) {
+      window.cancelAnimationFrame(skipRafId);
+      skipRafId = 0;
+    }
+    const wasHolding = skipHolding;
+    const didComplete = skipCompleted;
+    const ctx = skipCtx;
+    skipHolding = false;
+    skipCompleted = false;
+    skipCtx = null;
+    if (skipEl) skipEl.classList.remove('is-holding');
+    setSkipProgress(0);
+    if (wasHolding && !didComplete && ctx && ctx.canNext && typeof ctx.onNext === 'function') {
+      const liveCtx = getSkipContext();
+      if (liveCtx && liveCtx.canNext) ctx.onNext();
+    }
+    syncSkipHold();
+  }
+
+  function cancelSkipHold() {
+    if (skipRafId) {
+      window.cancelAnimationFrame(skipRafId);
+      skipRafId = 0;
+    }
+    skipHolding = false;
+    skipCompleted = false;
+    skipCtx = null;
+    if (skipEl) skipEl.classList.remove('is-holding');
+    setSkipProgress(0);
+  }
+
+  PG.skipHold = {
+    sync: syncSkipHold,
+    onKeyDown: startSkipHold,
+    onKeyUp: endSkipHold,
+    cancel: cancelSkipHold,
+    isHolding: () => skipHolding,
+    hasAdeganContext: () => {
+      const ctx = getSkipContext();
+      return Boolean(ctx && !ctx.canNext);
+    },
+  };
 
   PG.cutscene = {
     isActive,

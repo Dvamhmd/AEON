@@ -198,7 +198,8 @@
       !PG.activeScene ||
       PG.activeScene.isPaused ||
       PG.activeScene.transformTimer > 0 ||
-      (PG.activeScene.isPlayerControlLocked && PG.activeScene.isPlayerControlLocked())
+      (PG.activeScene.isPlayerControlLocked && PG.activeScene.isPlayerControlLocked()) ||
+      (PG.activeScene.isHumanTutorialFreezeActive && PG.activeScene.isHumanTutorialFreezeActive())
     ) {
       return;
     }
@@ -246,6 +247,14 @@
       (PG.activeScene.isPaused ||
         PG.activeScene.transformTimer > 0 ||
         (PG.activeScene.isPlayerControlLocked && PG.activeScene.isPlayerControlLocked()))
+    ) {
+      return;
+    }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isHumanTutorialFreezeActive &&
+      PG.activeScene.isHumanTutorialFreezeActive() &&
+      !(targetWeapon === 'knife' && PG.activeScene.isTutorialActionAllowed('weapon-knife'))
     ) {
       return;
     }

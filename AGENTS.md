@@ -76,7 +76,7 @@ Whenever adding a character, NPC, enemy, vehicle, or ground prop, apply these ru
     ```html
     <button type="button" class="interact-prompt" hidden>
       <span class="inter
-      <span class="interact-prompt__label">AKSI</span>
+      <span   pt__label">AKSI</span>
       <span class="interact-prompt__arrow" aria-hidden="true">▸</span>
     </button>
     ```
