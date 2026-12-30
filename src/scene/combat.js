@@ -1184,12 +1184,15 @@
       const startGroundY = fromY;
       const heightOffset = 23;
 
+      const isTutorialSlow = Boolean(
+        this.humanTeleportTutorialActive && !appState.humanTeleportTutorialDone,
+      );
       this.humanTeleportWeapon = {
         x: startX,
         groundY: startGroundY,
         ux,
         uy,
-        speed: 240,
+        speed: isTutorialSlow ? 145 : 300,
         maxDist: 420,
         distTraveled: 0,
         heightOffset,
@@ -1200,6 +1203,9 @@
       this.humanTeleportWeaponActive = true;
       this.ensureHumanTeleportWeaponGfx();
       this.ensureHumanTeleportWeaponSprites();
+      if (this.onHumanTeleportTutorialEvent) {
+        this.onHumanTeleportTutorialEvent('thrown');
+      }
 
       // Percikan merah di tangan saat senjata dilepas
       this.spawnTeleportSparks(startX, startGroundY - heightOffset, 8);
@@ -1284,6 +1290,9 @@
       this.spawnTeleportSparks(tx, ty - heightOffset, 8);
       this.cancelHumanThrow();
       this.clearHumanTeleportWeapon();
+      if (this.onHumanTeleportTutorialEvent) {
+        this.onHumanTeleportTutorialEvent('executed');
+      }
       return this.startKnightTeleport(tx, ty);
     },
 
@@ -1326,6 +1335,9 @@
       const viewRight = camCenterX + this.worldWidth / 2;
       if (w.distTraveled >= w.maxDist || w.x < viewLeft - 24 || w.x > viewRight + 24) {
         this.clearHumanTeleportWeapon();
+        if (this.onHumanTeleportTutorialEvent) {
+          this.onHumanTeleportTutorialEvent('missed');
+        }
         return;
       }
 
@@ -1458,7 +1470,9 @@
     },
 
     canUseTeleport() {
-      return appState.form === 'knight' || (appState.weapon !== 'pistol' && !this.isDrinking);
+      if (appState.form === 'knight') return true;
+      if (appState.weapon === 'pistol' || this.isDrinking) return false;
+      return Boolean(appState.humanTeleportUnlocked || appState.masterControl);
     },
 
     ensureHumanDashRedLightTexture() {
@@ -2778,11 +2792,10 @@
       const drawSoftBloom = (cx, cy, rx, ry, alpha) => {
         if (alpha <= 0.01) return;
         const layers = [
-          { m: 1.0, c: 0x991b1b, a: 0.12 },
-          { m: 0.78, c: 0xdc2626, a: 0.18 },
-          { m: 0.56, c: 0xff1e42, a: 0.26 },
-          { m: 0.34, c: 0xff758f, a: 0.36 },
-          { m: 0.16, c: 0xfff1f2, a: 0.52 },
+          { m: 1.0, c: 0x991b1b, a: 0.14 },
+          { m: 0.72, c: 0xdc2626, a: 0.22 },
+          { m: 0.46, c: 0xff2e54, a: 0.3 },
+          { m: 0.22, c: 0xfff1f2, a: 0.46 },
         ];
         for (let i = 0; i < layers.length; i += 1) {
           const l = layers[i];
@@ -2807,198 +2820,89 @@
         g.fillPath();
       };
 
-      const drawTaperedStar = (cx, cy, hLen, vLen, alpha) => {
+      const drawBlinkFlare = (cx, cy, hLen, vLen, alpha) => {
         if (alpha <= 0.01) return;
-        // Lapisan halo merah halus -> merah neon -> inti putih runcing
-        drawTaperedDiamond(cx, cy, hLen, 3.1 * alpha + 0.5, 0, 0xdc2626, alpha * 0.36);
-        drawTaperedDiamond(cx, cy, vLen, 2.5 * alpha + 0.4, Math.PI * 0.5, 0xdc2626, alpha * 0.36);
-        drawTaperedDiamond(cx, cy, hLen * 0.88, 1.55 * alpha + 0.3, 0, 0xff2e54, alpha * 0.82);
-        drawTaperedDiamond(cx, cy, vLen * 0.88, 1.3 * alpha + 0.25, Math.PI * 0.5, 0xff2e54, alpha * 0.82);
-        drawTaperedDiamond(cx, cy, hLen * 0.68, 0.72 * alpha + 0.18, 0, 0xfff1f2, alpha);
-        drawTaperedDiamond(cx, cy, vLen * 0.68, 0.62 * alpha + 0.16, Math.PI * 0.5, 0xfff1f2, alpha);
-        // Sinar diagonal tipis sekunder
-        const dLen = (hLen + vLen) * 0.32;
-        drawTaperedDiamond(cx, cy, dLen, 0.55 * alpha + 0.12, Math.PI * 0.25, 0xff758f, alpha * 0.62);
-        drawTaperedDiamond(cx, cy, dLen, 0.55 * alpha + 0.12, -Math.PI * 0.25, 0xff758f, alpha * 0.62);
+        drawTaperedDiamond(cx, cy, hLen, 2.2 * alpha + 0.35, 0, 0xdc2626, alpha * 0.38);
+        drawTaperedDiamond(cx, cy, vLen, 1.6 * alpha + 0.25, Math.PI * 0.5, 0xdc2626, alpha * 0.38);
+        drawTaperedDiamond(cx, cy, hLen * 0.86, 1.15 * alpha + 0.2, 0, 0xff2e54, alpha * 0.85);
+        drawTaperedDiamond(cx, cy, vLen * 0.86, 0.9 * alpha + 0.16, Math.PI * 0.5, 0xff2e54, alpha * 0.85);
+        drawTaperedDiamond(cx, cy, hLen * 0.65, 0.52 * alpha + 0.12, 0, 0xfff1f2, alpha);
+        drawTaperedDiamond(cx, cy, vLen * 0.65, 0.42 * alpha + 0.1, Math.PI * 0.5, 0xfff1f2, alpha);
       };
 
-      const drawRibbonCurve = (x0, y0, cpx, cpy, x1, y1, width, alpha, segs = 12) => {
-        if (alpha <= 0.01) return;
-        const sample = (u) => {
-          const mu = 1 - u;
-          return {
-            x: mu * mu * x0 + 2 * mu * u * cpx + u * u * x1,
-            y: mu * mu * y0 + 2 * mu * u * cpy + u * u * y1,
-          };
-        };
-        for (let i = 0; i < segs; i += 1) {
-          const u0 = i / segs;
-          const u1 = (i + 1) / segs;
-          const um = (u0 + u1) * 0.5;
-          const taper = Math.sin(um * Math.PI);
-          if (taper <= 0.04) continue;
-          const p0 = sample(u0);
-          const p1 = sample(u1);
-          g.lineStyle(Math.max(0.5, width * 2.1 * taper), 0xdc2626, alpha * 0.26 * taper);
-          g.beginPath();
-          g.moveTo(p0.x, p0.y);
-          g.lineTo(p1.x, p1.y);
-          g.strokePath();
-          g.lineStyle(Math.max(0.4, width * 0.95 * taper), 0xff2e54, alpha * 0.72 * taper);
-          g.beginPath();
-          g.moveTo(p0.x, p0.y);
-          g.lineTo(p1.x, p1.y);
-          g.strokePath();
-          g.lineStyle(Math.max(0.3, width * 0.36 * taper), 0xfff1f2, alpha * 0.9 * taper);
-          g.beginPath();
-          g.moveTo(p0.x, p0.y);
-          g.lineTo(p1.x, p1.y);
-          g.strokePath();
-        }
-      };
-
-      const drawSwirlArc = (cx, cy, rx, ry, startAng, sweepAng, width, color, alpha, segs = 14) => {
-        if (alpha <= 0.01) return;
-        for (let i = 0; i < segs; i += 1) {
-          const u0 = i / segs;
-          const u1 = (i + 1) / segs;
-          const taper = Math.sin(((u0 + u1) * 0.5) * Math.PI);
-          if (taper <= 0.05) continue;
-          const a0 = startAng + sweepAng * u0;
-          const a1 = startAng + sweepAng * u1;
-          g.lineStyle(Math.max(0.4, width * taper), color, alpha * taper);
-          g.beginPath();
-          g.moveTo(cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry);
-          g.lineTo(cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry);
-          g.strokePath();
-        }
-      };
-
-      // 1) Keberangkatan: aura lembut mengecil + sulur energi melingkar naik + pusaran portal halus
-      if (t < 0.25) {
-        const p = t / 0.25;
-        const ease = p * p * (3 - 2 * p);
-        const fade = 1 - ease;
+      // Berangkat: cahaya merah lembut + kilau blink runcing singkat
+      if (t < 0.24) {
+        const p = t / 0.24;
+        const fade = 1 - p * p * (3 - 2 * p);
         const fcy = fromY - 21;
-
-        // Aura vertikal organik elips (tanpa fillRect)
-        drawSoftBloom(fromX, fcy, 15 * (1 - p * 0.55), 26 * (0.9 + p * 0.22), fade * 0.85);
-        // Cahaya lantai lembut
-        drawSoftBloom(fromX, fromY, 18 * (0.8 + p * 0.45), 5.2 * (0.8 + p * 0.4), fade * 0.58);
-
-        // 3 sulur pita energi merah naik melingkari siluet saat menghilang
-        for (let i = 0; i < 3; i += 1) {
-          const phase = i * ((Math.PI * 2) / 3) + p * 3.8;
-          const spread = (11 + p * 8) * (1 - p * 0.35);
-          const x0 = fromX + Math.cos(phase) * spread * 0.85;
-          const y0 = fromY - 3 - p * 8;
-          const cpx = fromX + Math.sin(phase) * spread * 1.45;
-          const cpy = fcy - p * 6;
-          const x1 = fromX - Math.cos(phase) * (spread * 0.35);
-          const y1 = fromY - 40 - p * 12;
-          drawRibbonCurve(x0, y0, cpx, cpy, x1, y1, 1.5, fade * 0.92, 10);
+        drawSoftBloom(fromX, fcy, 10 + p * 6, 18 + p * 4, fade * 0.62);
+        if (p < 0.72) {
+          const fp = p / 0.72;
+          const fa = Math.pow(1 - fp, 1.25);
+          drawBlinkFlare(fromX, fcy, 11 + fp * 14, 6 + fp * 7, fa * 0.92);
         }
-
-        // Bintang blink runcing mengecil di dada saat lenyap
-        drawTaperedStar(fromX, fcy, (12 + p * 10) * fade, (8 + p * 8) * fade, Math.pow(fade, 0.72) * 0.92);
-
-        // 6 serpihan wisp berlian melayang naik mengitari titik berangkat
-        for (let i = 0; i < 6; i += 1) {
-          const ang = (i / 6) * Math.PI * 2 + p * 2.4;
-          const rad = 5 + p * (11 + (i % 2) * 5);
-          const ex = fromX + Math.cos(ang) * rad;
-          const ey = fcy + Math.sin(ang) * (rad * 0.55) - p * 11;
-          drawTaperedDiamond(
-            ex,
-            ey,
-            (2.8 + (i % 2) * 1.4) * fade,
-            0.85 * fade,
-            ang + Math.PI * 0.5,
-            i % 2 === 0 ? 0xffe4e6 : 0xff2e54,
-            fade * 0.9,
-          );
-        }
-
-        // Pusaran busur portal tipis berputar di tanah
-        const rx = 10 + ease * 19;
-        const ry = 2.8 + ease * 4.8;
-        const rot = p * 2.8;
-        drawSwirlArc(fromX, fromY, rx, ry, rot, Math.PI * 1.15, 2.1, 0xdc2626, fade * 0.72);
-        drawSwirlArc(fromX, fromY, rx, ry, rot + Math.PI, Math.PI * 1.15, 1.7, 0xff2e54, fade * 0.85);
-        drawSwirlArc(fromX, fromY, rx * 0.72, ry * 0.72, -rot * 1.3, Math.PI * 1.4, 1.0, 0xfff1f2, fade * 0.75);
       }
 
-      // 2) Jejak energi sutra melengkung halus penghubung asal -> tujuan
-      const streakEnd = arriveT + 0.24;
-      if (t >= 0.015 && t < streakEnd) {
-        const sp = Phaser.Math.Clamp((t - 0.015) / (streakEnd - 0.015), 0, 1);
-        const sa = Math.pow(1 - sp, 1.3);
+      // Kilatan cahaya merah melesat seperti efek dash dari titik awal ke tujuan
+      const flashEnd = arriveT + 0.16;
+      if (t >= 0.01 && t < flashEnd) {
+        const sp = Phaser.Math.Clamp((t - 0.01) / (flashEnd - 0.01), 0, 1);
+        const sa = Math.pow(1 - sp, 1.35);
         const reach = t < arriveT ? Phaser.Math.Clamp(t / Math.max(0.01, arriveT), 0, 1) : 1;
+        const headEase = 1 - Math.pow(1 - reach, 2.2);
+        const tailP = t < arriveT ? Math.max(0, headEase - 0.85) : Math.pow(sp, 1.15) * 0.92;
         const sy1 = fromY - 21;
         const sy2 = toY - 21;
-        const cx = fromX + (toX - fromX) * reach;
-        const cy = sy1 + (sy2 - sy1) * reach;
-        const midX = (fromX + cx) * 0.5;
-        const midY = (sy1 + cy) * 0.5;
-        const wave = 8 + Math.sin(t * 28) * 3;
-        const dx = cx - fromX;
-        const dy = cy - sy1;
-        const dLen = Math.max(1, Math.hypot(dx, dy));
-        const nx = -dy / dLen;
-        const ny = dx / dLen;
+        const dx = toX - fromX;
+        const dy = sy2 - sy1;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          const nx = -dy / dist;
+          const ny = dx / dist;
+          const drawTaperedStreak = (offN, t0, t1, halfW, color, alpha) => {
+            if (alpha <= 0.01 || t1 - t0 <= 0.02) return;
+            const ax = fromX + dx * t0 + nx * offN;
+            const ay = sy1 + dy * t0 + ny * offN;
+            const bx = fromX + dx * t1 + nx * offN;
+            const by = sy1 + dy * t1 + ny * offN;
+            const peak = t0 + (t1 - t0) * 0.72;
+            const px = fromX + dx * peak + nx * offN;
+            const py = sy1 + dy * peak + ny * offN;
+            g.fillStyle(color, alpha);
+            g.beginPath();
+            g.moveTo(ax, ay);
+            g.lineTo(px + nx * halfW, py + ny * halfW);
+            g.lineTo(bx, by);
+            g.lineTo(px - nx * halfW, py - ny * halfW);
+            g.closePath();
+            g.fillPath();
+          };
 
-        // 2 pita energi saling melilit halus + inti sutra putih-merah
-        drawRibbonCurve(fromX, sy1, midX + nx * wave, midY + ny * wave, cx, cy, 2.0, sa * 0.95, 14);
-        drawRibbonCurve(fromX, sy1, midX - nx * wave * 0.75, midY - ny * wave * 0.75, cx, cy, 1.35, sa * 0.75, 12);
+          // Inti kilatan dash 3 lapis meruncing halus ke depan & belakang
+          drawTaperedStreak(0, tailP, headEase, 6.2 * sa + 0.6, 0xdc2626, sa * 0.28);
+          drawTaperedStreak(0, tailP, headEase, 3.0 * sa + 0.35, 0xff2e54, sa * 0.72);
+          drawTaperedStreak(0, Math.min(headEase, tailP + 0.06), headEase, 1.15 * sa + 0.18, 0xfff1f2, sa * 0.96);
 
-        // 5 butir cahaya berlian mengalir di sepanjang lengkungan
-        for (let k = 1; k <= 5; k += 1) {
-          const u = (k / 6) * reach;
-          const ox = fromX + dx * u + nx * Math.sin(u * Math.PI * 2 + sp * 4) * 5.5;
-          const oy = sy1 + dy * u + ny * Math.sin(u * Math.PI * 2 + sp * 4) * 5.5;
-          const tang = Math.atan2(dy, dx);
-          drawTaperedDiamond(
-            ox,
-            oy,
-            (3.2 + (k % 2) * 1.6) * sa,
-            0.8 * sa,
-            tang,
-            k % 2 === 0 ? 0xfff1f2 : 0xff2e54,
-            sa * 0.9,
-          );
+          // 2 garis kecepatan tipis organik sejajar lintasan dash
+          drawTaperedStreak(7.5, Math.min(headEase, tailP + 0.12), Math.max(tailP, headEase - 0.06), 1.1 * sa + 0.15, 0xff2e54, sa * 0.58);
+          drawTaperedStreak(-7.5, Math.min(headEase, tailP + 0.04), Math.max(tailP, headEase - 0.12), 0.9 * sa + 0.12, 0xffe4e6, sa * 0.5);
         }
       }
 
-      // 3) Kedatangan: bersih & tajam — bloom lembut + flare bintang runcing singkat + pusaran tipis di kaki
+      // Kedatangan: cahaya merah lembut + kilau blink runcing singkat
       if (t >= arriveT) {
         const pIn = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, endT - arriveT), 0, 1);
         const ease = 1 - Math.pow(1 - pIn, 3);
         const fade = 1 - pIn;
         const tcy = toY - 21;
-
-        // Aura merah tipis yang tidak menutupi siluet karakter
         drawSoftBloom(toX, tcy, 8 + ease * 10, 16 + ease * 8, Math.pow(fade, 1.25) * 0.56);
-
-        // Satu flare blink runcing cepat saat muncul (tanpa sinar sekunder ramai)
         if (pIn < 0.5) {
           const fp = pIn / 0.5;
           const fa = Math.pow(1 - fp, 1.3);
           const hLen = 10 + (1 - Math.pow(1 - fp, 2.6)) * 18;
           const vLen = 6 + (1 - Math.pow(1 - fp, 2.4)) * 9;
-          drawTaperedDiamond(toX, tcy, hLen, 2.2 * fa + 0.35, 0, 0xdc2626, fa * 0.38);
-          drawTaperedDiamond(toX, tcy, vLen, 1.6 * fa + 0.25, Math.PI * 0.5, 0xdc2626, fa * 0.38);
-          drawTaperedDiamond(toX, tcy, hLen * 0.86, 1.15 * fa + 0.2, 0, 0xff2e54, fa * 0.85);
-          drawTaperedDiamond(toX, tcy, vLen * 0.86, 0.9 * fa + 0.16, Math.PI * 0.5, 0xff2e54, fa * 0.85);
-          drawTaperedDiamond(toX, tcy, hLen * 0.65, 0.52 * fa + 0.12, 0, 0xfff1f2, fa);
-          drawTaperedDiamond(toX, tcy, vLen * 0.65, 0.42 * fa + 0.1, Math.PI * 0.5, 0xfff1f2, fa);
+          drawBlinkFlare(toX, tcy, hLen, vLen, fa);
         }
-
-        // Sepasang busur pusaran portal tipis & elegan di kaki tujuan
-        const rxIn = 8 + ease * 18;
-        const ryIn = 2.2 + ease * 4.4;
-        const rotIn = -pIn * 2.8;
-        drawSwirlArc(toX, toY, rxIn, ryIn, rotIn, Math.PI * 1.15, 1.8, 0xff2e54, fade * 0.88);
-        drawSwirlArc(toX, toY, rxIn, ryIn, rotIn + Math.PI, Math.PI * 1.15, 1.2, 0xfff1f2, fade * 0.68);
       }
     },
 
@@ -3321,7 +3225,9 @@
         }
       }
 
-      this.spawnTeleportSparks(fromX, fromY - 20, isHuman ? 14 : 10);
+      if (!isHuman) {
+        this.spawnTeleportSparks(fromX, fromY - 20, 10);
+      }
       this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
 
       appState.actionLabel = 'TELEPORT';
@@ -3460,9 +3366,6 @@
                 this.humanTeleportInSprite.setDepth(4 + toDepthOffset + 0.0003);
                 this.humanTeleportInSprite.setVisible(true);
               }
-              if (this.cameras && this.cameras.main) {
-                this.cameras.main.shake(65, 0.0022);
-              }
             } else {
               this.knightTeleportInSprite.anims.stop();
               this.knightTeleportInSprite.setVisible(false);
@@ -3479,7 +3382,9 @@
                 }
               }
             }
-            this.spawnTeleportSparks(toX, toY - 14, isHuman ? 8 : 12);
+            if (!isHuman) {
+              this.spawnTeleportSparks(toX, toY - 14, 12);
+            }
             this.resumeKnightMovementAfterTeleport(resumeMove);
             this.teleportPreserveAutoRun = false;
             this.teleportPreserveRunDir = 0;
@@ -3505,9 +3410,6 @@
               this.humanTeleportInSprite.setAlpha(0.96);
               this.humanTeleportInSprite.setDepth(4 + toDepthOffset + 0.0004);
               this.humanTeleportInSprite.setVisible(true);
-            }
-            if (this.cameras && this.cameras.main) {
-              this.cameras.main.shake(65, 0.0022);
             }
           } else {
             this.knightTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
