@@ -3273,7 +3273,9 @@
         this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
         this.kosGirlSprite.setFlipX(false); // Default hadap kiri
         this.kosGirlSprite.setDepth(4 + kosGirlDepthOffset);
-        this.kosGirlSprite.setVisible(Boolean(this.inLorong));
+        this.kosGirlSprite.setVisible(
+          Boolean(this.inLorong && (this.lorongEventTriggered || this.lorongCutscenePlayed)),
+        );
       };
       if (this.textures.exists('kos_girl_sheet')) {
         attachKosGirlSprite();
@@ -5900,12 +5902,13 @@
 
     syncKosGirlVisibility(resetWalk = false) {
       const show = Boolean(this.inLorong);
+      const showGirl = Boolean(show && (this.lorongEventTriggered || this.lorongCutscenePlayed));
       if (resetWalk || !show) {
         this.resetKosGirlWalk();
         this.resetLorongMonster();
       }
-      if (this.kosGirlSprite) this.kosGirlSprite.setVisible(show);
-      if (this.kosGirlShadow) this.kosGirlShadow.setVisible(show);
+      if (this.kosGirlSprite) this.kosGirlSprite.setVisible(showGirl);
+      if (this.kosGirlShadow) this.kosGirlShadow.setVisible(showGirl);
       if (this.lorongMonsterSprite) this.lorongMonsterSprite.setVisible(show);
       if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(show);
       if (this.lorongMonsterAuraGfx) {
@@ -6160,10 +6163,7 @@
         this.lorongMonsterRevealProgress = 0;
         if (
           girlAlive &&
-          this.kosGirlState !== 'falling' &&
-          this.kosGirlState !== 'fallen' &&
-          Math.abs(girlX - this.lorongMonsterX) <= C.LORONG_MONSTER_COLLIDE_DX &&
-          Math.abs(this.kosGirlY - this.lorongMonsterY) <= 14
+          this.kosGirlState === 'fallen'
         ) {
           this.lorongMonsterState = 'impact';
           this.lorongMonsterStateTimer = 0;
@@ -6183,6 +6183,13 @@
           if (PG.audio && PG.audio.playSfx) {
             PG.audio.playSfx('mantra-peel');
           }
+        } else if (
+          girlAlive &&
+          this.kosGirlState !== 'falling' &&
+          this.kosGirlState !== 'fallen' &&
+          Math.abs(girlX - this.lorongMonsterX) <= C.LORONG_MONSTER_COLLIDE_DX &&
+          Math.abs(this.kosGirlY - this.lorongMonsterY) <= 14
+        ) {
           if (this.startKosGirlFall) {
             this.startKosGirlFall(this.lorongMonsterX);
           }
@@ -7051,9 +7058,16 @@
           this.kosGirlShadow.setAlpha(0.76);
           this.kosGirlShadow.setDepth(3 + depthOffset);
         }
-        // Picu cutscene penyelamatan setelah cewek jatuh & debu mantra sempat terlihat
+        // Picu cutscene penyelamatan setelah cewek terjatuh, mantra terkelupas, & monster mulai terlihat penuh
+        const monsterRevealed =
+          !this.lorongMonsterSprite ||
+          this.lorongMonsterState === 'stalking' ||
+          this.lorongMonsterState === 'looming' ||
+          this.lorongMonsterState === 'chasing' ||
+          this.lorongMonsterState === 'attacking';
         if (
           dt > 0 &&
+          monsterRevealed &&
           !this.lorongCutscenePlayed &&
           PG.cutscene &&
           PG.cutscene.playLorongCutscene &&
@@ -7261,7 +7275,6 @@
           this.isPlaying &&
           !this.isPaused &&
           !this.isExitingLorong &&
-          !this.lorongFocusActive &&
           !(PG.cutscene && PG.cutscene.isActive()) &&
           !(PG.dialogue && PG.dialogue.isActive()),
       );
@@ -7272,12 +7285,23 @@
         }
         return;
       }
+      const headTopY = this.kosGirlY - S.KOS_GIRL_FRAME_H * S.KOS_GIRL_SCALE;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const baseZoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const zoom =
+        baseZoom * (this.inLorong && Number.isFinite(this.lorongFocusZoom) ? this.lorongFocusZoom : 1);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.LORONG_WORLD_W * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (this.kosGirlX - camX) * zoom + safeW * 0.5;
+      const screenY = (headTopY - camY) * zoom + safeH * 0.5 - 10;
+      const isInFrame = screenX >= 18 && screenX <= safeW - 18;
       if (this.kosGirlBubbleTimer > 0 && this.kosGirlBubbleText) {
         if (dt > 0) {
           this.kosGirlBubbleTimer = Math.max(0, this.kosGirlBubbleTimer - dt);
           if (this.kosGirlBubbleTimer <= 0) {
             this.hideKosGirlBubble();
-            this.kosGirlBubbleGapTimer = 2.6 + Math.random() * 1.4;
+            this.kosGirlBubbleGapTimer = 1.6 + Math.random() * 0.9;
             return;
           }
         }
@@ -7286,10 +7310,10 @@
           this.kosGirlBubbleEl.hidden = true;
           this.kosGirlBubbleEl.classList.remove('is-fading');
         }
-        if (dt > 0) {
+        if (dt > 0 && isInFrame) {
           this.kosGirlBubbleGapTimer = Math.max(0, (this.kosGirlBubbleGapTimer || 0) - dt);
           if (this.kosGirlBubbleGapTimer <= 0) {
-            this.showKosGirlBubble(this.pickKosGirlGrumbleLine(), 3.6);
+            this.showKosGirlBubble(this.pickKosGirlGrumbleLine(), 3.4);
           } else {
             return;
           }
@@ -7299,14 +7323,6 @@
       }
       const el = this.ensureKosGirlBubbleEl();
       if (!el) return;
-      const headTopY = this.kosGirlY - S.KOS_GIRL_FRAME_H * S.KOS_GIRL_SCALE;
-      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
-      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
-      const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
-      const camX = Number.isFinite(this.cameraX) ? this.cameraX : C.LORONG_WORLD_W * 0.5;
-      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
-      const screenX = (this.kosGirlX - camX) * zoom + safeW * 0.5;
-      const screenY = (headTopY - camY) * zoom + safeH * 0.5 - 10;
       if (screenX < -140 || screenX > safeW + 140) {
         el.hidden = true;
         return;
@@ -10645,6 +10661,9 @@
         this.lorongFocusActive = true;
         this.facing = 1;
         this.stopPlayerMotionAndActions();
+        this.kosGirlBubbleGapTimer = 0.2;
+        if (this.kosGirlSprite) this.kosGirlSprite.setVisible(true);
+        if (this.kosGirlShadow) this.kosGirlShadow.setVisible(true);
       }
 
       if (this.inLorong && this.lorongFocusActive && !controlLocked) {
