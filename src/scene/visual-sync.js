@@ -62,6 +62,9 @@
       if (this.humanPickupSprite && this.humanPickupSprite.visible) {
         return this.humanPickupSprite;
       }
+      if (this.humanFallSprite && this.humanFallSprite.visible) {
+        return this.humanFallSprite;
+      }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
       }
@@ -300,6 +303,17 @@
         !useHumanPickupSheet &&
         Boolean(this.humanThrowSprite) &&
         this.isHumanThrowing;
+      const useHumanFallSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanTransformSheet &&
+        !useHumanDrinkSheet &&
+        !useHumanPickupSheet &&
+        !useHumanThrowSheet &&
+        !this.isDashing &&
+        !this.isBlocking &&
+        Boolean(this.humanFallSprite) &&
+        Boolean(this.humanFallActive || this.humanFallLandingTimer > 0);
       const useHumanDashSheet =
         !isKnight &&
         !useHumanDeathSheet &&
@@ -497,6 +511,8 @@
                 ? this.humanPickupSprite
                 : useHumanThrowSheet
                   ? this.humanThrowSprite
+                : useHumanFallSheet
+                  ? this.humanFallSprite
                 : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
@@ -563,6 +579,7 @@
         if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
         if (this.humanPickupSprite) this.humanPickupSprite.setVisible(false);
         if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
+        if (this.humanFallSprite) this.humanFallSprite.setVisible(false);
         if (this.hideHumanThrowHeldDagger) this.hideHumanThrowHeldDagger();
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
         if (hidePlayerInLorongFocus && this.playerShadow) this.playerShadow.setVisible(false);
@@ -630,6 +647,7 @@
       if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
       if (this.humanPickupSprite) this.humanPickupSprite.setVisible(activeSprite === this.humanPickupSprite);
       if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
+      if (this.humanFallSprite) this.humanFallSprite.setVisible(activeSprite === this.humanFallSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
 
@@ -658,6 +676,7 @@
         activeSprite === this.humanPunchWalkSprite ||
         activeSprite === this.humanDrinkSprite ||
         activeSprite === this.humanPickupSprite ||
+        activeSprite === this.humanFallSprite ||
         activeSprite === this.humanDeathSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
@@ -752,6 +771,32 @@
             scaleX = baseScale * (1 + gulp * 0.004);
             angle = -this.facing * gulp * 0.6;
           }
+        } else if (useHumanFallSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          let fallFrame = 0;
+          if (this.humanFallActive) {
+            const peakZ = Math.max(1, this.humanFallPeakZ || this.playerJumpZ || 1);
+            const prog = Phaser.Math.Clamp(1 - (this.playerJumpZ || 0) / peakZ, 0, 1);
+            fallFrame = prog < 0.25 ? 0 : prog < 0.55 ? 1 : prog < 0.82 ? 2 : 3;
+          } else {
+            const dur = Math.max(0.01, this.humanFallLandingDuration || 0.42);
+            const p = Phaser.Math.Clamp((this.humanFallLandingElapsed || 0) / dur, 0, 1);
+            fallFrame = p < 0.26 ? 4 : p < 0.55 ? 5 : p < 0.79 ? 6 : 7;
+            if (fallFrame === 4) {
+              const impact = 1 - p / 0.26;
+              scaleX = baseScale * (1 + 0.045 * impact);
+              scaleY = baseScale * (1 - 0.055 * impact);
+            }
+          }
+          activeSprite.setFrame(fallFrame);
         } else if (useHumanThrowSheet) {
           activeSprite.anims.timeScale = 1;
           this.humanRunPhase = 'idle';
@@ -1306,41 +1351,72 @@
       const playerDepthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
       activeSprite.setDepth(4 + playerDepthOffset + (isTransformIgniting ? 0.0002 : 0));
 
-      // Sinkronkan belati teleport yang digenggam di tangan kanan pada frame 0..3
+      // Sinkronkan belati teleport yang digenggam di tangan pada animasi lempar (frame 0..3) & jatuh/mendarat (frame 0..7)
       const throwFrame = useHumanThrowSheet ? Number(activeSprite.frame?.name ?? 0) : -1;
+      const fallFrameIdx = useHumanFallSheet ? Number(activeSprite.frame?.name ?? 0) : -1;
+      const isFallDagger =
+        useHumanFallSheet &&
+        fallFrameIdx >= 0 &&
+        fallFrameIdx <= 7 &&
+        appState.weapon === 'knife';
       const showHeldThrowDagger =
-        useHumanThrowSheet &&
-        throwFrame >= 0 &&
-        throwFrame <= 3 &&
+        ((useHumanThrowSheet && throwFrame >= 0 && throwFrame <= 3) || isFallDagger) &&
         !this.humanTeleportWeaponActive &&
         Boolean(this.ensureHumanThrowHeldDaggerSprites && this.ensureHumanThrowHeldDaggerSprites()) &&
         Boolean(this.humanThrowHeldDaggerSprite);
       if (showHeldThrowDagger) {
-        // Posisi genggaman (relatif terhadap pusat frame x=42, kaki y=100) & sudut bilah per frame
-        const grips = [
-          { lx: -26, ly: -47, deg: -32 },
-          { lx: -36, ly: -68, deg: -44 },
-          { lx: -26, ly: -74, deg: -22 },
-          { lx: 27, ly: -59, deg: 4 },
-        ];
-        const grip = grips[throwFrame];
-        const localX = this.facing * grip.lx * scaleX;
-        const localY = grip.ly * scaleY;
+        let localX = 0;
+        let localY = 0;
+        let rot = 0;
+        let flipY = this.facing === -1;
+        if (isFallDagger) {
+          // Koordinat genggaman tangan depan pada human_fall 80x100 (default hadap kiri, pusat x=40, kaki y=100)
+          const fallGrips = [
+            { gx: 67, gy: 36, deg: -32 },
+            { gx: 71, gy: 49, deg: -5 },
+            { gx: 68, gy: 60, deg: 38 },
+            { gx: 71, gy: 66, deg: 50 },
+            { gx: 68, gy: 70, deg: 35 },
+            { gx: 63, gy: 75, deg: 22 },
+            { gx: 46, gy: 59, deg: -148 },
+            { gx: 46, gy: 55, deg: -155 },
+          ];
+          const fg = fallGrips[fallFrameIdx];
+          localX = -this.facing * (fg.gx - 40) * scaleX;
+          localY = (fg.gy - 100) * scaleY;
+          rot = Phaser.Math.DegToRad(
+            this.facing === -1 ? fg.deg + angle : 180 - fg.deg + angle,
+          );
+          flipY = this.facing === 1;
+        } else {
+          // Posisi genggaman (relatif terhadap pusat frame x=42, kaki y=100) & sudut bilah per frame
+          const grips = [
+            { lx: -26, ly: -47, deg: -32 },
+            { lx: -36, ly: -68, deg: -44 },
+            { lx: -26, ly: -74, deg: -22 },
+            { lx: 27, ly: -59, deg: 4 },
+          ];
+          const grip = grips[throwFrame];
+          localX = this.facing * grip.lx * scaleX;
+          localY = grip.ly * scaleY;
+          let bladeDeg = grip.deg;
+          if (throwFrame === 3 && this.pendingHumanTeleportThrow) {
+            const aimOrigin = this.getHumanTeleportOriginPos
+              ? this.getHumanTeleportOriginPos()
+              : { x: this.player.x, y: this.playerGroundY - (this.playerJumpZ || 0) - 15.6 };
+            const pdx = this.pendingHumanTeleportThrow.targetX - aimOrigin.x;
+            const pdy = this.pendingHumanTeleportThrow.targetY - aimOrigin.y;
+            const aimRad = Math.atan2(pdy, Math.max(1, Math.abs(pdx)));
+            bladeDeg = Phaser.Math.RadToDeg(aimRad);
+          }
+          const bladeRad = Phaser.Math.DegToRad(bladeDeg + (this.facing === 1 ? angle : -angle));
+          rot = this.facing === 1 ? bladeRad : Math.PI - bladeRad;
+        }
         const sprRad = Phaser.Math.DegToRad(angle);
         const cosR = Math.cos(sprRad);
         const sinR = Math.sin(sprRad);
         const hx = this.player.x + offsetX + localX * cosR - localY * sinR;
         const hy = this.player.y + offsetY + localX * sinR + localY * cosR;
-        let bladeDeg = grip.deg;
-        if (throwFrame === 3 && this.pendingHumanTeleportThrow) {
-          const pdx = this.pendingHumanTeleportThrow.targetX - this.player.x;
-          const pdy = this.pendingHumanTeleportThrow.targetY - (this.playerGroundY - (this.playerJumpZ || 0) - 23);
-          const aimRad = Math.atan2(pdy, Math.max(1, Math.abs(pdx)));
-          bladeDeg = Phaser.Math.RadToDeg(aimRad);
-        }
-        const bladeRad = Phaser.Math.DegToRad(bladeDeg + (this.facing === 1 ? angle : -angle));
-        const rot = this.facing === 1 ? bladeRad : Math.PI - bladeRad;
-        const flipY = this.facing === -1;
         const daggerScale = 16 / 256;
         const glowPulse = 0.85 + Math.sin(timeSec * 22) * 0.15;
         if (this.humanThrowHeldDaggerGlow) {

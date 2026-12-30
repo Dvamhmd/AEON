@@ -1021,10 +1021,36 @@
     },
 
     getHumanTeleportOriginPos() {
+      const S = PG.sprites || {};
+      const defaultScale = S.HUMAN_BASE_SCALE || 0.4;
+      if (this.humanKnifeSprite && this.humanKnifeSprite.visible) {
+        const scX = Math.abs(this.humanKnifeSprite.scaleX || defaultScale);
+        const scY = Math.abs(this.humanKnifeSprite.scaleY || defaultScale);
+        return {
+          x: this.humanKnifeSprite.x + this.facing * (24.4 * scX),
+          y: this.humanKnifeSprite.y - 39.0 * scY,
+        };
+      }
+      if (this.humanKnifeCarrySprite && this.humanKnifeCarrySprite.visible) {
+        const scX = Math.abs(this.humanKnifeCarrySprite.scaleX || S.HUMAN_KNIFE_CARRY_SCALE || defaultScale);
+        const scY = Math.abs(this.humanKnifeCarrySprite.scaleY || S.HUMAN_KNIFE_CARRY_SCALE || defaultScale);
+        return {
+          x: this.humanKnifeCarrySprite.x + this.facing * (20.5 * scX),
+          y: this.humanKnifeCarrySprite.y - 41.2 * scY,
+        };
+      }
+      if (this.humanKnifeWalkSprite && this.humanKnifeWalkSprite.visible) {
+        const scX = Math.abs(this.humanKnifeWalkSprite.scaleX || defaultScale);
+        const scY = Math.abs(this.humanKnifeWalkSprite.scaleY || defaultScale);
+        return {
+          x: this.humanKnifeWalkSprite.x + this.facing * (18.0 * scX),
+          y: this.humanKnifeWalkSprite.y - 44.0 * scY,
+        };
+      }
       const baseY = this.playerGroundY - (this.playerJumpZ || 0);
       return {
-        x: this.player.x,
-        y: baseY - 23,
+        x: this.player.x + this.facing * 9.8,
+        y: baseY - 15.6,
       };
     },
 
@@ -1304,18 +1330,18 @@
       ) {
         return false;
       }
-      const origin = this.getHumanTeleportOriginPos();
       const clamped = this.clampHumanTeleportAimTarget(targetX, targetY);
+      this.facing = clamped.x < this.player.x - 0.5 ? -1 : clamped.x > this.player.x + 0.5 ? 1 : this.facing;
+      const origin = this.getHumanTeleportOriginPos();
       const dx = clamped.x - origin.x;
       const dy = clamped.y - origin.y;
       const dist = Math.hypot(dx, dy);
       const ux = dist >= 6 ? dx / dist : this.facing;
       const uy = dist >= 6 ? dy / dist : 0;
 
-      this.facing = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
       const startGroundY = this.playerGroundY;
-      const startX = origin.x + ux * 12;
-      const startY = Math.min(origin.y + uy * 12, startGroundY - 2);
+      const startX = origin.x + ux * 4;
+      const startY = Math.min(origin.y + uy * 4, startGroundY - 2);
       const heightOffset = Math.max(0, startGroundY - startY);
       const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
       const targetGroundY =
@@ -1399,8 +1425,9 @@
       ) {
         return false;
       }
-      const origin = this.getHumanTeleportOriginPos();
       const clamped = this.clampHumanTeleportAimTarget(targetX, targetY);
+      this.facing = clamped.x < this.player.x - 0.5 ? -1 : clamped.x > this.player.x + 0.5 ? 1 : this.facing;
+      const origin = this.getHumanTeleportOriginPos();
       const dx = clamped.x - origin.x;
       const dy = clamped.y - origin.y;
       const dist = Math.hypot(dx, dy);
@@ -1450,13 +1477,16 @@
       const w = this.humanTeleportWeapon;
       const tx = w.x;
       const ty = w.groundY;
-      const heightOffset = w.heightOffset || 18;
+      const heightOffset = Number.isFinite(w.heightOffset) ? w.heightOffset : 0;
+      const rawToZ = w.phase === 'dropped' ? 0 : heightOffset - 15.6;
+      const maxAirZ = Math.max(0, ty - 42);
+      const toZ = rawToZ >= 6 ? Math.min(rawToZ, maxAirZ) : 0;
       const throwFacing = w.ux < -0.05 ? -1 : w.ux > 0.05 ? 1 : this.facing;
       this.spawnTeleportSparks(tx, ty - heightOffset, 8);
       this.cancelHumanThrow();
       if (this.cancelHumanPickup) this.cancelHumanPickup();
       this.clearHumanTeleportWeapon(true);
-      const started = this.startKnightTeleport(tx, ty, throwFacing);
+      const started = this.startKnightTeleport(tx, ty, throwFacing, toZ);
       if (this.onHumanTeleportTutorialEvent) {
         this.onHumanTeleportTutorialEvent('executed', {
           didStrike: Boolean(started && this.teleportStrikeActive),
@@ -2015,6 +2045,8 @@
     cancelKnightTeleportAim() {
       this.isTeleportAiming = false;
       this.teleportAimPointer = null;
+      this.teleportAimSurfaceBlend = 0;
+      this.teleportAimLastTime = null;
       if (this.teleportAimGfx) this.teleportAimGfx.clear();
       if (!this.isPistolAiming && this.pistolAimOverlay) {
         this.pistolAimOverlay.svg.setAttribute('hidden', '');
@@ -2655,13 +2687,13 @@
       // Wujud manusia: indikator bidik bebas gaya pistol berwarna merah (laser + crosshair)
       if (isHumanDagger) {
         if (this.teleportAimGfx) this.teleportAimGfx.clear();
-        const origin = this.getHumanTeleportOriginPos();
         const tx = this.teleportAimX;
         const ty = this.teleportAimY;
+        this.facing = tx < this.player.x ? -1 : tx > this.player.x ? 1 : this.facing;
+        const origin = this.getHumanTeleportOriginPos();
         const wdx = tx - origin.x;
         const wdy = ty - origin.y;
         const dist = Math.hypot(wdx, wdy);
-        this.facing = tx < this.player.x ? -1 : tx > this.player.x ? 1 : this.facing;
 
         const ov = this.ensurePistolAimOverlay();
         const cam = this.cameras && this.cameras.main;
@@ -2680,10 +2712,8 @@
         const toScreenX = (wx) => offX + (wx - wv.x) * scaleX;
         const toScreenY = (wy) => offY + (wy - wv.y) * scaleY;
 
-        const uxW = dist > 0.001 ? wdx / dist : this.facing;
-        const uyW = dist > 0.001 ? wdy / dist : 0;
-        const mx = toScreenX(origin.x + uxW * 10);
-        const my = toScreenY(origin.y + uyW * 4);
+        const mx = toScreenX(origin.x);
+        const my = toScreenY(origin.y);
         const ax = toScreenX(tx);
         const ay = toScreenY(ty);
 
@@ -2693,7 +2723,27 @@
         const color = '#ff3b30';
         const coreColor = '#ffb4ae';
         const imgScale = 1 + pulse * (isReady ? 0.035 : 0.01);
-        const outer = 22 * imgScale;
+
+        // Transisi 2.5D halus saat crosshair diarahkan ke permukaan jalan yang bisa diakses player
+        const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
+        const maxRoadY = C.ROAD_MAX_Y;
+        const onWalkableSurface = ty >= minRoadY && ty <= maxRoadY;
+        const depthFrac = Phaser.Math.Clamp((ty - minRoadY) / Math.max(1, maxRoadY - minRoadY), 0, 1);
+        const dtAim = Number.isFinite(this.teleportAimLastTime)
+          ? Phaser.Math.Clamp(timeSec - this.teleportAimLastTime, 0, 0.05)
+          : 0.016;
+        this.teleportAimLastTime = timeSec;
+        const targetBlend = onWalkableSurface ? 1 : 0;
+        const prevBlend = Number.isFinite(this.teleportAimSurfaceBlend) ? this.teleportAimSurfaceBlend : 0;
+        const blend = prevBlend + (targetBlend - prevBlend) * Math.min(1, dtAim * 18);
+        this.teleportAimSurfaceBlend = Math.abs(targetBlend - blend) < 0.004 ? targetBlend : blend;
+
+        const targetRotX = 72 - depthFrac * 10;
+        const rotX = this.teleportAimSurfaceBlend * targetRotX;
+        const perspScale = 1 + this.teleportAimSurfaceBlend * (0.14 + (depthFrac - 0.5) * 0.24);
+        const finalScale = imgScale * perspScale;
+        const rx = 22 * finalScale;
+        const ry = rx * Math.max(0.28, Math.cos(Phaser.Math.DegToRad(rotX)));
 
         ov.svg.removeAttribute('hidden');
         ov.svg.style.display = 'block';
@@ -2703,13 +2753,14 @@
         const dx = ax - mx;
         const dy = ay - my;
         const sDist = Math.hypot(dx, dy);
-        if (sDist > outer + 3) {
-          const ux = dx / sDist;
-          const uy = dy / sDist;
+        const ux = sDist > 0.001 ? dx / sDist : 1;
+        const uy = sDist > 0.001 ? dy / sDist : 0;
+        const edgeDist = (rx * ry) / Math.max(0.001, Math.hypot(rx * uy, ry * ux));
+        if (sDist > edgeDist + 3) {
           const x1 = (mx + ux * 0.5).toFixed(2);
           const y1 = (my + uy * 0.5).toFixed(2);
-          const x2 = (ax - ux * (outer + 1)).toFixed(2);
-          const y2 = (ay - uy * (outer + 1)).toFixed(2);
+          const x2 = (ax - ux * (edgeDist + 1)).toFixed(2);
+          const y2 = (ay - uy * (edgeDist + 1)).toFixed(2);
           const glowPulse = isReady ? 1 + pulse * 0.12 : 0.9;
 
           ov.laserHalo.setAttribute('x1', x1);
@@ -2741,7 +2792,10 @@
 
         ov.img.style.left = `${ax.toFixed(2)}px`;
         ov.img.style.top = `${ay.toFixed(2)}px`;
-        ov.img.style.transform = `translate(-50%, -50%) scale(${imgScale.toFixed(3)})`;
+        ov.img.style.transform =
+          this.teleportAimSurfaceBlend > 0.005
+            ? `translate(-50%, -50%) perspective(180px) rotateX(${rotX.toFixed(2)}deg) scale(${finalScale.toFixed(3)})`
+            : `translate(-50%, -50%) scale(${finalScale.toFixed(3)})`;
         ov.img.classList.remove('is-head', 'is-body');
         ov.img.classList.add('is-teleport');
         ov.img.classList.toggle('is-empty', !isReady);
@@ -3196,6 +3250,7 @@
 
     resumeKnightMovementAfterTeleport(move) {
       const state = move || this.getKnightTeleportMoveState();
+      const isOnGround = (this.playerJumpZ || 0) <= 0.5;
       if (state.moveLen > 0) {
         const maxSpeed = state.isRunning ? 175 : 78;
         const vx = (state.moveX / state.moveLen) * maxSpeed;
@@ -3212,14 +3267,14 @@
         }
         this.knightWalkPhase = state.isRunning ? 'running' : 'walking';
         appState.actionLabel = state.isRunning ? 'LARI' : 'JALAN';
-        this.syncActiveFormSprite(this.time.now / 1000, true, vx, state.isRunning);
+        this.syncActiveFormSprite(this.time.now / 1000, isOnGround, vx, state.isRunning);
         return true;
       }
       this.player.setVelocity(0, 0);
       this.playerVy = 0;
       this.isMoveInputHeld = false;
       appState.actionLabel = 'SIAGA';
-      this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
+      this.syncActiveFormSprite(this.time.now / 1000, isOnGround, 0, false);
       return false;
     },
 
@@ -3291,7 +3346,10 @@
         t < arriveT
           ? Math.sin(Math.min(1, travelP) * Math.PI * 0.92 + 0.08)
           : Math.max(0, 1 - (t - arriveT) / 0.08);
-      const depthOff = (dy - C.ROAD_MIN_Y) * 0.01;
+      const fromGroundY = Number.isFinite(this.teleportFromY) ? this.teleportFromY : fromY;
+      const toGroundY = Number.isFinite(this.teleportToY) ? this.teleportToY : toY;
+      const groundDy = fromGroundY + (toGroundY - fromGroundY) * (0.12 + ease * 0.82);
+      const depthOff = (groundDy - C.ROAD_MIN_Y) * 0.01;
       const ghostFacing = Number.isFinite(this.teleportBlinkFacing)
         ? this.teleportBlinkFacing
         : toX < fromX
@@ -3437,8 +3495,12 @@
       const t = this.teleportTimer;
       const fromX = this.teleportFromX;
       const fromY = this.teleportFromY;
+      const fromZ = this.teleportFromZ || 0;
+      const fromVisualY = fromY - fromZ;
       const toX = this.teleportToX;
       const toY = this.teleportToY;
+      const toZ = this.teleportToZ || 0;
+      const toVisualY = toY - toZ;
       const arriveT = this.teleportTrailArriveT || 0.11;
       const trailEndT = 0.34;
       const toDepthOffset = (toY - C.ROAD_MIN_Y) * 0.01;
@@ -3456,17 +3518,17 @@
       }
       if (this.humanTeleportOutSprite && this.humanTeleportOutSprite.visible) {
         if (t < 0.24) {
-          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromY, t / 0.24, true);
+          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromVisualY, t / 0.24, true);
         } else {
           this.humanTeleportOutSprite.setVisible(false);
         }
       }
       if (this.teleportTrailIsHuman) {
-        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromY, toX, toY);
+        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromVisualY, toX, toVisualY);
       }
       if (this.humanTeleportInSprite && this.humanTeleportInSprite.visible) {
         const inProg = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, trailEndT - arriveT), 0, 1);
-        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toY, inProg, false);
+        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toVisualY, inProg, false);
         if (inProg >= 0.97) this.humanTeleportInSprite.setVisible(false);
       }
       if (this.teleportGlowIn) {
@@ -3480,18 +3542,18 @@
         g.clear();
         g.setDepth(3.5 + toDepthOffset);
         if (this.teleportTrailIsHuman) {
-          this.drawHumanTeleportBlinkFx(g, t, arriveT, trailEndT, fromX, fromY, toX, toY);
+          this.drawHumanTeleportBlinkFx(g, t, arriveT, trailEndT, fromX, fromVisualY, toX, toVisualY);
         } else {
           if (t < 0.24) {
             const p = t / 0.24;
             const ringA = (1 - p) * 0.55;
             g.lineStyle(1.2, 0xef4444, ringA);
-            g.strokeEllipse(Math.round(fromX), Math.round(fromY), (10 + p * 16) * 2, (2.8 + p * 4) * 2);
+            g.strokeEllipse(Math.round(fromX), Math.round(fromVisualY), (10 + p * 16) * 2, (2.8 + p * 4) * 2);
           }
           const pIn = Phaser.Math.Clamp((t - arriveT) / (trailEndT - arriveT), 0, 1);
           const ringAIn = (1 - pIn) * 0.6;
           g.lineStyle(1.2, 0xef4444, ringAIn);
-          g.strokeEllipse(Math.round(toX), Math.round(toY), (9 + pIn * 18) * 2, (2.5 + pIn * 4.5) * 2);
+          g.strokeEllipse(Math.round(toX), Math.round(toVisualY), (9 + pIn * 18) * 2, (2.5 + pIn * 4.5) * 2);
         }
       }
       if (t >= trailEndT) {
@@ -3517,7 +3579,13 @@
       this.teleportIsHuman = false;
       this.teleportTimer = 0;
       this.teleportArrived = false;
+      this.teleportFromZ = 0;
+      this.teleportToZ = 0;
       this.teleportTrailActive = false;
+      this.humanFallActive = false;
+      this.humanFallPeakZ = 0;
+      this.humanTeleportHangTimer = 0;
+      this.humanTeleportHangDuration = 0.18;
       this.teleportPreserveAutoRun = false;
       this.teleportPreserveRunDir = 0;
       this.teleportStrikeActive = false;
@@ -3581,14 +3649,15 @@
       if (this.playerShadow && this.player) {
         const groundY = Number.isFinite(this.playerGroundY) ? this.playerGroundY : this.player.y;
         const depthOffset = (groundY - C.ROAD_MIN_Y) * 0.01;
+        const shadowScale = Math.max(0.45, 1 - (this.playerJumpZ || 0) / 95);
         this.playerShadow.setPosition(this.player.x, groundY - 0.8);
         this.playerShadow.setDepth(3 + depthOffset);
-        this.playerShadow.setScale(34 / 48, 0.42);
-        this.playerShadow.setAlpha(0.86);
+        this.playerShadow.setScale((34 * shadowScale) / 48, 0.42 * shadowScale);
+        this.playerShadow.setAlpha(0.86 * shadowScale);
       }
     },
 
-    startKnightTeleport(targetX, targetY, forcedFacing = null) {
+    startKnightTeleport(targetX, targetY, forcedFacing = null, targetZ = 0) {
       if (
         !this.isPlaying ||
         this.isPaused ||
@@ -3611,10 +3680,13 @@
       this.cancelKnightTeleportAim();
       const fromX = this.player.x;
       const fromY = this.playerGroundY;
+      const fromZ = Math.max(0, this.playerJumpZ || 0);
+      const fromVisualY = fromY - fromZ;
       const clamped = this.clampKnightTeleportTarget(targetX, targetY);
       const toX = clamped.x;
       const toY = clamped.y;
-      if (Math.hypot(toX - fromX, toY - fromY) < 6) return false;
+      const toZ = Math.max(0, Number.isFinite(targetZ) ? targetZ : 0);
+      if (Math.hypot(toX - fromX, toY - fromY, toZ - fromZ) < 6) return false;
 
       const blinkFacing =
         forcedFacing === -1 || forcedFacing === 1
@@ -3631,8 +3703,10 @@
       this.teleportArrived = false;
       this.teleportFromX = fromX;
       this.teleportFromY = fromY;
+      this.teleportFromZ = fromZ;
       this.teleportToX = toX;
       this.teleportToY = toY;
+      this.teleportToZ = toZ;
       this.teleportTimer = 0;
       this.teleportCooldown = C.KNIGHT_TELEPORT_COOLDOWN;
 
@@ -3645,17 +3719,18 @@
           this.isTutorialBasicTeleportPhase &&
           this.isTutorialBasicTeleportPhase(),
       );
-      const plan = suppressTutorialStrike
-        ? { mode: null, targets: [], strikeX: 0, strikeY: 0, facing: this.facing }
-        : this.findTeleportPathEnemies(
-            fromX,
-            fromY,
-            toX,
-            toY,
-            reach,
-            this.facing,
-            forcedFacing,
-          );
+      const plan =
+        suppressTutorialStrike || toZ > 56
+          ? { mode: null, targets: [], strikeX: 0, strikeY: 0, facing: this.facing }
+          : this.findTeleportPathEnemies(
+              fromX,
+              fromY,
+              toX,
+              toY,
+              reach,
+              this.facing,
+              forcedFacing,
+            );
       this.teleportStrikeActive = Boolean(plan.mode);
       this.teleportStrikeStarted = false;
       this.teleportStrikeHitDone = false;
@@ -3719,7 +3794,7 @@
             this.humanTeleportOutSprite.setTexture(outTex);
           }
           this.humanTeleportOutSprite.setFrame(0);
-          this.humanTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromY));
+          this.humanTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromVisualY));
           this.humanTeleportOutSprite.setFlipX(this.facing === -1);
           this.humanTeleportOutSprite.clearTint();
           if (!hasRedLight) this.humanTeleportOutSprite.setTint(0xff4d6d);
@@ -3728,7 +3803,7 @@
           this.humanTeleportOutSprite.setVisible(true);
         }
         if (this.humanTeleportDashSprite) {
-          this.updateHumanTeleportDashGhost(0, 0.11, fromX, fromY, toX, toY);
+          this.updateHumanTeleportDashGhost(0, 0.11, fromX, fromVisualY, toX, toY - toZ);
         }
         if (this.humanTeleportInSprite) this.humanTeleportInSprite.setVisible(false);
         if (this.humanTeleportStrikeSprite) this.humanTeleportStrikeSprite.setVisible(false);
@@ -3743,7 +3818,7 @@
           this.teleportGlowIn.setVisible(false);
         }
       } else {
-        this.knightTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromY));
+        this.knightTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromVisualY));
         this.knightTeleportOutSprite.setFlipX(flipRight);
         this.knightTeleportOutSprite.setAlpha(1);
         this.knightTeleportOutSprite.setDepth(4.02 + fromDepthOffset);
@@ -3755,7 +3830,7 @@
         }
 
         if (this.teleportGlowOut) {
-          this.teleportGlowOut.setPosition(Math.round(fromX), Math.round(fromY));
+          this.teleportGlowOut.setPosition(Math.round(fromX), Math.round(fromVisualY));
           this.teleportGlowOut.setFlipX(flipRight);
           this.teleportGlowOut.setAlpha(0.65);
           this.teleportGlowOut.setDepth(4.01 + fromDepthOffset);
@@ -3775,7 +3850,7 @@
       }
 
       if (!isHuman) {
-        this.spawnTeleportSparks(fromX, fromY - 20, 10);
+        this.spawnTeleportSparks(fromX, fromVisualY - 20, 10);
       }
       this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
 
@@ -3792,8 +3867,12 @@
       const t = this.teleportTimer;
       const fromX = this.teleportFromX;
       const fromY = this.teleportFromY;
+      const fromZ = this.teleportFromZ || 0;
+      const fromVisualY = fromY - fromZ;
       const toX = this.teleportToX;
       const toY = this.teleportToY;
+      const toZ = this.teleportToZ || 0;
+      const toVisualY = toY - toZ;
       const fromDepthOffset = (fromY - C.ROAD_MIN_Y) * 0.01;
       const toDepthOffset = (toY - C.ROAD_MIN_Y) * 0.01;
 
@@ -3870,14 +3949,28 @@
             ? this.getNearestEnemyFacing(toX, toY, this.teleportStrikeFacing)
             : this.getNearestEnemyFacing(toX, toY, this.facing);
         this.playerGroundY = toY;
-        this.playerJumpZ = 0;
+        this.playerJumpZ = toZ;
         this.playerJumpVz = 0;
         this.playerVy = 0;
-        this.player.setPosition(toX, toY);
+        this.player.setPosition(toX, toVisualY);
+        if (isHuman && toZ >= 6) {
+          this.humanFallPeakZ = Math.max(this.humanFallPeakZ || 0, toZ);
+          this.humanFallActive = true;
+          this.humanFallLandingTimer = 0;
+          this.humanFallLandingElapsed = 0;
+          // Hang-time ringan dengan gravitasi naik melandai agar transisi teleport -> jatuh terasa luwes
+          this.humanTeleportHangDuration = 0.18;
+          this.humanTeleportHangTimer = this.humanTeleportHangDuration;
+          this.playerJumpVz = 28;
+        } else {
+          this.humanFallActive = false;
+          this.humanFallPeakZ = 0;
+          this.humanTeleportHangTimer = 0;
+        }
 
         let hidTeleportIn = false;
         if (isArrivalStrike && !this.teleportStrikeStarted) {
-          hidTeleportIn = startStrikeVisual(toX, toY, this.teleportStrikeFacing);
+          hidTeleportIn = startStrikeVisual(toX, toVisualY, this.teleportStrikeFacing);
         }
 
         if (hidTeleportIn) {
@@ -3889,8 +3982,9 @@
           }
         } else {
           const resumeMove = !this.teleportStrikeActive ? this.getKnightTeleportMoveState() : null;
-          if (resumeMove && resumeMove.moveLen > 0) {
-            // Langsung lanjutkan jalan/lari di titik tujuan tanpa jeda; biarkan efek siluet/cincin merah memudar di belakang
+          const isAirborneRelease = isHuman && toZ >= 6 && !this.teleportStrikeActive;
+          if (isAirborneRelease || (resumeMove && resumeMove.moveLen > 0)) {
+            // Langsung lanjutkan jalan/lari/jatuh di titik tujuan tanpa jeda; biarkan efek siluet/cincin merah memudar di belakang
             this.isTeleporting = false;
             this.teleportTrailActive = true;
             this.teleportTrailArriveT = arriveT;
@@ -3907,7 +4001,7 @@
                   this.humanTeleportInSprite.setTexture(inTex);
                 }
                 this.humanTeleportInSprite.setFrame(0);
-                this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
+                this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toVisualY));
                 this.humanTeleportInSprite.setFlipX(this.facing === -1);
                 this.humanTeleportInSprite.clearTint();
                 if (!hasRedLight) this.humanTeleportInSprite.setTint(0xfff1f2);
@@ -3919,7 +4013,7 @@
               this.knightTeleportInSprite.anims.stop();
               this.knightTeleportInSprite.setVisible(false);
               if (this.teleportGlowIn) {
-                this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toY));
+                this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toVisualY));
                 this.teleportGlowIn.setFlipX(this.facing === 1);
                 this.teleportGlowIn.setAlpha(0.68);
                 this.teleportGlowIn.setDepth(4.03 + toDepthOffset);
@@ -3932,7 +4026,7 @@
               }
             }
             if (!isHuman) {
-              this.spawnTeleportSparks(toX, toY - 14, 12);
+              this.spawnTeleportSparks(toX, toVisualY - 14, 12);
             }
             this.resumeKnightMovementAfterTeleport(resumeMove);
             this.teleportPreserveAutoRun = false;
@@ -3952,7 +4046,7 @@
                 this.humanTeleportInSprite.setTexture(inTex);
               }
               this.humanTeleportInSprite.setFrame(0);
-              this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
+              this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toVisualY));
               this.humanTeleportInSprite.setFlipX(this.facing === -1);
               this.humanTeleportInSprite.clearTint();
               if (!hasRedLight) this.humanTeleportInSprite.setTint(0xfff1f2);
@@ -3961,7 +4055,7 @@
               this.humanTeleportInSprite.setVisible(true);
             }
           } else {
-            this.knightTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
+            this.knightTeleportInSprite.setPosition(Math.round(toX), Math.round(toVisualY));
             this.knightTeleportInSprite.setFlipX(this.facing === 1);
             this.knightTeleportInSprite.setAlpha(1);
             this.knightTeleportInSprite.setDepth(4.04 + toDepthOffset);
@@ -3973,7 +4067,7 @@
             }
 
             if (this.teleportGlowIn) {
-              this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toY));
+              this.teleportGlowIn.setPosition(Math.round(toX), Math.round(toVisualY));
               this.teleportGlowIn.setFlipX(this.facing === 1);
               this.teleportGlowIn.setAlpha(0.7);
               this.teleportGlowIn.setDepth(4.03 + toDepthOffset);
@@ -3986,7 +4080,7 @@
             }
           }
 
-          this.spawnTeleportSparks(toX, toY - 14, 12);
+          this.spawnTeleportSparks(toX, toVisualY - 14, 12);
         }
       }
 
@@ -4020,7 +4114,7 @@
             if (strikeGlow) strikeGlow.setVisible(false);
           } else {
             const baseX = isPassStrike ? this.teleportStrikeX : toX;
-            const baseY = isPassStrike ? this.teleportStrikeY : toY;
+            const baseY = isPassStrike ? this.teleportStrikeY : toVisualY;
             const sf = this.teleportStrikeFacing;
             let frameIdx = 0;
             let alpha = 1;
@@ -4158,17 +4252,17 @@
       }
       if (this.humanTeleportOutSprite && this.humanTeleportOutSprite.visible) {
         if (t < 0.24) {
-          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromY, t / 0.24, true);
+          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromVisualY, t / 0.24, true);
         } else {
           this.humanTeleportOutSprite.setVisible(false);
         }
       }
       if (isHuman) {
-        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromY, toX, toY);
+        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromVisualY, toX, toVisualY);
       }
       if (isHuman && this.humanTeleportInSprite && this.teleportArrived && !isArrivalStrike) {
         const inProg = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, this.teleportDuration - arriveT), 0, 1);
-        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toY, inProg, false);
+        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toVisualY, inProg, false);
         this.humanTeleportInSprite.setVisible(inProg < 0.97);
       }
 
@@ -4194,7 +4288,7 @@
             const sp = hitElapsed / hitFxDur;
             const sa = 1 - sp;
             const sx = Math.round(isPassStrike ? this.teleportStrikeX : toX);
-            const sy = Math.round((isPassStrike ? this.teleportStrikeY : toY) - 18);
+            const sy = Math.round((isPassStrike ? this.teleportStrikeY : toVisualY) - 18);
             const prevDepth = 4 + ((isPassStrike ? this.teleportStrikeY : toY) - C.ROAD_MIN_Y) * 0.01 + 0.0004;
             g.setDepth(prevDepth);
             if (isSwordStrike) {
@@ -4255,8 +4349,8 @@
           const trailEnd = 0.42;
           const trailP = Phaser.Math.Clamp((t - 0.04) / trailEnd, 0, 1);
           const trailA = (1 - trailP) * 0.88;
-          const sy1 = Math.round(fromY - 18);
-          const sy2 = Math.round(toY - 18);
+          const sy1 = Math.round(fromVisualY - 18);
+          const sy2 = Math.round(toVisualY - 18);
           g.lineStyle(5 * (1 - trailP * 0.45), 0xdc2626, trailA * 0.28);
           g.beginPath();
           g.moveTo(Math.round(fromX), sy1);
@@ -4275,7 +4369,7 @@
         }
 
         if (isHuman) {
-          this.drawHumanTeleportBlinkFx(g, t, arriveT, this.teleportDuration, fromX, fromY, toX, toY);
+          this.drawHumanTeleportBlinkFx(g, t, arriveT, this.teleportDuration, fromX, fromVisualY, toX, toVisualY);
         } else {
           if (t < 0.24) {
             const p = t / 0.24;
@@ -4283,7 +4377,7 @@
             const rx = 10 + p * 16;
             const ry = 2.8 + p * 4;
             g.lineStyle(1.2, 0xef4444, ringA);
-            g.strokeEllipse(Math.round(fromX), Math.round(fromY), rx * 2, ry * 2);
+            g.strokeEllipse(Math.round(fromX), Math.round(fromVisualY), rx * 2, ry * 2);
           }
 
           if (this.teleportArrived) {
@@ -4292,7 +4386,7 @@
             const rx = 9 + p * 18;
             const ry = 2.5 + p * 4.5;
             g.lineStyle(1.2, 0xef4444, ringA);
-            g.strokeEllipse(Math.round(toX), Math.round(toY), rx * 2, ry * 2);
+            g.strokeEllipse(Math.round(toX), Math.round(toVisualY), rx * 2, ry * 2);
           }
         }
       }
@@ -4301,16 +4395,18 @@
       if (this.playerShadow) {
         if (!this.teleportArrived) {
           const fadeOut = Math.max(0.1, 1 - t / arriveT);
+          const fromShadowScale = Math.max(0.45, 1 - fromZ / 95);
           this.playerShadow.setPosition(fromX, fromY - 0.8);
           this.playerShadow.setDepth(3 + fromDepthOffset);
-          this.playerShadow.setScale(34 / 48, 0.42);
-          this.playerShadow.setAlpha(0.86 * fadeOut);
+          this.playerShadow.setScale((34 * fromShadowScale) / 48, 0.42 * fromShadowScale);
+          this.playerShadow.setAlpha(0.86 * fromShadowScale * fadeOut);
         } else {
           const fadeIn = Math.min(1, (t - arriveT) / 0.15);
+          const toShadowScale = Math.max(0.45, 1 - toZ / 95);
           this.playerShadow.setPosition(toX, toY - 0.8);
           this.playerShadow.setDepth(3 + toDepthOffset);
-          this.playerShadow.setScale(34 / 48, 0.42);
-          this.playerShadow.setAlpha(0.86 * fadeIn);
+          this.playerShadow.setScale((34 * toShadowScale) / 48, 0.42 * toShadowScale);
+          this.playerShadow.setAlpha(0.86 * toShadowScale * fadeIn);
         }
       }
 

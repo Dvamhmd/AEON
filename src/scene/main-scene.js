@@ -166,6 +166,11 @@
       this.humanPickupDuration = 8 / 18;
       this.pendingHumanPickup = null;
       this.humanPickupAlign = null;
+      this.humanFallActive = false;
+      this.humanFallPeakZ = 0;
+      this.humanFallLandingTimer = 0;
+      this.humanFallLandingElapsed = 0;
+      this.humanFallLandingDuration = 0.42;
       this.humanTeleportTutorialActive = false;
       this.humanTeleportTutorialStep = null;
       this.humanTeleportTutorialTimer = 0;
@@ -700,6 +705,36 @@
             attachHumanPickup();
           };
           pickupImg.src = S.HUMAN_PICKUP_SHEET_DATA_URI;
+        }
+      }
+
+      // Sprite sheet jatuh & mendarat human (8 frame 80x100, transparan asli, hadap default kiri)
+      this.humanFallSprite = null;
+      if (S.HUMAN_FALL_SHEET_DATA_URI) {
+        const attachHumanFall = () => {
+          if (this.humanFallSprite || !this.textures.exists('human_fall')) return;
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_fall', 0);
+          spr.setOrigin(0.5, S.HUMAN_FALL_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === 1);
+          spr.setVisible(false);
+          this.humanFallSprite = spr;
+        };
+        if (this.textures.exists('human_fall')) {
+          attachHumanFall();
+        } else {
+          const fallImg = new Image();
+          fallImg.onload = () => {
+            if (!this.textures.exists('human_fall')) {
+              this.textures.addSpriteSheet('human_fall', fallImg, {
+                frameWidth: S.HUMAN_FALL_FRAME_W,
+                frameHeight: S.HUMAN_FALL_FRAME_H,
+              });
+            }
+            attachHumanFall();
+          };
+          fallImg.src = S.HUMAN_FALL_SHEET_DATA_URI;
         }
       }
 
@@ -4040,6 +4075,10 @@
       this.humanPickupDuration = 8 / 18;
       this.pendingHumanPickup = null;
       this.humanPickupAlign = null;
+      this.humanFallActive = false;
+      this.humanFallPeakZ = 0;
+      this.humanFallLandingTimer = 0;
+      this.humanFallLandingElapsed = 0;
       if (this.humanDrinkSprite) {
         this.humanDrinkSprite.anims.stop();
         this.humanDrinkSprite.setFrame(0);
@@ -5135,6 +5174,10 @@
       this.humanPickupDuration = 8 / 18;
       this.pendingHumanPickup = null;
       this.humanPickupAlign = null;
+      this.humanFallActive = false;
+      this.humanFallPeakZ = 0;
+      this.humanFallLandingTimer = 0;
+      this.humanFallLandingElapsed = 0;
       if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
       if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
@@ -7876,8 +7919,11 @@
         Number.isFinite(this.teleportAimX) &&
         Number.isFinite(this.teleportAimY)
       ) {
-        const aimStartY = appState.form !== 'knight' ? this.playerGroundY - 23 : this.playerGroundY;
-        const startP = project(this.player.x, aimStartY);
+        const aimOrigin =
+          appState.form !== 'knight' && this.getHumanTeleportOriginPos
+            ? this.getHumanTeleportOriginPos()
+            : { x: this.player.x, y: this.playerGroundY };
+        const startP = project(aimOrigin.x, aimOrigin.y);
         const endP = project(this.teleportAimX, this.teleportAimY);
         const lineDx = endP.x - startP.x;
         const lineDy = endP.y - startP.y;
@@ -9886,6 +9932,10 @@
       this.humanPickupDuration = 8 / 18;
       this.pendingHumanPickup = null;
       this.humanPickupAlign = null;
+      this.humanFallActive = false;
+      this.humanFallPeakZ = 0;
+      this.humanFallLandingTimer = 0;
+      this.humanFallLandingElapsed = 0;
       if (this.humanDrinkSprite) {
         this.humanDrinkSprite.anims.stop();
         this.humanDrinkSprite.setFrame(0);
@@ -11990,13 +12040,63 @@
         this.playerJumpVz *= 0.65;
       }
 
+      if (this.humanFallLandingTimer > 0) {
+        this.humanFallLandingElapsed = (this.humanFallLandingElapsed || 0) + dt;
+        this.humanFallLandingTimer = Math.max(0, this.humanFallLandingTimer - dt);
+        if (
+          appState.form === 'knight' ||
+          this.isDashing ||
+          this.isBlocking ||
+          this.isDrinking ||
+          this.isHumanPickingUp ||
+          this.isHumanThrowing ||
+          (this.humanFallLandingElapsed >= 0.18 &&
+            (this.isMoveInputHeld || this.isPunching || this.shootAnimTimer > 0))
+        ) {
+          this.humanFallLandingTimer = 0;
+          this.humanFallLandingElapsed = 0;
+        }
+      }
       if (this.playerJumpZ > 0 || this.playerJumpVz > 0) {
-        this.playerJumpVz -= C.GRAVITY_Y * dt;
+        let jumpGrav = C.GRAVITY_Y;
+        if (this.humanTeleportHangTimer > 0) {
+          const hangDur = Math.max(0.01, this.humanTeleportHangDuration || 0.18);
+          const hangFrac = Phaser.Math.Clamp(this.humanTeleportHangTimer / hangDur, 0, 1);
+          const ease = 1 - hangFrac;
+          jumpGrav = C.GRAVITY_Y * (0.16 + 0.84 * ease * ease);
+          this.humanTeleportHangTimer = Math.max(0, this.humanTeleportHangTimer - dt);
+        }
+        this.playerJumpVz -= jumpGrav * dt;
         this.playerJumpZ += this.playerJumpVz * dt;
+        if (this.playerJumpZ > 0.5) {
+          this.humanFallPeakZ = Math.max(this.humanFallPeakZ || 0, this.playerJumpZ);
+          if (appState.form !== 'knight' && (this.playerJumpVz < 0 || this.humanFallActive)) {
+            this.humanFallActive = true;
+            this.humanFallLandingTimer = 0;
+            this.humanFallLandingElapsed = 0;
+          }
+        }
         if (this.playerJumpZ <= 0) {
           this.playerJumpZ = 0;
           this.playerJumpVz = 0;
+          this.humanTeleportHangTimer = 0;
+          if (appState.form !== 'knight' && this.humanFallActive && (this.humanFallPeakZ || 0) >= 24) {
+            this.humanFallLandingDuration = 0.42;
+            this.humanFallLandingTimer = this.humanFallLandingDuration;
+            this.humanFallLandingElapsed = 0;
+          }
+          this.humanFallActive = false;
+          this.humanFallPeakZ = 0;
         }
+      } else if (this.humanFallActive && this.playerJumpZ <= 0.5) {
+        this.humanTeleportHangTimer = 0;
+        if (appState.form !== 'knight' && (this.humanFallPeakZ || 0) >= 24) {
+          this.humanFallLandingDuration = 0.42;
+          this.humanFallLandingTimer = this.humanFallLandingDuration;
+          this.humanFallLandingElapsed = 0;
+        }
+        this.humanFallActive = false;
+        this.humanFallPeakZ = 0;
       }
       this.player.y = this.playerGroundY - this.playerJumpZ;
       const moveSpeed = Math.hypot(vx, vy);
