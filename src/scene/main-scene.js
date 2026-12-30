@@ -156,6 +156,11 @@
       this.bedroomGalonGlowGfx = null;
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isHumanThrowing = false;
+      this.humanThrowTimer = 0;
+      this.humanThrowElapsed = 0;
+      this.humanThrowDuration = 0.338;
+      this.pendingHumanTeleportThrow = null;
       this.bedroomRadioEl = null;
       this.bedroomRadioArrowGfx = null;
       this.bedroomRadioGlowGfx = null;
@@ -526,6 +531,85 @@
             attachHumanDrink();
           };
           drinkImg.src = S.HUMAN_DRINK_SHEET_DATA_URI;
+        }
+      }
+
+      // Sprite sheet animasi melempar senjata teleport human (6 frame 84x100, hadap default kanan)
+      this.humanThrowSprite = null;
+      if (S.HUMAN_THROW_SHEET_DATA_URI) {
+        const attachHumanThrow = () => {
+          if (this.humanThrowSprite || !this.textures.exists('human_throw')) return;
+          if (!this.anims.exists('human-throw')) {
+            // Kurva timing halus: ancang-ancang -> cambuk cepat -> lepas -> follow-through
+            const durations = [44, 52, 58, 42, 74, 68];
+            const frameCount = S.HUMAN_THROW_FRAME_COUNT || 6;
+            const frames = [];
+            for (let i = 0; i < frameCount; i += 1) {
+              frames.push({
+                key: 'human_throw',
+                frame: i,
+                duration: durations[i] || 56,
+              });
+            }
+            this.humanThrowDuration =
+              frames.reduce((sum, f) => sum + f.duration, 0) / 1000;
+            this.anims.create({
+              key: 'human-throw',
+              frames,
+              repeat: 0,
+            });
+          }
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_throw', 0);
+          spr.setOrigin(0.5, S.HUMAN_THROW_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === -1);
+          spr.setVisible(false);
+          spr.on('animationupdate', (anim, frame) => {
+            if (!anim || anim.key !== 'human-throw' || !frame) return;
+            const fi = Number(frame.textureFrame);
+            if (fi === 2 && this.spawnTeleportSparks) {
+              this.spawnTeleportSparks(
+                this.player.x - this.facing * 10,
+                this.player.y - 29,
+                3,
+              );
+            } else if (fi >= 4 && this.releasePendingHumanTeleportWeapon) {
+              this.releasePendingHumanTeleportWeapon();
+            }
+          });
+          spr.on('animationcomplete', (anim) => {
+            if (anim && anim.key === 'human-throw') {
+              if (this.releasePendingHumanTeleportWeapon) {
+                this.releasePendingHumanTeleportWeapon();
+              }
+              if (this.hideHumanThrowHeldDagger) {
+                this.hideHumanThrowHeldDagger();
+              }
+              this.isHumanThrowing = false;
+              this.humanThrowTimer = 0;
+              this.humanThrowElapsed = 0;
+            }
+          });
+          this.humanThrowSprite = spr;
+          if (this.ensureHumanTeleportWeaponTexture) {
+            this.ensureHumanTeleportWeaponTexture();
+          }
+        };
+        if (this.textures.exists('human_throw')) {
+          attachHumanThrow();
+        } else {
+          const throwImg = new Image();
+          throwImg.onload = () => {
+            if (!this.textures.exists('human_throw')) {
+              this.textures.addSpriteSheet('human_throw', throwImg, {
+                frameWidth: S.HUMAN_THROW_FRAME_W,
+                frameHeight: S.HUMAN_THROW_FRAME_H,
+              });
+            }
+            attachHumanThrow();
+          };
+          throwImg.src = S.HUMAN_THROW_SHEET_DATA_URI;
         }
       }
 
@@ -3553,6 +3637,7 @@
         this.knightDashSprite.anims.stop();
         this.knightDashSprite.setFrame(0);
       }
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
     }
 
     isPlayerOffscreenForMoto() {
@@ -3616,6 +3701,7 @@
         this.knightDashSprite.anims.stop();
         this.knightDashSprite.setFrame(0);
       }
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
     }
 
     startDash(dir) {
@@ -3665,6 +3751,7 @@
       this.dashCooldown = C.DASH_COOLDOWN;
       this.dashAutoRunTimer = 0;
       this.shootAnimTimer = 0;
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
 
       if (isKnight) {
         this.isKnightFighting = false;
@@ -3798,6 +3885,11 @@
       if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isHumanThrowing = false;
+      this.humanThrowTimer = 0;
+      this.humanThrowElapsed = 0;
+      this.humanThrowDuration = 0.338;
+      this.pendingHumanTeleportThrow = null;
       if (this.humanDrinkSprite) {
         this.humanDrinkSprite.anims.stop();
         this.humanDrinkSprite.setFrame(0);
@@ -4111,6 +4203,7 @@
       this.transformSwapped = false;
       this.teleportCooldown = 0;
       this.resetKnightTeleport();
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
       if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
       if (this.lightningGfx) this.lightningGfx.clear();
       if (this.lightningFlash) this.lightningFlash.setAlpha(0);
@@ -4875,6 +4968,11 @@
       if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isHumanThrowing = false;
+      this.humanThrowTimer = 0;
+      this.humanThrowElapsed = 0;
+      this.humanThrowDuration = 0.338;
+      this.pendingHumanTeleportThrow = null;
       if (this.bedroomRadioEl) this.bedroomRadioEl.hidden = true;
       if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
       if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
@@ -8574,6 +8672,11 @@
       this.isExitingBedroom = true;
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isHumanThrowing = false;
+      this.humanThrowTimer = 0;
+      this.humanThrowElapsed = 0;
+      this.humanThrowDuration = 0.338;
+      this.pendingHumanTeleportThrow = null;
       if (this.humanDrinkSprite) {
         this.humanDrinkSprite.anims.stop();
         this.humanDrinkSprite.setFrame(0);
@@ -10041,6 +10144,22 @@
       this.fireCooldown = Math.max(0, this.fireCooldown - dt);
       this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);
       this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      if (this.isHumanThrowing) {
+        const throwDur = this.humanThrowDuration || 0.338;
+        this.humanThrowElapsed = Math.min(throwDur, (this.humanThrowElapsed || 0) + dt);
+        this.humanThrowTimer = Math.max(0, this.humanThrowTimer - dt);
+        if (this.humanThrowTimer <= 0) {
+          if (this.releasePendingHumanTeleportWeapon) {
+            this.releasePendingHumanTeleportWeapon();
+          }
+          this.isHumanThrowing = false;
+          this.humanThrowElapsed = 0;
+          if (this.humanThrowSprite) {
+            this.humanThrowSprite.anims.stop();
+            this.humanThrowSprite.setFrame(0);
+          }
+        }
+      }
       if (this.shootAnimTimer > 0) {
         this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
         if (this.shootAnimTimer === 0 && this.isKnightFighting) {
@@ -10213,6 +10332,7 @@
       const isAttacking =
         this.shootAnimTimer > 0 ||
         this.isPunching ||
+        this.isHumanThrowing ||
         this.isKnightFighting ||
         this.humanPistolPhase === 'shooting' ||
         this.humanKnifePhase === 'slashing' ||
@@ -10612,6 +10732,8 @@
         } else {
           appState.actionLabel = 'SIAGA';
         }
+      } else if (this.isHumanThrowing) {
+        appState.actionLabel = 'LEMPAR';
       } else if (this.humanPistolPhase === 'drawing' || this.humanPistolPhase === 'holstering') {
         appState.actionLabel = 'SIAGA';
       } else if (this.humanKnifePhase === 'drawing' || this.humanKnifePhase === 'sheathing') {

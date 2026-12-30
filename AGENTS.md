@@ -148,4 +148,14 @@ Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chap
   - For periodic idle/walk chatter, only count down the interval gap (e.g. `3.0s`) while no bubble is active (`timer <= 0`), and keep visible duration comfortable (`2.8s`–`4.8s`).
   - Position above the speaker's head using screen projection; add extra Y offset (`34px`) when the speaker's `.talk-indicator` is visible so they never overlap, and hide when off-screen, paused, exiting, in cutscene, or in dialogue.
 
+## 14. Organic VFX Style Rule (No Boxy Effects)
+- NEVER use boxy/blocky shapes for blink, teleport, aura, flash, or energy VFX (no `fillRect` pillars, blunt straight scanline/glitch bars, or harsh square-wave on/off strobes/stepped jitter).
+- Always craft **detailed, organic, natural effects**:
+  - Concentric translucent elliptical blooms (`fillEllipse` falloff layers from deep outer color to bright core).
+  - Smoothly tapered quadratic Bezier energy ribbons (sinusoidal taper to razor tips, layered halo → vivid tint → bright core).
+  - Swirling partial elliptical vortex arcs rotating smoothly on the ground instead of plain static ovals.
+  - Razor-thin tapered 4-point diamond star flares and drifting diamond ember wisps.
+  - Smooth harmonic/cubic shimmer, taper, and damped sway on character afterimages (`applyHumanTeleportBlinkSprite` / `drawHumanTeleportBlinkFx` in `src/scene/combat.js`).
+
+
 

@@ -80,6 +80,7 @@
       if (!appState.masterControl && targetForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) return;
       if (this.isTeleporting) this.resetKnightTeleport();
       this.cancelKnightTeleportAim();
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
       if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
       if (this.cancelPistolAim) this.cancelPistolAim();
       this.pendingWeapon = null;
@@ -212,6 +213,7 @@
         this.humanPunchWalkSprite,
         this.humanBlockSprite,
         this.humanDashSprite,
+        this.humanThrowSprite,
         this.knightSprite,
         this.knightRunSprite,
         this.knightFightSprite,
@@ -1117,7 +1119,46 @@
       }
     },
 
-    throwHumanTeleportWeapon(targetX, targetY) {
+    ensureHumanThrowHeldDaggerSprites() {
+      this.ensureHumanTeleportWeaponTexture();
+      if (!this.textures.exists('teleport_dagger')) return false;
+      if (!this.humanThrowHeldDaggerGlow && this.textures.exists('teleport_dagger_glow')) {
+        this.humanThrowHeldDaggerGlow = this.add.image(0, 0, 'teleport_dagger_glow');
+        this.humanThrowHeldDaggerGlow.setOrigin((28 + 256 * 0.24) / 312, 0.5);
+        this.humanThrowHeldDaggerGlow.setBlendMode(Phaser.BlendModes.ADD);
+        this.humanThrowHeldDaggerGlow.setVisible(false);
+      }
+      if (!this.humanThrowHeldDaggerSprite) {
+        this.humanThrowHeldDaggerSprite = this.add.image(0, 0, 'teleport_dagger');
+        this.humanThrowHeldDaggerSprite.setOrigin(0.24, 0.5);
+        this.humanThrowHeldDaggerSprite.setVisible(false);
+      }
+      return true;
+    },
+
+    hideHumanThrowHeldDagger() {
+      if (this.humanThrowHeldDaggerGlow) {
+        this.humanThrowHeldDaggerGlow.setVisible(false);
+      }
+      if (this.humanThrowHeldDaggerSprite) {
+        this.humanThrowHeldDaggerSprite.setVisible(false);
+      }
+    },
+
+    cancelHumanThrow() {
+      this.isHumanThrowing = false;
+      this.humanThrowTimer = 0;
+      this.humanThrowElapsed = 0;
+      this.pendingHumanTeleportThrow = null;
+      this.hideHumanThrowHeldDagger();
+      if (this.humanThrowSprite) {
+        this.humanThrowSprite.anims.stop();
+        this.humanThrowSprite.setFrame(0);
+        this.humanThrowSprite.setVisible(false);
+      }
+    },
+
+    spawnHumanTeleportWeaponNow(targetX, targetY) {
       if (
         !this.isPlaying ||
         this.isPaused ||
@@ -1139,9 +1180,9 @@
       const uy = dist >= 6 ? dy / dist : 0;
 
       this.facing = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
-      const startX = fromX + ux * 10;
+      const startX = fromX + ux * 18;
       const startGroundY = fromY;
-      const heightOffset = 18;
+      const heightOffset = 23;
 
       this.humanTeleportWeapon = {
         x: startX,
@@ -1160,12 +1201,66 @@
       this.ensureHumanTeleportWeaponGfx();
       this.ensureHumanTeleportWeaponSprites();
 
-      // Ayunkan animasi singkat lempar & percikan merah di tangan
+      // Percikan merah di tangan saat senjata dilepas
       this.spawnTeleportSparks(startX, startGroundY - heightOffset, 8);
       PG.audio.playSfx('slash');
       appState.actionLabel = 'LEMPAR';
       PG.hud.syncHud();
       return true;
+    },
+
+    releasePendingHumanTeleportWeapon() {
+      const pending = this.pendingHumanTeleportThrow;
+      if (!pending) return false;
+      this.pendingHumanTeleportThrow = null;
+      this.hideHumanThrowHeldDagger();
+      if (this.isPlayerControlLocked && this.isPlayerControlLocked()) return false;
+      return this.spawnHumanTeleportWeaponNow(pending.targetX, pending.targetY);
+    },
+
+    throwHumanTeleportWeapon(targetX, targetY) {
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.transformTimer > 0 ||
+        this.isTeleporting ||
+        this.pendingHumanTeleportThrow ||
+        appState.form === 'knight' ||
+        !this.canUseTeleport()
+      ) {
+        return false;
+      }
+      const fromX = this.player.x;
+      const fromY = this.playerGroundY;
+      const clamped = this.clampKnightTeleportTarget(targetX, targetY);
+      const dx = clamped.x - fromX;
+      const dy = clamped.y - fromY;
+      const dist = Math.hypot(dx, dy);
+      const ux = dist >= 6 ? dx / dist : this.facing;
+      this.facing = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
+
+      if (this.humanThrowSprite && this.anims.exists('human-throw')) {
+        if (this.ensureHumanThrowHeldDaggerSprites) {
+          this.ensureHumanThrowHeldDaggerSprites();
+        }
+        this.pendingHumanTeleportThrow = { targetX: clamped.x, targetY: clamped.y };
+        this.isHumanThrowing = true;
+        this.humanThrowElapsed = 0;
+        this.humanThrowDuration = this.humanThrowDuration || 0.338;
+        this.humanThrowTimer = this.humanThrowDuration + 0.1;
+        this.isPunching = false;
+        this.shootAnimTimer = 0;
+        this.humanThrowSprite.setFlipX(this.facing === -1);
+        this.humanThrowSprite.setVisible(true);
+        this.humanThrowSprite.setFrame(0);
+        this.humanThrowSprite.play('human-throw', true);
+        appState.actionLabel = 'LEMPAR';
+        PG.hud.syncHud();
+        return true;
+      }
+
+      return this.spawnHumanTeleportWeaponNow(clamped.x, clamped.y);
     },
 
     triggerHumanTeleportToWeapon() {
@@ -1187,6 +1282,7 @@
       const ty = w.groundY;
       const heightOffset = w.heightOffset || 18;
       this.spawnTeleportSparks(tx, ty - heightOffset, 8);
+      this.cancelHumanThrow();
       this.clearHumanTeleportWeapon();
       return this.startKnightTeleport(tx, ty);
     },
@@ -1365,27 +1461,154 @@
       return appState.form === 'knight' || (appState.weapon !== 'pistol' && !this.isDrinking);
     },
 
+    ensureHumanDashRedLightTexture() {
+      const key = 'human_dash_red_light';
+      if (this.textures.exists(key)) return true;
+      if (!this.textures.exists('human_dash')) return false;
+      const srcTex = this.textures.get('human_dash');
+      const srcImg = srcTex && srcTex.getSourceImage ? srcTex.getSourceImage() : null;
+      if (!srcImg || !srcImg.width || !srcImg.height) return false;
+
+      const fw = (PG.sprites && PG.sprites.HUMAN_DASH_FRAME_W) || 96;
+      const fh = (PG.sprites && PG.sprites.HUMAN_DASH_FRAME_H) || 100;
+      const totalW = srcImg.width;
+      const totalH = srcImg.height;
+      const frameCount = Math.max(1, Math.floor(totalW / fw));
+
+      const tmp = document.createElement('canvas');
+      tmp.width = totalW;
+      tmp.height = totalH;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(srcImg, 0, 0);
+      const imgData = tctx.getImageData(0, 0, totalW, totalH);
+      const d = imgData.data;
+
+      // Ubah skin menjadi cahaya merah berkilau sambil mempertahankan detail kontras siluet
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3];
+        if (a <= 85) {
+          d[i + 3] = 0;
+          continue;
+        }
+        const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+        d[i] = Math.min(255, Math.round(205 + lum * 50));
+        d[i + 1] = Math.min(255, Math.round(12 + Math.pow(lum, 1.4) * 98));
+        d[i + 2] = Math.min(255, Math.round(28 + Math.pow(lum, 1.6) * 92));
+        d[i + 3] = Math.min(255, Math.round(a * 0.96));
+      }
+      tctx.putImageData(imgData, 0, 0);
+
+      const out = document.createElement('canvas');
+      out.width = totalW;
+      out.height = totalH;
+      const octx = out.getContext('2d');
+      octx.clearRect(0, 0, totalW, totalH);
+
+      // Gambar tiap frame terklip dengan aura merah lembut + mata merah menyala tajam
+      const eyesByFrame = [
+        [
+          [64, 29],
+          [74, 28],
+        ],
+        [
+          [70, 27],
+          [79, 26],
+        ],
+        [
+          [70, 27],
+          [79, 26],
+        ],
+        [
+          [72, 25],
+          [81, 24],
+        ],
+      ];
+
+      for (let f = 0; f < frameCount; f += 1) {
+        const fx = f * fw;
+        octx.save();
+        octx.beginPath();
+        octx.rect(fx, 0, fw, fh);
+        octx.clip();
+        octx.shadowColor = 'rgba(255, 24, 52, 0.88)';
+        octx.shadowBlur = 5;
+        octx.drawImage(tmp, fx, 0, fw, fh, fx, 0, fw, fh);
+        octx.shadowBlur = 0;
+        octx.drawImage(tmp, fx, 0, fw, fh, fx, 0, fw, fh);
+
+        const eyes = eyesByFrame[f];
+        if (eyes) {
+          for (let e = 0; e < eyes.length; e += 1) {
+            const ex = fx + eyes[e][0];
+            const ey = eyes[e][1];
+            // Aura mata merah lembut + inti putih-merah menyala + kilau lancip tipis
+            const grad = octx.createRadialGradient(ex, ey, 0.4, ex, ey, 5.2);
+            grad.addColorStop(0, 'rgba(255, 242, 244, 0.98)');
+            grad.addColorStop(0.32, 'rgba(255, 42, 68, 0.92)');
+            grad.addColorStop(0.68, 'rgba(220, 24, 48, 0.42)');
+            grad.addColorStop(1, 'rgba(220, 24, 48, 0)');
+            octx.fillStyle = grad;
+            octx.beginPath();
+            octx.ellipse(ex, ey, 5.2, 3.3, 0, 0, Math.PI * 2);
+            octx.fill();
+
+            // Kilau mata lancip horizontal (organik, bukan kotak)
+            octx.fillStyle = 'rgba(255, 245, 247, 0.96)';
+            octx.beginPath();
+            octx.moveTo(ex - 4.4, ey);
+            octx.lineTo(ex, ey - 1.05);
+            octx.lineTo(ex + 4.4, ey);
+            octx.lineTo(ex, ey + 1.05);
+            octx.closePath();
+            octx.fill();
+
+            octx.fillStyle = '#fff5f7';
+            octx.beginPath();
+            octx.ellipse(ex, ey, 1.35, 0.95, 0, 0, Math.PI * 2);
+            octx.fill();
+          }
+        }
+        octx.restore();
+      }
+
+      this.textures.addSpriteSheet(key, out, {
+        frameWidth: fw,
+        frameHeight: fh,
+      });
+      return true;
+    },
+
     ensureHumanTeleportSprites() {
       const S = PG.sprites || {};
       const scale = S.HUMAN_BASE_SCALE || 0.4;
-      const baseTex = this.textures.exists('human_dash')
-        ? 'human_dash'
-        : this.textures.exists('human_idle')
-          ? 'human_idle'
-          : null;
+      const hasRedLight = this.ensureHumanDashRedLightTexture();
+      const baseTex = hasRedLight
+        ? 'human_dash_red_light'
+        : this.textures.exists('human_dash')
+          ? 'human_dash'
+          : this.textures.exists('human_idle')
+            ? 'human_idle'
+            : null;
       if (baseTex && !this.humanTeleportOutSprite) {
         this.humanTeleportOutSprite = this.add.sprite(this.player.x, this.player.y, baseTex, 0);
         this.humanTeleportOutSprite.setOrigin(0.5, 1);
         this.humanTeleportOutSprite.setScale(scale);
-        this.humanTeleportOutSprite.setTint(0xff4d6d);
+        if (!hasRedLight) this.humanTeleportOutSprite.setTint(0xff4d6d);
         this.humanTeleportOutSprite.setVisible(false);
       }
       if (baseTex && !this.humanTeleportInSprite) {
         this.humanTeleportInSprite = this.add.sprite(this.player.x, this.player.y, baseTex, 0);
         this.humanTeleportInSprite.setOrigin(0.5, 1);
         this.humanTeleportInSprite.setScale(scale);
-        this.humanTeleportInSprite.setTint(0xff4d6d);
+        if (!hasRedLight) this.humanTeleportInSprite.setTint(0xff4d6d);
         this.humanTeleportInSprite.setVisible(false);
+      }
+      if (baseTex && !this.humanTeleportDashSprite) {
+        this.humanTeleportDashSprite = this.add.sprite(this.player.x, this.player.y, baseTex, hasRedLight || baseTex === 'human_dash' ? 2 : 0);
+        this.humanTeleportDashSprite.setOrigin(0.5, 1);
+        this.humanTeleportDashSprite.setScale(scale);
+        if (!hasRedLight) this.humanTeleportDashSprite.setTint(0xff4d6d);
+        this.humanTeleportDashSprite.setVisible(false);
       }
       const strikeTex = this.textures.exists('human_punch')
         ? 'human_punch'
@@ -2369,10 +2592,16 @@
         this.knightTeleportOutSprite.setVisible(false);
       }
       if (this.humanTeleportOutSprite) {
+        this.humanTeleportOutSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
         this.humanTeleportOutSprite.setVisible(false);
       }
       if (this.humanTeleportInSprite) {
+        this.humanTeleportInSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
         this.humanTeleportInSprite.setVisible(false);
+      }
+      if (this.humanTeleportDashSprite) {
+        this.humanTeleportDashSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
+        this.humanTeleportDashSprite.setVisible(false);
       }
       if (this.teleportGlowOut) {
         this.teleportGlowOut.anims.stop();
@@ -2460,6 +2689,319 @@
       return false;
     },
 
+    applyHumanTeleportBlinkSprite(sprite, baseX, baseY, progress, isOut) {
+      if (!sprite) return;
+      const baseScale = PG.sprites.HUMAN_BASE_SCALE || 0.4;
+      const p = Phaser.Math.Clamp(progress, 0, 1);
+      const isRedLight = sprite.texture && sprite.texture.key === 'human_dash_red_light';
+      if (isOut) {
+        // Shimmer harmonik halus (tanpa kedip kotak/square-wave kasar)
+        const ease = p * p * (3 - 2 * p);
+        const shimmer = 0.78 + 0.22 * Math.cos(p * Math.PI * 6);
+        const alpha = shimmer * Math.pow(1 - ease, 0.85) * 0.96;
+        const sx = baseScale * (1 - Math.pow(ease, 1.35) * 0.52);
+        const sy = baseScale * (1 + Math.sin(p * Math.PI) * 0.2);
+        const sway = Math.sin(p * 26) * (1.0 * (1 - p));
+        sprite.setPosition(baseX + sway, baseY);
+        sprite.setScale(sx, sy);
+        if (isRedLight) {
+          sprite.clearTint();
+        } else {
+          const tint = p < 0.22 ? 0xffe4e6 : p < 0.58 ? 0xff2e54 : 0xdc2626;
+          sprite.setTint(tint);
+        }
+        sprite.setAlpha(alpha);
+      } else {
+        // Materialisasi lembut: siluet cahaya merah & mata menyala mereda mulus
+        const snap = Math.min(1, p / 0.42);
+        const ease = 1 - Math.pow(1 - snap, 3);
+        const shimmer = 0.82 + 0.18 * Math.cos(p * Math.PI * 5);
+        const alpha = shimmer * Math.pow(1 - p, 1.1) * 0.96;
+        const sx = baseScale * (0.58 + ease * 0.44);
+        const sy = baseScale * (1.16 - ease * 0.16);
+        const sway = Math.sin(p * 28) * (0.85 * (1 - p));
+        sprite.setPosition(baseX + sway, baseY);
+        sprite.setScale(sx, sy);
+        if (isRedLight) {
+          sprite.clearTint();
+        } else {
+          const tint = p < 0.2 ? 0xfff1f2 : p < 0.55 ? 0xff3b5c : 0xe11d48;
+          sprite.setTint(tint);
+        }
+        sprite.setAlpha(alpha);
+      }
+    },
+
+    updateHumanTeleportDashGhost(t, arriveT, fromX, fromY, toX, toY) {
+      if (!this.humanTeleportDashSprite) return;
+      if (t >= arriveT + 0.08) {
+        this.humanTeleportDashSprite.setVisible(false);
+        return;
+      }
+      const hasRedLight = this.ensureHumanDashRedLightTexture();
+      const dashTex = hasRedLight
+        ? 'human_dash_red_light'
+        : this.textures.exists('human_dash')
+          ? 'human_dash'
+          : 'human_idle';
+      if (this.humanTeleportDashSprite.texture.key !== dashTex) {
+        this.humanTeleportDashSprite.setTexture(dashTex);
+      }
+      const baseScale = (PG.sprites && PG.sprites.HUMAN_BASE_SCALE) || 0.4;
+      const travelP = Phaser.Math.Clamp(t / Math.max(0.01, arriveT), 0, 1);
+      const ease = 1 - Math.pow(1 - travelP, 2.4);
+      const dx = fromX + (toX - fromX) * (0.12 + ease * 0.82);
+      const dy = fromY + (toY - fromY) * (0.12 + ease * 0.82);
+      const frameIdx = dashTex === 'human_idle' ? 0 : travelP < 0.5 ? 1 : 2;
+      const fade =
+        t < arriveT
+          ? Math.sin(Math.min(1, travelP) * Math.PI * 0.92 + 0.08)
+          : Math.max(0, 1 - (t - arriveT) / 0.08);
+      const depthOff = (dy - C.ROAD_MIN_Y) * 0.01;
+      this.humanTeleportDashSprite.setFrame(frameIdx);
+      this.humanTeleportDashSprite.setPosition(dx, dy);
+      this.humanTeleportDashSprite.setFlipX(toX < fromX);
+      this.humanTeleportDashSprite.setScale(baseScale * 1.14, baseScale * 0.94);
+      if (hasRedLight) {
+        this.humanTeleportDashSprite.clearTint();
+      } else {
+        this.humanTeleportDashSprite.setTint(0xff2e54);
+      }
+      this.humanTeleportDashSprite.setAlpha(0.88 * fade);
+      this.humanTeleportDashSprite.setDepth(4 + depthOff + 0.0002);
+      this.humanTeleportDashSprite.setVisible(fade > 0.03);
+    },
+
+    drawHumanTeleportBlinkFx(g, t, arriveT, endT, fromX, fromY, toX, toY) {
+      if (!g) return;
+
+      const drawSoftBloom = (cx, cy, rx, ry, alpha) => {
+        if (alpha <= 0.01) return;
+        const layers = [
+          { m: 1.0, c: 0x991b1b, a: 0.12 },
+          { m: 0.78, c: 0xdc2626, a: 0.18 },
+          { m: 0.56, c: 0xff1e42, a: 0.26 },
+          { m: 0.34, c: 0xff758f, a: 0.36 },
+          { m: 0.16, c: 0xfff1f2, a: 0.52 },
+        ];
+        for (let i = 0; i < layers.length; i += 1) {
+          const l = layers[i];
+          g.fillStyle(l.c, alpha * l.a);
+          g.fillEllipse(cx, cy, rx * 2 * l.m, ry * 2 * l.m);
+        }
+      };
+
+      const drawTaperedDiamond = (cx, cy, len, halfW, ang, color, alpha) => {
+        if (alpha <= 0.01 || len <= 0.2) return;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        const px = -s;
+        const py = c;
+        g.fillStyle(color, alpha);
+        g.beginPath();
+        g.moveTo(cx + c * len, cy + s * len);
+        g.lineTo(cx + px * halfW, cy + py * halfW);
+        g.lineTo(cx - c * len, cy - s * len);
+        g.lineTo(cx - px * halfW, cy - py * halfW);
+        g.closePath();
+        g.fillPath();
+      };
+
+      const drawTaperedStar = (cx, cy, hLen, vLen, alpha) => {
+        if (alpha <= 0.01) return;
+        // Lapisan halo merah halus -> merah neon -> inti putih runcing
+        drawTaperedDiamond(cx, cy, hLen, 3.1 * alpha + 0.5, 0, 0xdc2626, alpha * 0.36);
+        drawTaperedDiamond(cx, cy, vLen, 2.5 * alpha + 0.4, Math.PI * 0.5, 0xdc2626, alpha * 0.36);
+        drawTaperedDiamond(cx, cy, hLen * 0.88, 1.55 * alpha + 0.3, 0, 0xff2e54, alpha * 0.82);
+        drawTaperedDiamond(cx, cy, vLen * 0.88, 1.3 * alpha + 0.25, Math.PI * 0.5, 0xff2e54, alpha * 0.82);
+        drawTaperedDiamond(cx, cy, hLen * 0.68, 0.72 * alpha + 0.18, 0, 0xfff1f2, alpha);
+        drawTaperedDiamond(cx, cy, vLen * 0.68, 0.62 * alpha + 0.16, Math.PI * 0.5, 0xfff1f2, alpha);
+        // Sinar diagonal tipis sekunder
+        const dLen = (hLen + vLen) * 0.32;
+        drawTaperedDiamond(cx, cy, dLen, 0.55 * alpha + 0.12, Math.PI * 0.25, 0xff758f, alpha * 0.62);
+        drawTaperedDiamond(cx, cy, dLen, 0.55 * alpha + 0.12, -Math.PI * 0.25, 0xff758f, alpha * 0.62);
+      };
+
+      const drawRibbonCurve = (x0, y0, cpx, cpy, x1, y1, width, alpha, segs = 12) => {
+        if (alpha <= 0.01) return;
+        const sample = (u) => {
+          const mu = 1 - u;
+          return {
+            x: mu * mu * x0 + 2 * mu * u * cpx + u * u * x1,
+            y: mu * mu * y0 + 2 * mu * u * cpy + u * u * y1,
+          };
+        };
+        for (let i = 0; i < segs; i += 1) {
+          const u0 = i / segs;
+          const u1 = (i + 1) / segs;
+          const um = (u0 + u1) * 0.5;
+          const taper = Math.sin(um * Math.PI);
+          if (taper <= 0.04) continue;
+          const p0 = sample(u0);
+          const p1 = sample(u1);
+          g.lineStyle(Math.max(0.5, width * 2.1 * taper), 0xdc2626, alpha * 0.26 * taper);
+          g.beginPath();
+          g.moveTo(p0.x, p0.y);
+          g.lineTo(p1.x, p1.y);
+          g.strokePath();
+          g.lineStyle(Math.max(0.4, width * 0.95 * taper), 0xff2e54, alpha * 0.72 * taper);
+          g.beginPath();
+          g.moveTo(p0.x, p0.y);
+          g.lineTo(p1.x, p1.y);
+          g.strokePath();
+          g.lineStyle(Math.max(0.3, width * 0.36 * taper), 0xfff1f2, alpha * 0.9 * taper);
+          g.beginPath();
+          g.moveTo(p0.x, p0.y);
+          g.lineTo(p1.x, p1.y);
+          g.strokePath();
+        }
+      };
+
+      const drawSwirlArc = (cx, cy, rx, ry, startAng, sweepAng, width, color, alpha, segs = 14) => {
+        if (alpha <= 0.01) return;
+        for (let i = 0; i < segs; i += 1) {
+          const u0 = i / segs;
+          const u1 = (i + 1) / segs;
+          const taper = Math.sin(((u0 + u1) * 0.5) * Math.PI);
+          if (taper <= 0.05) continue;
+          const a0 = startAng + sweepAng * u0;
+          const a1 = startAng + sweepAng * u1;
+          g.lineStyle(Math.max(0.4, width * taper), color, alpha * taper);
+          g.beginPath();
+          g.moveTo(cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry);
+          g.lineTo(cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry);
+          g.strokePath();
+        }
+      };
+
+      // 1) Keberangkatan: aura lembut mengecil + sulur energi melingkar naik + pusaran portal halus
+      if (t < 0.25) {
+        const p = t / 0.25;
+        const ease = p * p * (3 - 2 * p);
+        const fade = 1 - ease;
+        const fcy = fromY - 21;
+
+        // Aura vertikal organik elips (tanpa fillRect)
+        drawSoftBloom(fromX, fcy, 15 * (1 - p * 0.55), 26 * (0.9 + p * 0.22), fade * 0.85);
+        // Cahaya lantai lembut
+        drawSoftBloom(fromX, fromY, 18 * (0.8 + p * 0.45), 5.2 * (0.8 + p * 0.4), fade * 0.58);
+
+        // 3 sulur pita energi merah naik melingkari siluet saat menghilang
+        for (let i = 0; i < 3; i += 1) {
+          const phase = i * ((Math.PI * 2) / 3) + p * 3.8;
+          const spread = (11 + p * 8) * (1 - p * 0.35);
+          const x0 = fromX + Math.cos(phase) * spread * 0.85;
+          const y0 = fromY - 3 - p * 8;
+          const cpx = fromX + Math.sin(phase) * spread * 1.45;
+          const cpy = fcy - p * 6;
+          const x1 = fromX - Math.cos(phase) * (spread * 0.35);
+          const y1 = fromY - 40 - p * 12;
+          drawRibbonCurve(x0, y0, cpx, cpy, x1, y1, 1.5, fade * 0.92, 10);
+        }
+
+        // Bintang blink runcing mengecil di dada saat lenyap
+        drawTaperedStar(fromX, fcy, (12 + p * 10) * fade, (8 + p * 8) * fade, Math.pow(fade, 0.72) * 0.92);
+
+        // 6 serpihan wisp berlian melayang naik mengitari titik berangkat
+        for (let i = 0; i < 6; i += 1) {
+          const ang = (i / 6) * Math.PI * 2 + p * 2.4;
+          const rad = 5 + p * (11 + (i % 2) * 5);
+          const ex = fromX + Math.cos(ang) * rad;
+          const ey = fcy + Math.sin(ang) * (rad * 0.55) - p * 11;
+          drawTaperedDiamond(
+            ex,
+            ey,
+            (2.8 + (i % 2) * 1.4) * fade,
+            0.85 * fade,
+            ang + Math.PI * 0.5,
+            i % 2 === 0 ? 0xffe4e6 : 0xff2e54,
+            fade * 0.9,
+          );
+        }
+
+        // Pusaran busur portal tipis berputar di tanah
+        const rx = 10 + ease * 19;
+        const ry = 2.8 + ease * 4.8;
+        const rot = p * 2.8;
+        drawSwirlArc(fromX, fromY, rx, ry, rot, Math.PI * 1.15, 2.1, 0xdc2626, fade * 0.72);
+        drawSwirlArc(fromX, fromY, rx, ry, rot + Math.PI, Math.PI * 1.15, 1.7, 0xff2e54, fade * 0.85);
+        drawSwirlArc(fromX, fromY, rx * 0.72, ry * 0.72, -rot * 1.3, Math.PI * 1.4, 1.0, 0xfff1f2, fade * 0.75);
+      }
+
+      // 2) Jejak energi sutra melengkung halus penghubung asal -> tujuan
+      const streakEnd = arriveT + 0.24;
+      if (t >= 0.015 && t < streakEnd) {
+        const sp = Phaser.Math.Clamp((t - 0.015) / (streakEnd - 0.015), 0, 1);
+        const sa = Math.pow(1 - sp, 1.3);
+        const reach = t < arriveT ? Phaser.Math.Clamp(t / Math.max(0.01, arriveT), 0, 1) : 1;
+        const sy1 = fromY - 21;
+        const sy2 = toY - 21;
+        const cx = fromX + (toX - fromX) * reach;
+        const cy = sy1 + (sy2 - sy1) * reach;
+        const midX = (fromX + cx) * 0.5;
+        const midY = (sy1 + cy) * 0.5;
+        const wave = 8 + Math.sin(t * 28) * 3;
+        const dx = cx - fromX;
+        const dy = cy - sy1;
+        const dLen = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / dLen;
+        const ny = dx / dLen;
+
+        // 2 pita energi saling melilit halus + inti sutra putih-merah
+        drawRibbonCurve(fromX, sy1, midX + nx * wave, midY + ny * wave, cx, cy, 2.0, sa * 0.95, 14);
+        drawRibbonCurve(fromX, sy1, midX - nx * wave * 0.75, midY - ny * wave * 0.75, cx, cy, 1.35, sa * 0.75, 12);
+
+        // 5 butir cahaya berlian mengalir di sepanjang lengkungan
+        for (let k = 1; k <= 5; k += 1) {
+          const u = (k / 6) * reach;
+          const ox = fromX + dx * u + nx * Math.sin(u * Math.PI * 2 + sp * 4) * 5.5;
+          const oy = sy1 + dy * u + ny * Math.sin(u * Math.PI * 2 + sp * 4) * 5.5;
+          const tang = Math.atan2(dy, dx);
+          drawTaperedDiamond(
+            ox,
+            oy,
+            (3.2 + (k % 2) * 1.6) * sa,
+            0.8 * sa,
+            tang,
+            k % 2 === 0 ? 0xfff1f2 : 0xff2e54,
+            sa * 0.9,
+          );
+        }
+      }
+
+      // 3) Kedatangan: bersih & tajam — bloom lembut + flare bintang runcing singkat + pusaran tipis di kaki
+      if (t >= arriveT) {
+        const pIn = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, endT - arriveT), 0, 1);
+        const ease = 1 - Math.pow(1 - pIn, 3);
+        const fade = 1 - pIn;
+        const tcy = toY - 21;
+
+        // Aura merah tipis yang tidak menutupi siluet karakter
+        drawSoftBloom(toX, tcy, 8 + ease * 10, 16 + ease * 8, Math.pow(fade, 1.25) * 0.56);
+
+        // Satu flare blink runcing cepat saat muncul (tanpa sinar sekunder ramai)
+        if (pIn < 0.5) {
+          const fp = pIn / 0.5;
+          const fa = Math.pow(1 - fp, 1.3);
+          const hLen = 10 + (1 - Math.pow(1 - fp, 2.6)) * 18;
+          const vLen = 6 + (1 - Math.pow(1 - fp, 2.4)) * 9;
+          drawTaperedDiamond(toX, tcy, hLen, 2.2 * fa + 0.35, 0, 0xdc2626, fa * 0.38);
+          drawTaperedDiamond(toX, tcy, vLen, 1.6 * fa + 0.25, Math.PI * 0.5, 0xdc2626, fa * 0.38);
+          drawTaperedDiamond(toX, tcy, hLen * 0.86, 1.15 * fa + 0.2, 0, 0xff2e54, fa * 0.85);
+          drawTaperedDiamond(toX, tcy, vLen * 0.86, 0.9 * fa + 0.16, Math.PI * 0.5, 0xff2e54, fa * 0.85);
+          drawTaperedDiamond(toX, tcy, hLen * 0.65, 0.52 * fa + 0.12, 0, 0xfff1f2, fa);
+          drawTaperedDiamond(toX, tcy, vLen * 0.65, 0.42 * fa + 0.1, Math.PI * 0.5, 0xfff1f2, fa);
+        }
+
+        // Sepasang busur pusaran portal tipis & elegan di kaki tujuan
+        const rxIn = 8 + ease * 18;
+        const ryIn = 2.2 + ease * 4.4;
+        const rotIn = -pIn * 2.8;
+        drawSwirlArc(toX, toY, rxIn, ryIn, rotIn, Math.PI * 1.15, 1.8, 0xff2e54, fade * 0.88);
+        drawSwirlArc(toX, toY, rxIn, ryIn, rotIn + Math.PI, Math.PI * 1.15, 1.2, 0xfff1f2, fade * 0.68);
+      }
+    },
+
     updateKnightTeleportTrail(dt) {
       if (!this.teleportTrailActive) return;
       this.teleportTimer += dt;
@@ -2485,16 +3027,18 @@
       }
       if (this.humanTeleportOutSprite && this.humanTeleportOutSprite.visible) {
         if (t < 0.24) {
-          this.humanTeleportOutSprite.setAlpha(0.85 * (1 - t / 0.24));
+          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromY, t / 0.24, true);
         } else {
           this.humanTeleportOutSprite.setVisible(false);
         }
       }
+      if (this.teleportTrailIsHuman) {
+        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromY, toX, toY);
+      }
       if (this.humanTeleportInSprite && this.humanTeleportInSprite.visible) {
         const inProg = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, trailEndT - arriveT), 0, 1);
-        const fade = 1 - inProg;
-        this.humanTeleportInSprite.setAlpha(0.82 * fade);
-        if (fade <= 0.03) this.humanTeleportInSprite.setVisible(false);
+        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toY, inProg, false);
+        if (inProg >= 0.97) this.humanTeleportInSprite.setVisible(false);
       }
       if (this.teleportGlowIn) {
         const inProg = Phaser.Math.Clamp((t - arriveT) / 0.2, 0, 1);
@@ -2506,16 +3050,20 @@
         const g = this.teleportGfx;
         g.clear();
         g.setDepth(3.5 + toDepthOffset);
-        if (t < 0.24) {
-          const p = t / 0.24;
-          const ringA = (1 - p) * 0.55;
-          g.lineStyle(1.2, 0xef4444, ringA);
-          g.strokeEllipse(Math.round(fromX), Math.round(fromY), (10 + p * 16) * 2, (2.8 + p * 4) * 2);
+        if (this.teleportTrailIsHuman) {
+          this.drawHumanTeleportBlinkFx(g, t, arriveT, trailEndT, fromX, fromY, toX, toY);
+        } else {
+          if (t < 0.24) {
+            const p = t / 0.24;
+            const ringA = (1 - p) * 0.55;
+            g.lineStyle(1.2, 0xef4444, ringA);
+            g.strokeEllipse(Math.round(fromX), Math.round(fromY), (10 + p * 16) * 2, (2.8 + p * 4) * 2);
+          }
+          const pIn = Phaser.Math.Clamp((t - arriveT) / (trailEndT - arriveT), 0, 1);
+          const ringAIn = (1 - pIn) * 0.6;
+          g.lineStyle(1.2, 0xef4444, ringAIn);
+          g.strokeEllipse(Math.round(toX), Math.round(toY), (9 + pIn * 18) * 2, (2.5 + pIn * 4.5) * 2);
         }
-        const pIn = Phaser.Math.Clamp((t - arriveT) / (trailEndT - arriveT), 0, 1);
-        const ringAIn = (1 - pIn) * 0.6;
-        g.lineStyle(1.2, 0xef4444, ringAIn);
-        g.strokeEllipse(Math.round(toX), Math.round(toY), (9 + pIn * 18) * 2, (2.5 + pIn * 4.5) * 2);
       }
       if (t >= trailEndT) {
         this.clearKnightTeleportTrail();
@@ -2561,10 +3109,16 @@
         this.knightTeleportInSprite.setVisible(false);
       }
       if (this.humanTeleportOutSprite) {
+        this.humanTeleportOutSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
         this.humanTeleportOutSprite.setVisible(false);
       }
       if (this.humanTeleportInSprite) {
+        this.humanTeleportInSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
         this.humanTeleportInSprite.setVisible(false);
+      }
+      if (this.humanTeleportDashSprite) {
+        this.humanTeleportDashSprite.setScale(PG.sprites.HUMAN_BASE_SCALE || 0.4);
+        this.humanTeleportDashSprite.setVisible(false);
       }
       if (this.humanTeleportStrikeSprite) {
         this.humanTeleportStrikeSprite.setVisible(false);
@@ -2701,8 +3255,13 @@
       const flipRight = this.facing === 1;
 
       if (isHuman) {
+        const hasRedLight = this.ensureHumanDashRedLightTexture();
         if (this.humanTeleportOutSprite) {
-          const outTex = this.textures.exists('human_dash') ? 'human_dash' : 'human_idle';
+          const outTex = hasRedLight
+            ? 'human_dash_red_light'
+            : this.textures.exists('human_dash')
+              ? 'human_dash'
+              : 'human_idle';
           if (this.humanTeleportOutSprite.texture.key !== outTex) {
             this.humanTeleportOutSprite.setTexture(outTex);
           }
@@ -2710,10 +3269,13 @@
           this.humanTeleportOutSprite.setPosition(Math.round(fromX), Math.round(fromY));
           this.humanTeleportOutSprite.setFlipX(this.facing === -1);
           this.humanTeleportOutSprite.clearTint();
-          this.humanTeleportOutSprite.setTint(0xff4d6d);
-          this.humanTeleportOutSprite.setAlpha(0.9);
-          this.humanTeleportOutSprite.setDepth(4.02 + fromDepthOffset);
+          if (!hasRedLight) this.humanTeleportOutSprite.setTint(0xff4d6d);
+          this.humanTeleportOutSprite.setAlpha(0.95);
+          this.humanTeleportOutSprite.setDepth(4 + fromDepthOffset + 0.0002);
           this.humanTeleportOutSprite.setVisible(true);
+        }
+        if (this.humanTeleportDashSprite) {
+          this.updateHumanTeleportDashGhost(0, 0.11, fromX, fromY, toX, toY);
         }
         if (this.humanTeleportInSprite) this.humanTeleportInSprite.setVisible(false);
         if (this.humanTeleportStrikeSprite) this.humanTeleportStrikeSprite.setVisible(false);
@@ -2759,7 +3321,7 @@
         }
       }
 
-      this.spawnTeleportSparks(fromX, fromY - 20, 10);
+      this.spawnTeleportSparks(fromX, fromY - 20, isHuman ? 14 : 10);
       this.syncActiveFormSprite(this.time.now / 1000, true, 0, false);
 
       appState.actionLabel = 'TELEPORT';
@@ -2877,20 +3439,29 @@
             this.isTeleporting = false;
             this.teleportTrailActive = true;
             this.teleportTrailArriveT = arriveT;
+            this.teleportTrailIsHuman = isHuman;
             if (isHuman) {
+              const hasRedLight = this.ensureHumanDashRedLightTexture();
               if (this.humanTeleportInSprite) {
-                const inTex = this.textures.exists('human_dash') ? 'human_dash' : 'human_idle';
+                const inTex = hasRedLight
+                  ? 'human_dash_red_light'
+                  : this.textures.exists('human_dash')
+                    ? 'human_dash'
+                    : 'human_idle';
                 if (this.humanTeleportInSprite.texture.key !== inTex) {
                   this.humanTeleportInSprite.setTexture(inTex);
                 }
-                this.humanTeleportInSprite.setFrame(inTex === 'human_dash' ? 5 : 0);
+                this.humanTeleportInSprite.setFrame(0);
                 this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
                 this.humanTeleportInSprite.setFlipX(this.facing === -1);
                 this.humanTeleportInSprite.clearTint();
-                this.humanTeleportInSprite.setTint(0xff4d6d);
-                this.humanTeleportInSprite.setAlpha(0.75);
-                this.humanTeleportInSprite.setDepth(4.03 + toDepthOffset);
+                if (!hasRedLight) this.humanTeleportInSprite.setTint(0xfff1f2);
+                this.humanTeleportInSprite.setAlpha(0.96);
+                this.humanTeleportInSprite.setDepth(4 + toDepthOffset + 0.0003);
                 this.humanTeleportInSprite.setVisible(true);
+              }
+              if (this.cameras && this.cameras.main) {
+                this.cameras.main.shake(65, 0.0022);
               }
             } else {
               this.knightTeleportInSprite.anims.stop();
@@ -2908,7 +3479,7 @@
                 }
               }
             }
-            this.spawnTeleportSparks(toX, toY - 14, 12);
+            this.spawnTeleportSparks(toX, toY - 14, isHuman ? 8 : 12);
             this.resumeKnightMovementAfterTeleport(resumeMove);
             this.teleportPreserveAutoRun = false;
             this.teleportPreserveRunDir = 0;
@@ -2916,19 +3487,27 @@
             return;
           }
           if (isHuman) {
+            const hasRedLight = this.ensureHumanDashRedLightTexture();
             if (this.humanTeleportInSprite) {
-              const inTex = this.textures.exists('human_dash') ? 'human_dash' : 'human_idle';
+              const inTex = hasRedLight
+                ? 'human_dash_red_light'
+                : this.textures.exists('human_dash')
+                  ? 'human_dash'
+                  : 'human_idle';
               if (this.humanTeleportInSprite.texture.key !== inTex) {
                 this.humanTeleportInSprite.setTexture(inTex);
               }
-              this.humanTeleportInSprite.setFrame(inTex === 'human_dash' ? 5 : 0);
+              this.humanTeleportInSprite.setFrame(0);
               this.humanTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
               this.humanTeleportInSprite.setFlipX(this.facing === -1);
               this.humanTeleportInSprite.clearTint();
-              this.humanTeleportInSprite.setTint(0xff4d6d);
-              this.humanTeleportInSprite.setAlpha(0.88);
-              this.humanTeleportInSprite.setDepth(4.04 + toDepthOffset);
+              if (!hasRedLight) this.humanTeleportInSprite.setTint(0xfff1f2);
+              this.humanTeleportInSprite.setAlpha(0.96);
+              this.humanTeleportInSprite.setDepth(4 + toDepthOffset + 0.0004);
               this.humanTeleportInSprite.setVisible(true);
+            }
+            if (this.cameras && this.cameras.main) {
+              this.cameras.main.shake(65, 0.0022);
             }
           } else {
             this.knightTeleportInSprite.setPosition(Math.round(toX), Math.round(toY));
@@ -3118,16 +3697,18 @@
       }
       if (this.humanTeleportOutSprite && this.humanTeleportOutSprite.visible) {
         if (t < 0.24) {
-          this.humanTeleportOutSprite.setAlpha(0.92 * (1 - t / 0.24));
+          this.applyHumanTeleportBlinkSprite(this.humanTeleportOutSprite, fromX, fromY, t / 0.24, true);
         } else {
           this.humanTeleportOutSprite.setVisible(false);
         }
       }
+      if (isHuman) {
+        this.updateHumanTeleportDashGhost(t, arriveT, fromX, fromY, toX, toY);
+      }
       if (isHuman && this.humanTeleportInSprite && this.teleportArrived && !isArrivalStrike) {
         const inProg = Phaser.Math.Clamp((t - arriveT) / Math.max(0.01, this.teleportDuration - arriveT), 0, 1);
-        const fade = 1 - inProg;
-        this.humanTeleportInSprite.setAlpha(0.88 * fade);
-        this.humanTeleportInSprite.setVisible(fade > 0.03);
+        this.applyHumanTeleportBlinkSprite(this.humanTeleportInSprite, toX, toY, inProg, false);
+        this.humanTeleportInSprite.setVisible(inProg < 0.97);
       }
 
       // Haluskan fade glow siluet di titik tujuan (sembunyikan hanya saat arrival strike menggantikan teleport-in)
@@ -3232,22 +3813,26 @@
           g.strokePath();
         }
 
-        if (t < 0.24) {
-          const p = t / 0.24;
-          const ringA = (1 - p) * 0.55;
-          const rx = 10 + p * 16;
-          const ry = 2.8 + p * 4;
-          g.lineStyle(1.2, 0xef4444, ringA);
-          g.strokeEllipse(Math.round(fromX), Math.round(fromY), rx * 2, ry * 2);
-        }
+        if (isHuman) {
+          this.drawHumanTeleportBlinkFx(g, t, arriveT, this.teleportDuration, fromX, fromY, toX, toY);
+        } else {
+          if (t < 0.24) {
+            const p = t / 0.24;
+            const ringA = (1 - p) * 0.55;
+            const rx = 10 + p * 16;
+            const ry = 2.8 + p * 4;
+            g.lineStyle(1.2, 0xef4444, ringA);
+            g.strokeEllipse(Math.round(fromX), Math.round(fromY), rx * 2, ry * 2);
+          }
 
-        if (this.teleportArrived) {
-          const p = Phaser.Math.Clamp((t - arriveT) / (this.teleportDuration - arriveT), 0, 1);
-          const ringA = (1 - p) * 0.6;
-          const rx = 9 + p * 18;
-          const ry = 2.5 + p * 4.5;
-          g.lineStyle(1.2, 0xef4444, ringA);
-          g.strokeEllipse(Math.round(toX), Math.round(toY), rx * 2, ry * 2);
+          if (this.teleportArrived) {
+            const p = Phaser.Math.Clamp((t - arriveT) / (this.teleportDuration - arriveT), 0, 1);
+            const ringA = (1 - p) * 0.6;
+            const rx = 9 + p * 18;
+            const ry = 2.5 + p * 4.5;
+            g.lineStyle(1.2, 0xef4444, ringA);
+            g.strokeEllipse(Math.round(toX), Math.round(toY), rx * 2, ry * 2);
+          }
         }
       }
 

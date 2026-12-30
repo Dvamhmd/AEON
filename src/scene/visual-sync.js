@@ -56,6 +56,9 @@
       if (this.humanDrinkSprite && this.humanDrinkSprite.visible) {
         return this.humanDrinkSprite;
       }
+      if (this.humanThrowSprite && this.humanThrowSprite.visible) {
+        return this.humanThrowSprite;
+      }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
       }
@@ -279,10 +282,18 @@
         !useHumanTransformSheet &&
         Boolean(this.humanDrinkSprite) &&
         this.isDrinking;
+      const useHumanThrowSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanTransformSheet &&
+        !useHumanDrinkSheet &&
+        Boolean(this.humanThrowSprite) &&
+        this.isHumanThrowing;
       const useHumanDashSheet =
         !isKnight &&
         !useHumanDeathSheet &&
         !useHumanDrinkSheet &&
+        !useHumanThrowSheet &&
         Boolean(this.humanDashSprite) &&
         this.isDashing;
       const useHumanBlockSheet =
@@ -471,7 +482,9 @@
             ? transformSprite
             : useHumanDrinkSheet
               ? this.humanDrinkSprite
-              : useHumanDashSheet
+              : useHumanThrowSheet
+                ? this.humanThrowSprite
+                : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
               ? this.humanBlockSprite
@@ -534,6 +547,8 @@
         if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
         if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
         if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
+        if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
+        if (this.hideHumanThrowHeldDagger) this.hideHumanThrowHeldDagger();
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
         this.player.setVisible(false);
         return;
@@ -594,6 +609,7 @@
       if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
       if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
       if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
+      if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
 
@@ -715,6 +731,49 @@
             scaleX = baseScale * (1 + gulp * 0.004);
             angle = -this.facing * gulp * 0.6;
           }
+        } else if (useHumanThrowSheet) {
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          // Gerak sekunder 60fps: ancang-ancang -> dorongan lempar -> settle halus tanpa patah
+          const throwDur = this.humanThrowDuration || 0.338;
+          const p = Math.max(0, Math.min(1, (this.humanThrowElapsed || 0) / throwDur));
+          const smooth = (t) => t * t * (3 - 2 * t);
+          let shift = 0;
+          let lean = 0;
+          let sxMul = 1;
+          let syMul = 1;
+          if (p < 0.46) {
+            const e = smooth(p / 0.46);
+            shift = -1.6 * e;
+            lean = -2.4 * e;
+            sxMul = 1 + 0.024 * e;
+            syMul = 1 - 0.024 * e;
+          } else if (p < 0.6) {
+            const e = smooth((p - 0.46) / 0.14);
+            shift = -1.6 + 3.7 * e;
+            lean = -2.4 + 5.5 * e;
+            sxMul = 1.024 + 0.012 * e;
+            syMul = 0.976 - 0.004 * e;
+          } else {
+            const e = smooth((p - 0.6) / 0.4);
+            const settle = 1 - e;
+            shift = 2.1 * settle;
+            lean = 3.1 * settle;
+            sxMul = 1 + 0.036 * settle;
+            syMul = 1 - 0.028 * settle;
+          }
+          offsetX = this.facing * shift;
+          angle = this.facing * lean;
+          scaleX = baseScale * sxMul;
+          scaleY = baseScale * syMul;
         } else if (useHumanDashSheet) {
           offsetX = -this.facing * 4;
           activeSprite.anims.timeScale = 1;
@@ -1214,6 +1273,63 @@
       activeSprite.setAngle(angle);
       const playerDepthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
       activeSprite.setDepth(4 + playerDepthOffset + (isTransformIgniting ? 0.0002 : 0));
+
+      // Sinkronkan belati teleport yang digenggam di tangan kanan pada frame 0..3
+      const throwFrame = useHumanThrowSheet ? Number(activeSprite.frame?.name ?? 0) : -1;
+      const showHeldThrowDagger =
+        useHumanThrowSheet &&
+        throwFrame >= 0 &&
+        throwFrame <= 3 &&
+        !this.humanTeleportWeaponActive &&
+        Boolean(this.ensureHumanThrowHeldDaggerSprites && this.ensureHumanThrowHeldDaggerSprites()) &&
+        Boolean(this.humanThrowHeldDaggerSprite);
+      if (showHeldThrowDagger) {
+        // Posisi genggaman (relatif terhadap pusat frame x=42, kaki y=100) & sudut bilah per frame
+        const grips = [
+          { lx: -26, ly: -47, deg: -32 },
+          { lx: -36, ly: -68, deg: -44 },
+          { lx: -26, ly: -74, deg: -22 },
+          { lx: 27, ly: -59, deg: 4 },
+        ];
+        const grip = grips[throwFrame];
+        const localX = this.facing * grip.lx * scaleX;
+        const localY = grip.ly * scaleY;
+        const sprRad = Phaser.Math.DegToRad(angle);
+        const cosR = Math.cos(sprRad);
+        const sinR = Math.sin(sprRad);
+        const hx = this.player.x + offsetX + localX * cosR - localY * sinR;
+        const hy = this.player.y + offsetY + localX * sinR + localY * cosR;
+        let bladeDeg = grip.deg;
+        if (throwFrame === 3 && this.pendingHumanTeleportThrow) {
+          const pdx = this.pendingHumanTeleportThrow.targetX - this.player.x;
+          const pdy = this.pendingHumanTeleportThrow.targetY - this.playerGroundY;
+          const aimRad = Math.atan2(pdy, Math.max(1, Math.abs(pdx)));
+          bladeDeg = Phaser.Math.RadToDeg(aimRad);
+        }
+        const bladeRad = Phaser.Math.DegToRad(bladeDeg + (this.facing === 1 ? angle : -angle));
+        const rot = this.facing === 1 ? bladeRad : Math.PI - bladeRad;
+        const flipY = this.facing === -1;
+        const daggerScale = 16 / 256;
+        const glowPulse = 0.85 + Math.sin(timeSec * 22) * 0.15;
+        if (this.humanThrowHeldDaggerGlow) {
+          this.humanThrowHeldDaggerGlow.setPosition(hx, hy);
+          this.humanThrowHeldDaggerGlow.setRotation(rot);
+          this.humanThrowHeldDaggerGlow.setFlipY(flipY);
+          this.humanThrowHeldDaggerGlow.setScale(daggerScale * (1.02 + Math.sin(timeSec * 24) * 0.06));
+          this.humanThrowHeldDaggerGlow.setAlpha(0.76 * glowPulse);
+          this.humanThrowHeldDaggerGlow.setDepth(4 + playerDepthOffset + 0.0003);
+          this.humanThrowHeldDaggerGlow.setVisible(true);
+        }
+        this.humanThrowHeldDaggerSprite.setPosition(hx, hy);
+        this.humanThrowHeldDaggerSprite.setRotation(rot);
+        this.humanThrowHeldDaggerSprite.setFlipY(flipY);
+        this.humanThrowHeldDaggerSprite.setScale(daggerScale);
+        this.humanThrowHeldDaggerSprite.setAlpha(1);
+        this.humanThrowHeldDaggerSprite.setDepth(4 + playerDepthOffset + 0.0004);
+        this.humanThrowHeldDaggerSprite.setVisible(true);
+      } else if (this.hideHumanThrowHeldDagger) {
+        this.hideHumanThrowHeldDagger();
+      }
 
       // Sinkronkan pose & pewarnaan panas pada wujud manusia normal saat cross-fade
       if (isTransformIgniting && transformBaseSprite) {
