@@ -51,7 +51,7 @@
           <div class="hud-actions">
             <button id="location-toggle" class="pixel-btn pixel-btn--small hud-action-btn" type="button"
               title="Ganti Lokasi Latar Belakang">
-              LOKASI: KOTA
+              LOKASI: JALAN RAYA
             </button>
             <button id="spawn-monster-btn" class="pixel-btn pixel-btn--small hud-action-btn" type="button"
               title="Panggil Monster (Shortcut: M)">
@@ -131,7 +131,7 @@
                   alt="Potret karakter tersimpan">
               </div>
               <div class="save-slot__info">
-                <p id="save-slot-location" class="save-slot__location">Kamar Kos</p>
+                <p id="save-slot-location" class="save-slot__location">Rumah</p>
                 <div class="save-slot__stats">
                   <span class="save-chip">WUJUD <strong id="save-slot-form">MANUSIA</strong></span>
                   <span class="save-chip save-chip--hp">HP <strong id="save-slot-hp">100</strong></span>
@@ -180,42 +180,51 @@
       </div>
 
       <div id="pause-screen" class="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="menu-scanlines" aria-hidden="true"></div>
         <div class="pause-card">
           <header class="pause-header">
-            <span class="overlay-badge">JEDA</span>
-            <h2 id="pause-title" class="pause-title">GAME DIJEDA</h2>
-            <p id="pause-subtitle" class="pause-subtitle">Pilih menu permainan</p>
+            <h2 id="pause-title" class="pause-title menu-title">GAME DIJEDA</h2>
+            <div class="menu-divider pause-divider" aria-hidden="true"></div>
+            <p id="pause-subtitle" class="pause-subtitle menu-subtitle">Pilih menu permainan</p>
           </header>
 
           <div id="pause-main-view" class="pause-view">
             <div class="pause-menu-actions">
-              <button id="pause-resume-btn" class="pixel-btn pixel-btn--primary" type="button">
-                LANJUTKAN
+              <button id="pause-resume-btn" class="pixel-btn menu-btn menu-btn--primary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>LANJUTKAN</span>
               </button>
-              <button id="pause-load-btn" class="pixel-btn" type="button">
-                LOAD GAME TERAKHIR
+              <button id="pause-load-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>LOAD GAME TERAKHIR</span>
               </button>
-              <button id="pause-restart-btn" class="pixel-btn" type="button">
-                RESTART GAME
+              <button id="pause-restart-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>RESTART GAME</span>
               </button>
-              <button id="pause-tutorial-btn" class="pixel-btn" type="button">
-                TUTORIAL
+              <button id="pause-tutorial-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>TUTORIAL</span>
+              </button>
+              <button id="pause-menu-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>KELUAR KE MAIN MENU</span>
               </button>
             </div>
             <div class="pause-actions">
               <div class="pause-secondary-actions">
-                <button id="sound-toggle" class="pixel-btn pixel-btn--small" type="button" aria-pressed="true">
+                <button id="sound-toggle" class="pixel-btn pixel-btn--small menu-util-btn" type="button" aria-pressed="true">
                   SFX: ON
                 </button>
-                <button id="fullscreen-toggle" class="pixel-btn pixel-btn--small" type="button" aria-pressed="false"
+                <button id="fullscreen-toggle" class="pixel-btn pixel-btn--small menu-util-btn" type="button" aria-pressed="false"
                   title="Mode Fullscreen Browser">
                   ⛶ FULL
                 </button>
-                <button id="dev-mode-toggle" class="pixel-btn pixel-btn--small dev-mode-toggle-btn" type="button"
+                <button id="dev-mode-toggle" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev dev-mode-toggle-btn" type="button"
                   aria-pressed="false" title="Mode Dev: Aktifkan Master Control & auto-load save saat refresh">
                   MODE DEV: OFF
                 </button>
-                <button id="dev-mode-btn" class="pixel-btn pixel-btn--small" type="button"
+                <button id="dev-mode-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
                   title="Mode Dev: Klik area hijau yang bisa diakses MC di kamar">
                   DEV: EDIT AREA
                 </button>
@@ -278,8 +287,9 @@
               </div>
             </dl>
             <div class="pause-actions">
-              <button id="pause-tutorial-back-btn" class="pixel-btn pixel-btn--primary" type="button">
-                KEMBALI
+              <button id="pause-tutorial-back-btn" class="pixel-btn menu-btn menu-btn--primary pause-back-btn" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>KEMBALI</span>
               </button>
             </div>
           </div>
@@ -343,6 +353,7 @@
   <script defer src="assets/sprites/human-transform-sprites.js"></script>
   <script defer src="assets/sprites/human-drink-sprites.js"></script>
   <script defer src="assets/sprites/human-throw-sprites.js"></script>
+  <script defer src="assets/sprites/human-pickup-sprites.js"></script>
   <script defer src="assets/sprites/knight-detransform-sprites.js"></script>
   <script defer src="assets/sprites/knight-sprites.js"></script>
   <script defer src="assets/sprites/monster-sprites.js"></script>

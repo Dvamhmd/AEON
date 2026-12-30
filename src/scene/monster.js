@@ -462,11 +462,31 @@
         }
       }
 
+      if (
+        this.isLorongMonsterTargetable &&
+        this.isLorongMonsterTargetable()
+      ) {
+        const dx = this.lorongMonsterX - this.player.x;
+        const dy = this.lorongMonsterY - this.playerGroundY;
+        if (Math.abs(dy) <= C.LANE_HIT_TOLERANCE) {
+          const inFront = Math.abs(dx) <= 18 || (dx > 0 ? 1 : -1) === this.facing;
+          if (inFront && Math.abs(dx) <= reach) {
+            const dist = Math.hypot(dx, dy);
+            if (dist < closestDist) {
+              closestDist = dist;
+              closest = { type: 'lorong-monster' };
+            }
+          }
+        }
+      }
+
       if (!closest) return;
       if (closest.type === 'monster') {
         this.damageMonster(dmg, this.facing, isKnightHit);
       } else if (closest.type === 'extra-monster') {
         this.damageExtraMonster(closest.monster, dmg, this.facing, isKnightHit);
+      } else if (closest.type === 'lorong-monster') {
+        this.damageLorongMonster(dmg, this.facing, isKnightHit);
       } else {
         if (closest.enemy.state === 'dodge') return;
         if (this.tryBegalDodge(closest.enemy, this.facing, false)) return;
@@ -546,6 +566,104 @@
         }
       }
       return false;
+    },
+
+    isLorongMonsterTargetable() {
+      return Boolean(
+        this.inLorong &&
+          !this.lorongFocusActive &&
+          this.lorongMonsterSprite &&
+          this.lorongMonsterSprite.visible &&
+          this.lorongMonsterState !== 'lurking' &&
+          this.lorongMonsterState !== 'impact' &&
+          this.lorongMonsterState !== 'death' &&
+          (this.lorongMonsterHp || 0) > 0,
+      );
+    },
+
+    damageLorongMonster(amount, hitDir, isKnightHit, isHeadshot = false) {
+      if (!this.isLorongMonsterTargetable()) return;
+      const maxHp = this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 45;
+      this.lorongMonsterHp = Math.max(0, (this.lorongMonsterHp ?? maxHp) - amount);
+      this.lorongMonsterFlashTimer = 0.09;
+      if (this.lorongMonsterSprite) {
+        this.lorongMonsterSprite.setTintFill(0xffffff);
+      }
+      const nextX = Phaser.Math.Clamp(
+        this.lorongMonsterX + hitDir * (isKnightHit ? 5 : 2.5),
+        C.LORONG_MIN_X + 18,
+        C.LORONG_MAX_X - 20,
+      );
+      if (this.resolveCharacterCollision) {
+        const resolved = this.resolveCharacterCollision(
+          nextX,
+          this.lorongMonsterY,
+          10.5,
+          4.5,
+          'lorong-monster',
+          hitDir,
+        );
+        this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, C.LORONG_MIN_X + 18, C.LORONG_MAX_X - 20);
+        this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+      } else {
+        this.lorongMonsterX = nextX;
+      }
+      this.spawnDamageNumber(
+        this.lorongMonsterX + (Math.random() - 0.5) * 12,
+        this.lorongMonsterY - 52,
+        amount,
+        isKnightHit ? '#38bdf8' : '#fde68a',
+        isHeadshot,
+      );
+      PG.audio.playSfx('monster-hit');
+
+      if (this.lorongMonsterHp <= 0) {
+        this.lorongMonsterState = 'death';
+        this.lorongMonsterDeathTimer = 0;
+        this.lorongMonsterAttackTimer = 0;
+        this.lorongMonsterAttackHitDealt = false;
+        appState.kills += 1;
+        if (this.lorongMonsterHpBg) this.lorongMonsterHpBg.setVisible(false);
+        if (this.lorongMonsterHpFill) this.lorongMonsterHpFill.setVisible(false);
+        if (this.syncLorongVignette) this.syncLorongVignette(0);
+        PG.audio.playSfx('monster-death');
+        PG.hud.syncHud();
+        return;
+      }
+
+      if (this.lorongMonsterState !== 'attacking' && (this.lorongMonsterHurtCooldown || 0) <= 0) {
+        this.lorongMonsterState = 'hurt';
+        this.lorongMonsterHurtTimer = 0.18;
+        this.lorongMonsterHurtCooldown = 0.28;
+      }
+    },
+
+    hitLorongMonsterWithBullet(bullet, bulletDir) {
+      if (!this.isLorongMonsterTargetable()) return false;
+      const bulletGroundY = bullet.getData('groundY') ?? this.playerGroundY;
+      const isAimed = Boolean(bullet.getData('aimed'));
+      let hit = false;
+      let isHeadshot = false;
+      if (isAimed && this.getEnemyHitBoxes && this.evaluateAimedBulletHit) {
+        const boxes = this.getEnemyHitBoxes('lorongMonster', this.lorongMonsterSprite);
+        const res = this.evaluateAimedBulletHit(bullet, 'lorong-monster', boxes);
+        hit = res.hit;
+        isHeadshot = res.isHeadshot;
+      } else if (
+        Math.abs(bullet.x - this.lorongMonsterX) <= 22 &&
+        Math.abs(bulletGroundY - this.lorongMonsterY) <= C.BULLET_LANE_HIT_TOLERANCE &&
+        bullet.y >= this.lorongMonsterY - 56 &&
+        bullet.y <= this.lorongMonsterY + 4
+      ) {
+        hit = true;
+      }
+      if (!hit) return false;
+      const hitEmitter = bulletDir === 1 ? this.slashSparkRight : this.slashSparkLeft;
+      if (hitEmitter) hitEmitter.explode(isHeadshot ? 8 : 4, bullet.x, bullet.y);
+      bullet.destroy();
+      const dmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+      this.damageLorongMonster(dmg, bulletDir, false, isHeadshot);
+      return true;
     },
 
     damageMonster(amount, hitDir, isKnightHit, isHeadshot = false) {
@@ -1663,7 +1781,8 @@
         excludeId !== 'lorong-monster' &&
         this.inLorong &&
         this.lorongMonsterSprite &&
-        this.lorongMonsterSprite.visible
+        this.lorongMonsterSprite.visible &&
+        this.lorongMonsterState !== 'death'
       ) {
         colliders.push({
           id: 'lorong-monster',

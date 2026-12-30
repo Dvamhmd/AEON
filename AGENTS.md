@@ -157,5 +157,19 @@ Every chapter intro/title card scene (e.g., `Chapter 1 — Bersih-Bersih`, `Chap
   - Razor-thin tapered 4-point diamond star flares and drifting diamond ember wisps.
   - Smooth harmonic/cubic shimmer, taper, and damped sway on character afterimages (`applyHumanTeleportBlinkSprite` / `drawHumanTeleportBlinkFx` in `src/scene/combat.js`).
 
+## 15. Area Name Mapping (Mandatory)
+Use this exact mapping whenever referencing areas/scenes in prompts or edits (do NOT confuse `inBedroom` / `Rumah` with `inLorong` / `Kos Kosan`):
+
+| Sebutan Resmi (UI / Prompt) | Flag / State Kode | Notice / HUD Label | Transisi Utama | Isi / Adegan |
+|---|---|---|---|---|
+| **Rumah** (kamar MC) | `this.inBedroom` | `Rumah — Malam Hari` / `LOKASI: RUMAH` | `playKosanCutscene` (intro dari Main Menu), `exitBedroomToKompleks()`, `enterBedroomFromKompleks` | Kamar tidur MC, radio, galon, pintu kanan ke Perumahan |
+| **Perumahan / Kompleks** | `this.inKompleks` | `Perumahan — Malam Hari` | `exitBedroomToKompleks()`, `exitKompleksToLorong()`, `exitKompleksToCity()`, `returnCityToKompleks()` | Gang kompleks, Pak Ustad, poster, jalan ke Kos Kosan / Jalan Raya / Rumah |
+| **Kos Kosan** (lorong `kos-girl`) | `this.inLorong` | `Kos Kosan — Malam Hari` / `LOKASI: KOS KOSAN` | `exitKompleksToLorong()` (fade cinematic `.is-cinematic`), `exitLorongToKompleks()` | Adegan `kos-girl` berjalan, cutscene & monster lorong, tutorial Belati Teleport |
+| **Jalan Raya** (jalanan kota) | `appState.location === 'city'` (flag `inBedroom/inKompleks/inLorong` semua `false`) | `Jalan Raya — Malam Hari` / `LOKASI: JALAN RAYA` | `exitKompleksToCity()`, `returnCityToKompleks()` | Jalanan malam, motor, begal, tukang bakso, satpam, montir |
+| **Gurun** | `appState.location === 'desert'` | `GURUN SIANG` / `GURUN` | Via toggle lokasi | Area gurun siang (Y lane `DESERT_MIN_Y = 204`) |
+
+- **Intro komik awal (`playKosanCutscene`)** adalah cutscene teks + komik dari Main Menu sebelum masuk ke **Rumah (`inBedroom`)** — berbeda dari transisi fade masuk ke **Kos Kosan (`inLorong`)**.
+
+
 
 

@@ -137,6 +137,7 @@
   const LORONG_MONSTER_WALK_FPS = 10;
   const LORONG_MONSTER_ATTACK_FPS = 11.5;
   const LORONG_MONSTER_ATTACK_DAMAGE = 12;
+  const LORONG_MONSTER_MAX_HP = 45;
   const KOMPLEKS_VENDOR_X = 646;
   const KOMPLEKS_VENDOR_Y = 201;
   const KOMPLEKS_VENDOR_TALK_MAX_DX = 34;
@@ -159,7 +160,7 @@
   const KOMPLEKS_USTAD_TALK_MAX_DX = 40;
   const KOMPLEKS_USTAD_TALK_MAX_DY = 20;
   const LOCATIONS = [
-    { id: 'city', label: 'KOTA MALAM', shortLabel: 'KOTA' },
+    { id: 'city', label: 'JALAN RAYA MALAM', shortLabel: 'JALAN RAYA' },
     { id: 'desert', label: 'GURUN SIANG', shortLabel: 'GURUN' },
   ];
   const DAMAGE_TABLE = {
@@ -301,6 +302,7 @@
     LORONG_MONSTER_WALK_FPS,
     LORONG_MONSTER_ATTACK_FPS,
     LORONG_MONSTER_ATTACK_DAMAGE,
+    LORONG_MONSTER_MAX_HP,
     KOMPLEKS_VENDOR_X,
     KOMPLEKS_VENDOR_Y,
     KOMPLEKS_VENDOR_TALK_MAX_DX,
@@ -385,6 +387,7 @@
   const pauseLoadBtn = document.getElementById('pause-load-btn');
   const pauseRestartBtn = document.getElementById('pause-restart-btn');
   const pauseTutorialBtn = document.getElementById('pause-tutorial-btn');
+  const pauseMenuBtn = document.getElementById('pause-menu-btn');
   const pauseTutorialBackBtn = document.getElementById('pause-tutorial-back-btn');
   const saveToastEl = document.getElementById('save-toast');
   const spawnMonsterBtn = document.getElementById('spawn-monster-btn');
@@ -447,6 +450,7 @@
     pauseLoadBtn,
     pauseRestartBtn,
     pauseTutorialBtn,
+    pauseMenuBtn,
     pauseTutorialBackBtn,
     saveToastEl,
     spawnMonsterBtn,

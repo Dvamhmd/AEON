@@ -59,6 +59,9 @@
       if (this.humanThrowSprite && this.humanThrowSprite.visible) {
         return this.humanThrowSprite;
       }
+      if (this.humanPickupSprite && this.humanPickupSprite.visible) {
+        return this.humanPickupSprite;
+      }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
       }
@@ -282,11 +285,19 @@
         !useHumanTransformSheet &&
         Boolean(this.humanDrinkSprite) &&
         this.isDrinking;
+      const useHumanPickupSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanTransformSheet &&
+        !useHumanDrinkSheet &&
+        Boolean(this.humanPickupSprite) &&
+        this.isHumanPickingUp;
       const useHumanThrowSheet =
         !isKnight &&
         !useHumanDeathSheet &&
         !useHumanTransformSheet &&
         !useHumanDrinkSheet &&
+        !useHumanPickupSheet &&
         Boolean(this.humanThrowSprite) &&
         this.isHumanThrowing;
       const useHumanDashSheet =
@@ -482,8 +493,10 @@
             ? transformSprite
             : useHumanDrinkSheet
               ? this.humanDrinkSprite
-              : useHumanThrowSheet
-                ? this.humanThrowSprite
+              : useHumanPickupSheet
+                ? this.humanPickupSprite
+                : useHumanThrowSheet
+                  ? this.humanThrowSprite
                 : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
@@ -510,7 +523,8 @@
                                 ? this.humanSprite
                                 : this.humanIdleSprite || this.humanSprite;
 
-      if (this.isTeleporting) {
+      const hidePlayerInLorongFocus = Boolean(this.inLorong && this.lorongFocusActive);
+      if (this.isTeleporting || hidePlayerInLorongFocus) {
         if (this.knightSprite) this.knightSprite.setVisible(false);
         if (this.knightRunSprite) this.knightRunSprite.setVisible(false);
         if (this.knightFightSprite) this.knightFightSprite.setVisible(false);
@@ -547,11 +561,16 @@
         if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
         if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
         if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
+        if (this.humanPickupSprite) this.humanPickupSprite.setVisible(false);
         if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
         if (this.hideHumanThrowHeldDagger) this.hideHumanThrowHeldDagger();
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
+        if (hidePlayerInLorongFocus && this.playerShadow) this.playerShadow.setVisible(false);
         this.player.setVisible(false);
         return;
+      }
+      if (this.playerShadow && !this.playerShadow.visible) {
+        this.playerShadow.setVisible(true);
       }
 
       if (this.knightSprite) this.knightSprite.setVisible(activeSprite === this.knightSprite);
@@ -609,6 +628,7 @@
       if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
       if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
       if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
+      if (this.humanPickupSprite) this.humanPickupSprite.setVisible(activeSprite === this.humanPickupSprite);
       if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
@@ -637,6 +657,7 @@
         activeSprite === this.humanPunchSprite ||
         activeSprite === this.humanPunchWalkSprite ||
         activeSprite === this.humanDrinkSprite ||
+        activeSprite === this.humanPickupSprite ||
         activeSprite === this.humanDeathSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
@@ -774,6 +795,17 @@
           angle = this.facing * lean;
           scaleX = baseScale * sxMul;
           scaleY = baseScale * syMul;
+        } else if (useHumanPickupSheet) {
+          activeSprite.anims.timeScale = 1;
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
         } else if (useHumanDashSheet) {
           offsetX = -this.facing * 4;
           activeSprite.anims.timeScale = 1;

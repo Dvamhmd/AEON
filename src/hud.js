@@ -250,7 +250,7 @@
       return;
     }
     const order = ['unarmed', 'knife', 'pistol'];
-    const nextWeapon =
+    let nextWeapon =
       order.includes(targetWeapon)
         ? targetWeapon
         : order[(order.indexOf(appState.weapon) + 1) % order.length];
@@ -288,6 +288,20 @@
       }
       syncHud();
       return;
+    }
+    const daggerAway =
+      PG.activeScene &&
+      PG.activeScene.humanTeleportWeaponActive &&
+      PG.activeScene.humanTeleportWeaponDisarmed;
+    if (daggerAway && nextWeapon === 'knife') {
+      if (targetWeapon === 'knife') {
+        if (PG.activeScene.showNotice) {
+          PG.activeScene.showNotice('Belati Teleport belum diambil!');
+        }
+        playSfx('switch-unarmed');
+        return;
+      }
+      nextWeapon = 'pistol';
     }
     if (nextWeapon === appState.weapon) return;
 

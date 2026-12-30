@@ -81,6 +81,7 @@
       if (this.isTeleporting) this.resetKnightTeleport();
       this.cancelKnightTeleportAim();
       if (this.cancelHumanThrow) this.cancelHumanThrow();
+      if (this.cancelHumanPickup) this.cancelHumanPickup();
       if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
       if (this.cancelPistolAim) this.cancelPistolAim();
       this.pendingWeapon = null;
@@ -660,7 +661,10 @@
     },
 
     tryAttack() {
-      if (this.transformTimer > 0 || this.isBlocking) return;
+      if (this.transformTimer > 0 || this.isBlocking || this.isHumanPickingUp) return;
+      if (this.onHumanTeleportTutorialEvent) {
+        this.onHumanTeleportTutorialEvent('attacked');
+      }
       if (appState.form === 'knight') {
         if (appState.knightWeapon === 'sword') {
           this.tryKnightSwordSlash();
@@ -1105,9 +1109,11 @@
       return true;
     },
 
-    clearHumanTeleportWeapon() {
+    clearHumanTeleportWeapon(restoreWeapon = false) {
+      const shouldRestoreKnife = Boolean(restoreWeapon && this.humanTeleportWeaponDisarmed);
       this.humanTeleportWeaponActive = false;
       this.humanTeleportWeapon = null;
+      this.humanTeleportWeaponDisarmed = false;
       if (this.humanTeleportWeaponGfx) {
         this.humanTeleportWeaponGfx.clear();
       }
@@ -1116,6 +1122,17 @@
       }
       if (this.humanTeleportWeaponSprite) {
         this.humanTeleportWeaponSprite.setVisible(false);
+      }
+      if (shouldRestoreKnife && appState.form !== 'knight' && appState.weapon === 'unarmed') {
+        appState.weapon = 'knife';
+        this.humanKnifePhase = 'ready';
+        if (this.humanKnifeSprite) {
+          this.humanKnifeSprite.anims.stop();
+          this.humanKnifeSprite.setFrame(3);
+        }
+        if (PG.hud && PG.hud.syncHud) {
+          PG.hud.syncHud();
+        }
       }
     },
 
@@ -1158,6 +1175,95 @@
       }
     },
 
+    completeHumanPickup() {
+      const pending = this.pendingHumanPickup;
+      if (!pending) return false;
+      this.pendingHumanPickup = null;
+      if (typeof pending.onGrab === 'function') {
+        pending.onGrab();
+      }
+      return true;
+    },
+
+    cancelHumanPickup() {
+      this.isHumanPickingUp = false;
+      this.humanPickupTimer = 0;
+      this.pendingHumanPickup = null;
+      this.humanPickupAlign = null;
+      if (this.humanPickupSprite) {
+        this.humanPickupSprite.anims.stop();
+        this.humanPickupSprite.setFrame(0);
+        this.humanPickupSprite.setVisible(false);
+      }
+    },
+
+    startHumanPickup(targetX, onGrab, targetY = null) {
+      if (this.isHumanPickingUp) return false;
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.transformTimer > 0 ||
+        this.isTeleporting ||
+        appState.form === 'knight' ||
+        !this.humanPickupSprite ||
+        !this.anims.exists('human-pickup')
+      ) {
+        if (typeof onGrab === 'function') onGrab();
+        return false;
+      }
+      if (Number.isFinite(targetX) && this.player && Math.abs(targetX - this.player.x) > 1.5) {
+        this.facing = targetX < this.player.x ? -1 : 1;
+      }
+      if (this.cancelHumanThrow) this.cancelHumanThrow();
+      if (this.cancelPistolAim) this.cancelPistolAim();
+      if (this.cancelKnightTeleportAim) this.cancelKnightTeleportAim();
+      this.isDashing = false;
+      this.dashTimer = 0;
+      this.isBlocking = false;
+      this.isPunching = false;
+      this.shootAnimTimer = 0;
+      this.pointerShootHeld = false;
+      this.pendingHumanPickup = { onGrab };
+      this.isHumanPickingUp = true;
+      this.humanPickupDuration = this.humanPickupDuration || 8 / 18;
+      this.humanPickupTimer = this.humanPickupDuration + 0.1;
+      if (this.player && Number.isFinite(targetX)) {
+        const grabOffsetX = 8.2;
+        const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
+        const camCenterX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth / 2;
+        const viewLeft = camCenterX - this.worldWidth / 2;
+        const viewRight = camCenterX + this.worldWidth / 2;
+        const alignedX = Phaser.Math.Clamp(
+          targetX - this.facing * grabOffsetX,
+          viewLeft + 10,
+          viewRight - 10,
+        );
+        const alignedY = Number.isFinite(targetY)
+          ? Phaser.Math.Clamp(targetY, minRoadY, C.ROAD_MAX_Y)
+          : this.playerGroundY;
+        this.humanPickupAlign = {
+          startX: this.player.x,
+          startY: this.playerGroundY,
+          targetX: alignedX,
+          targetY: alignedY,
+          elapsed: 0,
+          duration: 0.15,
+        };
+      } else {
+        this.humanPickupAlign = null;
+      }
+      if (this.player) this.player.setVelocity(0, 0);
+      this.playerVy = 0;
+      this.humanPickupSprite.setFlipX(this.facing === 1);
+      this.humanPickupSprite.setVisible(true);
+      this.humanPickupSprite.setFrame(0);
+      this.humanPickupSprite.play('human-pickup', true);
+      appState.actionLabel = 'AMBIL';
+      if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+      return true;
+    },
+
     spawnHumanTeleportWeaponNow(targetX, targetY) {
       if (
         !this.isPlaying ||
@@ -1184,23 +1290,40 @@
       const startGroundY = fromY;
       const heightOffset = 23;
 
-      const isTutorialSlow = Boolean(
-        this.humanTeleportTutorialActive && !appState.humanTeleportTutorialDone,
-      );
+      const hadKnife = appState.weapon === 'knife';
+      const throwDir = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
       this.humanTeleportWeapon = {
         x: startX,
         groundY: startGroundY,
         ux,
         uy,
-        speed: isTutorialSlow ? 145 : 300,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        phase: 'flying',
+        bounced: false,
+        dropAge: 0,
+        throwDir,
+        ang: Math.atan2(uy, ux),
+        speed: 380,
         maxDist: 420,
         distTraveled: 0,
         heightOffset,
         sparkAcc: 0,
-        isKnife: appState.weapon === 'knife',
+        isKnife: hadKnife,
         trail: [{ x: startX, y: startGroundY - heightOffset }],
       };
       this.humanTeleportWeaponActive = true;
+      if (hadKnife) {
+        this.humanTeleportWeaponDisarmed = true;
+        appState.weapon = 'unarmed';
+        this.humanKnifePhase = 'idle';
+        this.pendingWeapon = null;
+        if (this.humanKnifeSprite) {
+          this.humanKnifeSprite.anims.stop();
+          this.humanKnifeSprite.setFrame(0);
+        }
+      }
       this.ensureHumanTeleportWeaponGfx();
       this.ensureHumanTeleportWeaponSprites();
       if (this.onHumanTeleportTutorialEvent) {
@@ -1271,6 +1394,9 @@
 
     triggerHumanTeleportToWeapon() {
       if (!this.humanTeleportWeaponActive || !this.humanTeleportWeapon) return false;
+      const hasTeleportPermission = this.humanTeleportWeaponDisarmed
+        ? !this.isDrinking && Boolean(appState.humanTeleportUnlocked || appState.masterControl)
+        : this.canUseTeleport();
       if (
         !this.isPlaying ||
         this.isPaused ||
@@ -1279,7 +1405,7 @@
         this.isTeleporting ||
         this.teleportCooldown > 0 ||
         appState.form === 'knight' ||
-        !this.canUseTeleport()
+        !hasTeleportPermission
       ) {
         return false;
       }
@@ -1287,13 +1413,15 @@
       const tx = w.x;
       const ty = w.groundY;
       const heightOffset = w.heightOffset || 18;
+      const throwFacing = w.ux < -0.05 ? -1 : w.ux > 0.05 ? 1 : this.facing;
       this.spawnTeleportSparks(tx, ty - heightOffset, 8);
       this.cancelHumanThrow();
-      this.clearHumanTeleportWeapon();
+      if (this.cancelHumanPickup) this.cancelHumanPickup();
+      this.clearHumanTeleportWeapon(true);
       if (this.onHumanTeleportTutorialEvent) {
         this.onHumanTeleportTutorialEvent('executed');
       }
-      return this.startKnightTeleport(tx, ty);
+      return this.startKnightTeleport(tx, ty, throwFacing);
     },
 
     updateHumanTeleportWeapon(dt, timeSec) {
@@ -1301,55 +1429,205 @@
         if (this.humanTeleportWeaponGfx) this.humanTeleportWeaponGfx.clear();
         return;
       }
+      const switchedAway = this.humanTeleportWeaponDisarmed
+        ? appState.weapon !== 'unarmed'
+        : appState.weapon !== 'knife';
       if (
         !this.isPlaying ||
         this.isPlayerDying ||
         appState.form === 'knight' ||
-        appState.weapon === 'pistol' ||
+        switchedAway ||
         this.isDrinking ||
         (this.isPlayerControlLocked && this.isPlayerControlLocked())
       ) {
-        this.clearHumanTeleportWeapon();
+        this.clearHumanTeleportWeapon(!switchedAway && appState.form !== 'knight' && !this.isPlayerDying);
         return;
       }
 
       const w = this.humanTeleportWeapon;
-      const step = w.speed * dt;
-      w.x += w.ux * step;
-      w.groundY += w.uy * step;
-      w.distTraveled += step;
-
       const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
-      if (w.groundY < minRoadY || w.groundY > C.ROAD_MAX_Y) {
-        if (Math.abs(w.ux) < 0.15) {
-          this.clearHumanTeleportWeapon();
-          return;
-        }
-        w.groundY = w.groundY < minRoadY ? minRoadY : C.ROAD_MAX_Y;
-        w.uy = 0;
-        w.ux = w.ux < 0 ? -1 : 1;
-      }
-
       const camCenterX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth / 2;
       const viewLeft = camCenterX - this.worldWidth / 2;
       const viewRight = camCenterX + this.worldWidth / 2;
-      if (w.distTraveled >= w.maxDist || w.x < viewLeft - 24 || w.x > viewRight + 24) {
-        this.clearHumanTeleportWeapon();
-        if (this.onHumanTeleportTutorialEvent) {
-          this.onHumanTeleportTutorialEvent('missed');
+      const edgeMargin = 14;
+      const dropEdgeDist = 64;
+      if (!w.phase) w.phase = 'flying';
+
+      const boostHeld = Boolean(appState.keyRun || appState.touchRun);
+      const boostTarget = boostHeld && w.phase === 'flying' ? 1 : 0;
+      const prevBoost = w.boostBlend || 0;
+      w.boostBlend = prevBoost + (boostTarget - prevBoost) * Math.min(1, dt * (boostHeld ? 12 : 10));
+
+      const beginFall = () => {
+        if (w.phase !== 'flying') return;
+        const curSpeed = w.speed * (1 + w.boostBlend * 1.15);
+        w.phase = 'falling';
+        w.vx = w.ux * Math.min(curSpeed, 140);
+        w.vy = w.uy * Math.min(curSpeed, 70);
+        w.vz = 18;
+        w.bounced = false;
+      };
+
+      if (w.phase === 'flying') {
+        const speedMult = 1 + w.boostBlend * 1.15;
+        const step = w.speed * speedMult * dt;
+        w.x += w.ux * step;
+        w.groundY += w.uy * step;
+        w.distTraveled += step;
+        w.ang = Math.atan2(w.uy, w.ux);
+
+        const hitWall = w.groundY < minRoadY || w.groundY > C.ROAD_MAX_Y;
+        if (hitWall) {
+          w.groundY = w.groundY < minRoadY ? minRoadY : C.ROAD_MAX_Y;
+          if (Math.abs(w.ux) < 0.15) {
+            beginFall();
+          } else {
+            w.uy = 0;
+            w.ux = w.ux < 0 ? -1 : 1;
+          }
         }
-        return;
+
+        const distToEdge =
+          w.ux > 0.05
+            ? viewRight - w.x
+            : w.ux < -0.05
+              ? w.x - viewLeft
+              : Infinity;
+        if (w.phase === 'flying' && distToEdge <= dropEdgeDist) {
+          beginFall();
+        }
+        w.x = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
+      } else if (w.phase === 'falling') {
+        const gravity = 260;
+        w.vz -= gravity * dt;
+        w.heightOffset += w.vz * dt;
+        const drag = Math.pow(0.25, dt);
+        w.vx *= drag;
+        w.vy *= drag;
+        w.x += w.vx * dt;
+        w.groundY += w.vy * dt;
+
+        if (w.groundY < minRoadY || w.groundY > C.ROAD_MAX_Y) {
+          w.groundY = w.groundY < minRoadY ? minRoadY : C.ROAD_MAX_Y;
+          w.vy = 0;
+        }
+        if (w.x < viewLeft + edgeMargin || w.x > viewRight - edgeMargin) {
+          w.x = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
+          w.vx = 0;
+        }
+
+        const dir = w.throwDir || (w.ux < -0.05 ? -1 : 1);
+        const targetAng =
+          Math.hypot(w.vx, w.vz) > 12
+            ? Math.atan2(-w.vz, w.vx)
+            : dir < 0
+              ? Math.PI - 0.55
+              : 0.55;
+        const angDiff = Math.atan2(Math.sin(targetAng - w.ang), Math.cos(targetAng - w.ang));
+        w.ang += angDiff * Math.min(1, dt * 10);
+
+        if (w.heightOffset <= 0) {
+          w.heightOffset = 0;
+          if (!w.bounced && Math.abs(w.vz) > 55) {
+            w.bounced = true;
+            w.vz = Math.abs(w.vz) * 0.24;
+            w.vx *= 0.45;
+            w.vy *= 0.45;
+            this.spawnTeleportSparks(w.x, w.groundY, 4);
+          } else {
+            w.phase = 'dropped';
+            w.vx = 0;
+            w.vy = 0;
+            w.vz = 0;
+            w.dropAge = 0;
+            w.trail = [];
+            w.ang = dir < 0 ? Math.PI - 0.12 : 0.12;
+            this.spawnTeleportSparks(w.x, w.groundY, 3);
+          }
+        }
+      } else {
+        w.dropAge = (w.dropAge || 0) + dt;
+        const pickupDx = Math.abs(this.player.x - w.x);
+        const pickupDy = Math.abs(this.playerGroundY - w.groundY);
+        if (!this.isHumanPickingUp && w.dropAge > 0.12 && pickupDx <= 14 && pickupDy <= 7) {
+          this.startHumanPickup(
+            w.x,
+            () => {
+              if (!this.humanTeleportWeaponActive || !this.humanTeleportWeapon) return;
+              const cur = this.humanTeleportWeapon;
+              this.spawnTeleportSparks(cur.x, cur.groundY - 4, 6);
+              PG.audio.playSfx('switch-knife');
+              this.clearHumanTeleportWeapon(true);
+            },
+            w.groundY,
+          );
+        }
       }
 
+      const isDropped = w.phase === 'dropped';
       const bx = w.x;
-      const by = w.groundY - (w.heightOffset || 18);
-      w.trail.push({ x: bx, y: by });
-      if (w.trail.length > 10) w.trail.shift();
+      const by = isDropped ? w.groundY - 2 : w.groundY - (w.heightOffset || 0);
 
-      w.sparkAcc += dt;
-      if (w.sparkAcc >= 0.045) {
-        w.sparkAcc = 0;
-        this.spawnTeleportSparks(bx, by, 1);
+      // Belati yang mengenai musuh memberi damage saat masih di udara (1x per musuh per lemparan)
+      if (!isDropped && (w.phase === 'flying' || w.heightOffset > 4)) {
+        if (!w.hitSet) w.hitSet = new Set();
+        const daggerDmg = w.isKnife ? C.DAMAGE_TABLE.normal.knife : C.DAMAGE_TABLE.normal.unarmed;
+        const daggerDir = (w.throwDir || w.ux) < 0 ? -1 : 1;
+        const checkDaggerHit = (hitKey, ex, ey, halfW, height, onHit) => {
+          if (w.hitSet.has(hitKey)) return;
+          if (
+            Math.abs(bx - ex) <= halfW &&
+            Math.abs(w.groundY - ey) <= C.LANE_HIT_TOLERANCE + 4 &&
+            by >= ey - height &&
+            by <= ey + 6
+          ) {
+            w.hitSet.add(hitKey);
+            this.spawnTeleportSparks(bx, by, 7);
+            onHit();
+          }
+        };
+        if (this.monsterSprite && this.monsterSprite.visible && this.monsterState !== 'death') {
+          checkDaggerHit('monster', this.monsterSprite.x, this.monsterSprite.y, 20, 52, () => {
+            this.damageMonster(daggerDmg, daggerDir, false);
+          });
+        }
+        if (this.extraMonsters) {
+          for (let i = 0; i < this.extraMonsters.length; i += 1) {
+            const m = this.extraMonsters[i];
+            if (!m || !m.sprite || !m.sprite.visible || m.state === 'death') continue;
+            checkDaggerHit(m, m.sprite.x, m.sprite.y, 20, 52, () => {
+              this.damageExtraMonster(m, daggerDmg, daggerDir, false);
+            });
+          }
+        }
+        if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+          checkDaggerHit('lorong-monster', this.lorongMonsterX, this.lorongMonsterY, 20, 56, () => {
+            this.damageLorongMonster(daggerDmg, daggerDir, false);
+          });
+        }
+        if (this.begalCombatActive && this.begalEnemies) {
+          for (let i = 0; i < this.begalEnemies.length; i += 1) {
+            const e = this.begalEnemies[i];
+            if (!e || !e.sprite || !e.sprite.visible || e.state === 'death') continue;
+            checkDaggerHit(e, e.sprite.x, e.sprite.y, 18, 48, () => {
+              if (e.state === 'dodge') return;
+              this.damageBegal(e, daggerDmg, daggerDir, false);
+            });
+          }
+        }
+      }
+
+      if (!isDropped) {
+        w.trail.push({ x: bx, y: by });
+        const maxTrail = w.boostBlend > 0.25 ? 15 : 10;
+        while (w.trail.length > maxTrail) w.trail.shift();
+
+        w.sparkAcc += dt;
+        const sparkInterval = w.phase === 'falling' ? 0.08 : 0.045 - w.boostBlend * 0.02;
+        if (w.sparkAcc >= sparkInterval) {
+          w.sparkAcc = 0;
+          this.spawnTeleportSparks(bx, by, 1);
+        }
       }
 
       const g = this.ensureHumanTeleportWeaponGfx();
@@ -1360,32 +1638,38 @@
       g.setDepth(baseDepth + 0.0002);
 
       // Bayangan tanah + pantulan cahaya merah + cincin penanda jalur Y (sejajar musuh)
-      const pulse = 1 + Math.sin(timeSec * 16) * 0.12;
-      const glowPulse = 0.85 + Math.sin(timeSec * 22) * 0.15;
-      g.fillStyle(0x000000, 0.42);
-      g.fillEllipse(Math.round(bx), Math.round(w.groundY), 11, 3.4);
-      g.fillStyle(0xef4444, 0.18 * glowPulse);
+      const pulseFreq = isDropped ? 6 : 16;
+      const pulse = 1 + Math.sin(timeSec * pulseFreq) * (isDropped ? 0.08 : 0.12) + w.boostBlend * 0.14;
+      const glowPulse =
+        (isDropped
+          ? 0.62 + Math.sin(timeSec * 5) * 0.18
+          : 0.85 + Math.sin(timeSec * 22) * 0.15) *
+        (1 + w.boostBlend * 0.25);
+      g.fillStyle(0x000000, isDropped ? 0.5 : 0.42);
+      g.fillEllipse(Math.round(bx), Math.round(w.groundY), isDropped ? 13 : 11, isDropped ? 3.8 : 3.4);
+      g.fillStyle(0xef4444, (isDropped ? 0.16 : 0.18) * glowPulse);
       g.fillEllipse(Math.round(bx), Math.round(w.groundY), 24 * pulse, 6.2 * pulse);
-      g.lineStyle(1, 0xff4d6d, 0.78 * glowPulse);
+      g.lineStyle(1, 0xff4d6d, (isDropped ? 0.68 : 0.78) * glowPulse);
       g.strokeEllipse(Math.round(bx), Math.round(w.groundY), 13 * pulse, 4.2 * pulse);
 
       // Jejak cahaya merah 3 lapis di belakang belati teleport
-      if (w.trail.length >= 2) {
+      const boostWidth = 1 + w.boostBlend * 0.4;
+      if (!isDropped && w.trail.length >= 2) {
         for (let i = 1; i < w.trail.length; i += 1) {
           const p0 = w.trail[i - 1];
           const p1 = w.trail[i];
           const frac = i / (w.trail.length - 1);
-          g.lineStyle(5.2 * frac, 0xdc2626, 0.2 * frac * glowPulse);
+          g.lineStyle(5.2 * frac * boostWidth, 0xdc2626, 0.2 * frac * glowPulse);
           g.beginPath();
           g.moveTo(p0.x, p0.y);
           g.lineTo(p1.x, p1.y);
           g.strokePath();
-          g.lineStyle(2.4 * frac, 0xff3b5c, 0.58 * frac * glowPulse);
+          g.lineStyle(2.4 * frac * boostWidth, 0xff3b5c, 0.58 * frac * glowPulse);
           g.beginPath();
           g.moveTo(p0.x, p0.y);
           g.lineTo(p1.x, p1.y);
           g.strokePath();
-          g.lineStyle(0.95 * frac, 0xffe4e6, 0.9 * frac);
+          g.lineStyle(0.95 * frac * boostWidth, 0xffe4e6, 0.9 * frac);
           g.beginPath();
           g.moveTo(p0.x, p0.y);
           g.lineTo(p1.x, p1.y);
@@ -1393,8 +1677,8 @@
         }
       }
 
-      // Halo cahaya merah lembut di sekitar belati saat terbang
-      const ang = Math.atan2(w.uy, w.ux);
+      // Halo cahaya merah lembut di sekitar belati
+      const ang = Number.isFinite(w.ang) ? w.ang : Math.atan2(w.uy, w.ux);
       const cos = Math.cos(ang);
       const sin = Math.sin(ang);
       const pt = (lx, ly) => ({
@@ -1471,7 +1755,7 @@
 
     canUseTeleport() {
       if (appState.form === 'knight') return true;
-      if (appState.weapon === 'pistol' || this.isDrinking) return false;
+      if (appState.weapon !== 'knife' || this.isDrinking) return false;
       return Boolean(appState.humanTeleportUnlocked || appState.masterControl);
     },
 
@@ -1836,6 +2120,9 @@
           testBox(this.getEnemyHitBoxes('extraMonster', m.sprite).body);
         }
       }
+      if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+        testBox(this.getEnemyHitBoxes('lorongMonster', this.lorongMonsterSprite).body);
+      }
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
           const e = this.begalEnemies[i];
@@ -1870,6 +2157,14 @@
     },
 
     getEnemyHitBoxes(kind, enemy) {
+      if (kind === 'lorongMonster') {
+        const sx = Number.isFinite(this.lorongMonsterX) ? this.lorongMonsterX : enemy.x;
+        const sy = Number.isFinite(this.lorongMonsterY) ? this.lorongMonsterY : enemy.y;
+        return {
+          body: { minX: sx - 16, maxX: sx + 16, minY: sy - 54, maxY: sy + 4 },
+          head: { minX: sx - 11, maxX: sx + 11, minY: sy - 55, maxY: sy - 38 },
+        };
+      }
       if (kind === 'begal') {
         const sx = enemy.sprite.x;
         const sy = enemy.sprite.y;
@@ -1946,6 +2241,13 @@
           if (!m || !m.sprite || !m.sprite.visible || m.state === 'death') continue;
           consider(m, m.sprite.y, this.getEnemyHitBoxes('extraMonster', m.sprite));
         }
+      }
+      if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+        consider(
+          'lorong-monster',
+          this.lorongMonsterY,
+          this.getEnemyHitBoxes('lorongMonster', this.lorongMonsterSprite),
+        );
       }
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
@@ -2201,6 +2503,16 @@
         }
       }
 
+      if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+        const dx = this.lorongMonsterX - fromX;
+        const dy = this.lorongMonsterY - fromY;
+        const dist = Math.hypot(dx, dy * 1.4);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDx = dx;
+        }
+      }
+
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
           const e = this.begalEnemies[i];
@@ -2426,12 +2738,14 @@
       g.fillEllipse(tx, ty, 1.8 * perspScale, 0.9 * perspScale);
     },
 
-    findTeleportPathEnemies(fromX, fromY, toX, toY, reach, fallbackFacing = null) {
+    findTeleportPathEnemies(fromX, fromY, toX, toY, reach, fallbackFacing = null, forcedFacing = null) {
       const dxSeg = toX - fromX;
       const dySeg = toY - fromY;
       const segLenSq = dxSeg * dxSeg + dySeg * dySeg;
       const passRadiusX = Math.max(24, reach * 0.52);
-      const travelFacing = dxSeg < -0.5 ? -1 : dxSeg > 0.5 ? 1 : (fallbackFacing ?? this.facing);
+      const travelFacing =
+        forcedFacing ??
+        (dxSeg < -0.5 ? -1 : dxSeg > 0.5 ? 1 : (fallbackFacing ?? this.facing));
       const candidates = [];
       let firstPass = null;
       let firstU = Infinity;
@@ -2487,6 +2801,10 @@
         }
       }
 
+      if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+        consider('lorong-monster', null, this.lorongMonsterX, this.lorongMonsterY);
+      }
+
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
           const e = this.begalEnemies[i];
@@ -2514,7 +2832,8 @@
 
       const ref = closestArrival || firstPass;
       const strikeFacing =
-        ref.adx < -0.5 ? -1 : ref.adx > 0.5 ? 1 : (fallbackFacing ?? this.facing);
+        forcedFacing ??
+        (ref.adx < -0.5 ? -1 : ref.adx > 0.5 ? 1 : (fallbackFacing ?? this.facing));
       const targets = candidates.filter(
         (c) => c.crossedPath || Math.abs(c.adx) <= 18 || (c.adx > 0 ? 1 : -1) === strikeFacing,
       );
@@ -2581,6 +2900,15 @@
             this.damageExtraMonster(t.enemy, dmg, strikeFacing, isKnightHit);
             if (t.enemy.state === 'death') {
               killedSumX += t.enemy.sprite.x;
+              killedCount += 1;
+            }
+          }
+        } else if (t.type === 'lorong-monster') {
+          if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+            this.spawnTeleportSparks(this.lorongMonsterX, this.lorongMonsterY - 22, 6);
+            this.damageLorongMonster(dmg, strikeFacing, isKnightHit);
+            if (this.lorongMonsterState === 'death') {
+              killedSumX += this.lorongMonsterX;
               killedCount += 1;
             }
           }
@@ -2772,9 +3100,14 @@
           ? Math.sin(Math.min(1, travelP) * Math.PI * 0.92 + 0.08)
           : Math.max(0, 1 - (t - arriveT) / 0.08);
       const depthOff = (dy - C.ROAD_MIN_Y) * 0.01;
+      const ghostFacing = Number.isFinite(this.teleportBlinkFacing)
+        ? this.teleportBlinkFacing
+        : toX < fromX
+          ? -1
+          : 1;
       this.humanTeleportDashSprite.setFrame(frameIdx);
       this.humanTeleportDashSprite.setPosition(dx, dy);
-      this.humanTeleportDashSprite.setFlipX(toX < fromX);
+      this.humanTeleportDashSprite.setFlipX(ghostFacing === -1);
       this.humanTeleportDashSprite.setScale(baseScale * 1.14, baseScale * 0.94);
       if (hasRedLight) {
         this.humanTeleportDashSprite.clearTint();
@@ -3063,7 +3396,7 @@
       }
     },
 
-    startKnightTeleport(targetX, targetY) {
+    startKnightTeleport(targetX, targetY, forcedFacing = null) {
       if (
         !this.isPlaying ||
         this.isPaused ||
@@ -3091,7 +3424,16 @@
       const toY = clamped.y;
       if (Math.hypot(toX - fromX, toY - fromY) < 6) return false;
 
-      this.facing = toX < fromX ? -1 : toX > fromX ? 1 : this.facing;
+      const blinkFacing =
+        forcedFacing === -1 || forcedFacing === 1
+          ? forcedFacing
+          : toX < fromX
+            ? -1
+            : toX > fromX
+              ? 1
+              : this.facing;
+      this.teleportBlinkFacing = blinkFacing;
+      this.facing = blinkFacing;
       this.isTeleporting = true;
       this.teleportIsHuman = isHuman;
       this.teleportArrived = false;
@@ -3106,7 +3448,15 @@
       const isSword = !isHuman && appState.knightWeapon === 'sword';
       const isKnife = isHuman && appState.weapon === 'knife';
       const reach = isSword ? 64 : isKnife ? 56 : isHuman ? 46 : 48;
-      const plan = this.findTeleportPathEnemies(fromX, fromY, toX, toY, reach, this.facing);
+      const plan = this.findTeleportPathEnemies(
+        fromX,
+        fromY,
+        toX,
+        toY,
+        reach,
+        this.facing,
+        forcedFacing,
+      );
       this.teleportStrikeActive = Boolean(plan.mode);
       this.teleportStrikeStarted = false;
       this.teleportStrikeHitDone = false;
@@ -3559,10 +3909,20 @@
           const flickerDur = 0.28;
           for (let i = 0; i < this.teleportStrikeTargets.length; i += 1) {
             const item = this.teleportStrikeTargets[i];
-            const spr = item.type === 'monster' ? this.monsterSprite : (item.enemy ? item.enemy.sprite : null);
-            const isDead = item.type === 'monster'
-              ? this.monsterState === 'death'
-              : (item.enemy && item.enemy.state === 'death');
+            const spr =
+              item.type === 'monster'
+                ? this.monsterSprite
+                : item.type === 'lorong-monster'
+                  ? this.lorongMonsterSprite
+                  : item.enemy
+                    ? item.enemy.sprite
+                    : null;
+            const isDead =
+              item.type === 'monster'
+                ? this.monsterState === 'death'
+                : item.type === 'lorong-monster'
+                  ? this.lorongMonsterState === 'death'
+                  : item.enemy && item.enemy.state === 'death';
             if (!spr || !spr.visible || isDead) continue;
             if (hitElapsed >= flickerDur) {
               spr.setAlpha(1);

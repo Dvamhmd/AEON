@@ -563,6 +563,16 @@ if (DOM.pauseTutorialBtn) {
   });
 }
 
+if (DOM.pauseMenuBtn) {
+  DOM.pauseMenuBtn.addEventListener('click', () => {
+    DOM.pauseMenuBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene && PG.activeScene.returnToMainMenu) {
+      PG.activeScene.returnToMainMenu();
+    }
+  });
+}
+
 if (DOM.pauseTutorialBackBtn) {
   DOM.pauseTutorialBackBtn.addEventListener('click', () => {
     DOM.pauseTutorialBackBtn.blur();
