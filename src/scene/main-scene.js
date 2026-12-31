@@ -1333,6 +1333,82 @@
         knifeWalkImg.src = S.HUMAN_KNIFE_WALK_SHEET_DATA_URI;
       }
 
+      // Sprite sheet lari membawa pisau manusia (8 frame 96x100, hadap default kiri)
+      // Mendukung 4 varian: belati/pisau biasa x tanpa masker/pakai masker
+      this.humanKnifeRunPhase = 'idle';
+      this.humanKnifeRunSprite = null;
+      const attachHumanKnifeRunSprite = () => {
+        if (this.humanKnifeRunSprite || !this.textures.exists('human_knife_run')) return;
+        this.humanKnifeRunSprite = this.add.sprite(this.player.x, this.player.y, 'human_knife_run', 0);
+        this.humanKnifeRunSprite.setOrigin(0.5, 1);
+        this.humanKnifeRunSprite.setScale(S.HUMAN_BASE_SCALE);
+        this.humanKnifeRunSprite.setDepth(4);
+        this.humanKnifeRunSprite.setFlipX(this.facing === 1);
+        this.humanKnifeRunSprite.setVisible(false);
+        this.humanKnifeRunSprite.on('animationcomplete', (anim) => {
+          if (!anim || !anim.key) return;
+          if (anim.key.endsWith('start-run') && this.humanKnifeRunPhase === 'starting-run') {
+            this.humanKnifeRunPhase = 'running';
+            const loopKey = this.getKnifeRunAnimKey ? this.getKnifeRunAnimKey('run') : 'knife-run';
+            if (this.anims.exists(loopKey)) this.humanKnifeRunSprite.play(loopKey, true);
+          } else if (anim.key.endsWith('stop-run') && this.humanKnifeRunPhase === 'stopping-run') {
+            this.humanKnifeRunPhase = 'idle';
+            this.humanKnifeRunSprite.setFrame(0);
+          }
+        });
+        if (this.syncKnifeRunSkin) this.syncKnifeRunSkin();
+      };
+      const loadKnifeRunSheet = (texKey, animPrefix, dataUri) => {
+        if (!dataUri) return;
+        const ensureAnims = () => {
+          if (!this.anims.exists(animPrefix + 'start-run')) {
+            this.anims.create({
+              key: animPrefix + 'start-run',
+              frames: [{ key: texKey, frame: 1 }],
+              frameRate: 14,
+              repeat: 0,
+            });
+          }
+          if (!this.anims.exists(animPrefix + 'run')) {
+            this.anims.create({
+              key: animPrefix + 'run',
+              frames: this.anims.generateFrameNumbers(texKey, { start: 2, end: 5 }),
+              frameRate: 11,
+              repeat: -1,
+            });
+          }
+          if (!this.anims.exists(animPrefix + 'stop-run')) {
+            this.anims.create({
+              key: animPrefix + 'stop-run',
+              frames: this.anims.generateFrameNumbers(texKey, { start: 6, end: 7 }),
+              frameRate: 13,
+              repeat: 0,
+            });
+          }
+          if (texKey === 'human_knife_run') attachHumanKnifeRunSprite();
+          else if (this.syncKnifeRunSkin) this.syncKnifeRunSkin();
+        };
+        if (this.textures.exists(texKey)) {
+          ensureAnims();
+        } else {
+          const img = new Image();
+          img.onload = () => {
+            if (!this.textures.exists(texKey)) {
+              this.textures.addSpriteSheet(texKey, img, {
+                frameWidth: S.HUMAN_KNIFE_RUN_FRAME_W,
+                frameHeight: S.HUMAN_KNIFE_RUN_FRAME_H,
+              });
+            }
+            ensureAnims();
+          };
+          img.src = dataUri;
+        }
+      };
+      loadKnifeRunSheet('human_knife_run', 'knife-', S.HUMAN_KNIFE_RUN_SHEET_DATA_URI);
+      loadKnifeRunSheet('human_knife_mask_run', 'knife-mask-', S.HUMAN_KNIFE_MASK_RUN_SHEET_DATA_URI);
+      loadKnifeRunSheet('human_knife_plain_run', 'knife-plain-', S.HUMAN_PLAIN_KNIFE_RUN_SHEET_DATA_URI);
+      loadKnifeRunSheet('human_knife_plain_mask_run', 'knife-plain-mask-', S.HUMAN_PLAIN_KNIFE_MASK_RUN_SHEET_DATA_URI);
+
       // Sprite sheet berjalan sambil memegang pisau manusia (4 frame 72x100, hadap default kiri)
       this.humanKnifeCarrySprite = null;
       const attachHumanKnifeCarrySprite = () => {
@@ -4304,7 +4380,7 @@
       const isHoldingWeapon =
         appState.form === 'knight'
           ? appState.knightWeapon !== 'unarmed'
-          : appState.weapon !== 'unarmed';
+          : appState.weapon === 'pistol';
       if (dirHeld && !shiftHeldNow && !isHoldingWeapon) {
         this.dashAutoRunTimer = C.DASH_AUTO_RUN_DURATION;
         this.runLatchedDir = this.dashDir;
@@ -4435,7 +4511,7 @@
       this.facing = this.dashDir;
       const isHoldingWeapon = isKnight
         ? appState.knightWeapon !== 'unarmed'
-        : appState.weapon !== 'unarmed';
+        : appState.weapon === 'pistol';
       if (!isHoldingWeapon && (appState.keyRun || appState.touchRun)) {
         this.runLatchedDir = this.dashDir;
       }
@@ -4465,9 +4541,14 @@
         if (this.humanKnifePhase === 'slashing') this.humanKnifePhase = 'ready';
         if (this.humanPistolPhase === 'shooting') this.humanPistolPhase = 'aiming';
         this.humanRunPhase = 'idle';
+        this.humanKnifeRunPhase = 'idle';
         if (this.humanRunSprite) {
           this.humanRunSprite.anims.stop();
           this.humanRunSprite.setFrame(0);
+        }
+        if (this.humanKnifeRunSprite) {
+          this.humanKnifeRunSprite.anims.stop();
+          this.humanKnifeRunSprite.setFrame(0);
         }
         if (this.humanSprite) {
           this.humanSprite.anims.stop();
@@ -4802,6 +4883,12 @@
         this.humanPistolCarrySprite.anims.stop();
         this.humanPistolCarrySprite.setFrame(0);
       }
+      if (this.humanKnifeRunSprite) {
+        this.humanKnifeRunSprite.clearTint();
+        this.humanKnifeRunSprite.anims.stop();
+        this.humanKnifeRunSprite.setFrame(0);
+      }
+      this.humanKnifeRunPhase = 'idle';
       if (this.humanKnifeCarrySprite) {
         this.humanKnifeCarrySprite.clearTint();
         this.humanKnifeCarrySprite.anims.stop();
@@ -14037,7 +14124,7 @@
       const isHoldingWeapon =
         appState.form === 'knight'
           ? appState.knightWeapon !== 'unarmed'
-          : appState.weapon !== 'unarmed';
+          : appState.weapon === 'pistol';
       const runHeld = !isHoldingWeapon && Boolean(appState.keyRun || appState.touchRun);
       const autoRunDirHeld = this.runLatchedDir < 0 ? leftHeld : this.runLatchedDir > 0 ? rightHeld : false;
       if (!this.isDashing && this.dashAutoRunTimer > 0) {

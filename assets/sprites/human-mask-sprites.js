@@ -233,7 +233,7 @@
         -72
       ]
     ],
-    "human_plain_knife": [
+    "human_knife_plain": [
       [
         16,
         -73
@@ -267,7 +267,7 @@
         -73
       ]
     ],
-    "human_plain_knife_walk": [
+    "human_knife_plain_walk": [
       [
         12,
         -72
@@ -289,7 +289,7 @@
         -72
       ]
     ],
-    "human_plain_knife_carry": [
+    "human_knife_plain_carry": [
       [
         14,
         -72
