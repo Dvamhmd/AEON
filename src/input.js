@@ -224,6 +224,15 @@ window.addEventListener('keydown', (event) => {
       PG.activeScene.closeTeleportUnlockPopup();
       return;
     }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isCityIntroPopupOpen &&
+      PG.activeScene.isCityIntroPopupOpen()
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeCityIntroPopup();
+      return;
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) {
       event.preventDefault();
       if (
@@ -287,6 +296,21 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  // Nonaktifkan semua tombol gerak & aksi player saat pop-up peringatan Jalan Raya terbuka
+  if (
+    PG.activeScene &&
+    PG.activeScene.isCityIntroPopupOpen &&
+    PG.activeScene.isCityIntroPopupOpen()
+  ) {
+    if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
+      event.preventDefault();
+      PG.activeScene.closeCityIntroPopup();
+    } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
+    }
+    return;
+  }
+
   // Nonaktifkan semua tombol gerak & aksi player saat popup poster terbuka
   if (
     PG.activeScene &&
@@ -341,6 +365,14 @@ window.addEventListener('keydown', (event) => {
       if (PG.activeScene.isTutorialActionAllowed('weapon-knife')) {
         PG.audio.ensureAudio();
         PG.hud.switchWeapon('knife');
+      }
+      return;
+    }
+    if (!event.repeat && (code === 'KeyG' || key === 'g')) {
+      if (PG.activeScene.isTutorialActionAllowed('mask') && PG.activeScene.toggleHumanMask) {
+        PG.audio.ensureAudio();
+        PG.activeScene.toggleHumanMask();
+        event.preventDefault();
       }
       return;
     }
@@ -426,6 +458,12 @@ window.addEventListener('keydown', (event) => {
     if (PG.activeScene && PG.activeScene.isPlaying) {
       PG.audio.ensureAudio();
       PG.activeScene.summonMonster();
+      event.preventDefault();
+    }
+  } else if (!event.repeat && (code === 'KeyG' || key === 'g')) {
+    if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.toggleHumanMask) {
+      PG.audio.ensureAudio();
+      PG.activeScene.toggleHumanMask();
       event.preventDefault();
     }
   } else if (

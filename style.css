@@ -3691,6 +3691,28 @@ html.is-dev-autoload #overlay-screen {
   display: block;
 }
 
+.teleport-tutorial__mask-icon {
+  display: none;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px rgb(250 204 21 / 0.35));
+}
+
+.teleport-tutorial.is-mask .teleport-tutorial__mouse {
+  display: none;
+}
+
+.teleport-tutorial.is-mask .teleport-tutorial__mask-icon {
+  display: block;
+}
+
+.teleport-tutorial.is-mask.is-done .teleport-tutorial__mask-icon {
+  filter: drop-shadow(0 0 6px rgb(74 222 128 / 0.45));
+}
+
 .teleport-tutorial.is-equip .teleport-tutorial__mouse,
 .teleport-tutorial.is-boost .teleport-tutorial__mouse,
 .teleport-tutorial.is-done .teleport-tutorial__mouse {

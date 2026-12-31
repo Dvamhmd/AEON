@@ -198,8 +198,8 @@ Use this exact mapping whenever referencing areas/scenes in prompts or edits (do
 - **Behavior & lifecycle (`src/scene/main-scene.js`)**:
   - Use `Pixelify Sans`-consistent crisp pixel bevel card (never rounded glass pills).
   - Track `<name>TutorialActive`, `<name>TutorialStep`, `<name>TutorialTimer`, and persist completion flag in `PG.state` (`appState.<name>TutorialDone`).
-  - Only use `.teleport-tutorial-dim` spotlight + `isHumanTutorialFreezeActive()` when the step explicitly requires freezing gameplay; keep live combat tutorials non-blocking so the player can move/attack/switch weapons freely.
-  - Hide the card when locked (pause, cutscene, dialogue, player death, leaving the area) and clean up in reset/exit handlers.
+  - **Default freeze & spotlight (Mandatory)**: By default, every `--tutorial` active prompt MUST freeze gameplay via `isHumanTutorialFreezeActive()` (setting `worldDt = 0`, gating player movement/HUD actions, and whitelisting only the required tutorial action in `isTutorialActionAllowed(action)` + `src/input.js`) and show the dark spotlight overlay `.teleport-tutorial-dim` via `syncHumanTutorialDim()` to highlight the player. Call `stopPlayerMotionAndActions()` + `syncHumanTutorialDim()` on start, and call `syncHumanTutorialDim()` when transitioning to `.is-done` or stopping so the overlay clears immediately once completed. Only make a tutorial non-blocking if the user explicitly asks for it.
+  - Hide the card (and clear `.teleport-tutorial-dim`) when locked (pause, cutscene, dialogue, player death, leaving the area) and clean up in reset/exit handlers.
   - Always reuse `ensureHumanTeleportTutorialEl()` so only one tutorial card can ever appear at a time.
 
 ## 17. Anti-Blank-Screen Rule for Large JS Files (Mandatory)

@@ -163,12 +163,23 @@
       this.isExitingKompleks = false;
       this.isExitingLorong = false;
       this.isExitingCity = false;
+      this.humanMaskSprite = null;
+      this.cityIntroPopupEl = null;
+      this.cityIntroPopupOpen = false;
+      this.cityMaskTutorialActive = false;
+      this.cityMaskTutorialStep = null;
+      this.cityMaskTutorialTimer = 0;
       this.bedroomDoorEl = null;
       this.bedroomGalonEl = null;
       this.bedroomGalonArrowGfx = null;
       this.bedroomGalonGlowGfx = null;
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isMaskEquipAnim = false;
+      this.maskEquipAnimTimer = 0;
+      this.maskEquipAnimElapsed = 0;
+      this.maskEquipAnimDuration = 0;
+      this.maskEquipAnimMode = 'equip';
       this.isHumanThrowing = false;
       this.humanThrowTimer = 0;
       this.humanThrowElapsed = 0;
@@ -394,6 +405,98 @@
       } else {
         this.textures.once('addtexture-human_idle', attachHumanIdleSprite);
         this.textures.addBase64('human_idle', S.HUMAN_IDLE_DATA_URI);
+      }
+
+      // Overlay masker wajah terpisah (22x11 PNG transparan, hadap default kiri)
+      this.humanMaskSprite = null;
+      const attachHumanMaskSprite = () => {
+        if (this.humanMaskSprite || !this.textures.exists('human_mask')) return;
+        this.humanMaskSprite = this.add.sprite(this.player.x, this.player.y, 'human_mask');
+        this.humanMaskSprite.setOrigin(0.5, S.HUMAN_MASK_ORIGIN_Y ?? 0);
+        this.humanMaskSprite.setScale(S.HUMAN_BASE_SCALE * (S.HUMAN_MASK_SCALE_MULT || 1));
+        this.humanMaskSprite.setDepth(4.0002);
+        this.humanMaskSprite.setVisible(false);
+      };
+      if (S.HUMAN_MASK_DATA_URI) {
+        if (this.textures.exists('human_mask')) {
+          attachHumanMaskSprite();
+        } else {
+          this.textures.once('addtexture-human_mask', attachHumanMaskSprite);
+          this.textures.addBase64('human_mask', S.HUMAN_MASK_DATA_URI);
+        }
+      }
+
+      // Animasi memakai / melepas masker wajah (8 frame 68x100, transparan asli, hadap default kiri)
+      this.humanMaskEquipSprite = null;
+      if (S.HUMAN_MASK_EQUIP_SHEET_DATA_URI) {
+        const attachHumanMaskEquip = () => {
+          if (this.humanMaskEquipSprite || !this.textures.exists('human_mask_equip')) return;
+          const frameCount = S.HUMAN_MASK_EQUIP_FRAME_COUNT || 8;
+          if (!this.anims.exists('human-mask-equip')) {
+            // Timing ease-in -> angkat cepat -> kait telinga -> settle natural (total ~802ms)
+            const equipDurs = [85, 115, 105, 72, 95, 135, 90, 105];
+            const equipFrames = [];
+            for (let i = 0; i < frameCount; i += 1) {
+              equipFrames.push({
+                key: 'human_mask_equip',
+                frame: i,
+                duration: equipDurs[i] || 95,
+              });
+            }
+            this.anims.create({
+              key: 'human-mask-equip',
+              frames: equipFrames,
+              repeat: 0,
+            });
+          }
+          if (!this.anims.exists('human-mask-remove')) {
+            // Timing reverse natural: lepas kait -> turun cepat -> simpan ke saku -> settle (~678ms)
+            const removeDurs = [70, 85, 105, 75, 68, 85, 95, 95];
+            const removeFrames = [];
+            for (let step = 0; step < frameCount; step += 1) {
+              removeFrames.push({
+                key: 'human_mask_equip',
+                frame: frameCount - 1 - step,
+                duration: removeDurs[step] || 85,
+              });
+            }
+            this.anims.create({
+              key: 'human-mask-remove',
+              frames: removeFrames,
+              repeat: 0,
+            });
+          }
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_mask_equip', 0);
+          spr.setOrigin(0.5, S.HUMAN_MASK_EQUIP_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === 1);
+          spr.setVisible(false);
+          spr.on('animationcomplete', (anim) => {
+            if (anim && (anim.key === 'human-mask-equip' || anim.key === 'human-mask-remove')) {
+              this.isMaskEquipAnim = false;
+              this.maskEquipAnimTimer = 0;
+              this.maskEquipAnimElapsed = 0;
+              this.maskEquipAnimDuration = 0;
+            }
+          });
+          this.humanMaskEquipSprite = spr;
+        };
+        if (this.textures.exists('human_mask_equip')) {
+          attachHumanMaskEquip();
+        } else {
+          const maskEquipImg = new Image();
+          maskEquipImg.onload = () => {
+            if (!this.textures.exists('human_mask_equip')) {
+              this.textures.addSpriteSheet('human_mask_equip', maskEquipImg, {
+                frameWidth: S.HUMAN_MASK_EQUIP_FRAME_W || 68,
+                frameHeight: S.HUMAN_MASK_EQUIP_FRAME_H || 100,
+              });
+            }
+            attachHumanMaskEquip();
+          };
+          maskEquipImg.src = S.HUMAN_MASK_EQUIP_SHEET_DATA_URI;
+        }
       }
 
       // Sprite berjalan manusia memakai sprite sheet 'player_walk' (4 frame, hadap default kiri)
@@ -4173,10 +4276,12 @@
           this.kompleksPosterPopupOpen ||
           this.humanTeleportInfoPopupOpen ||
           this.teleportUnlockPopupOpen ||
+          this.cityIntroPopupOpen ||
           this.begalCutscenePending ||
           this.isExitingBedroom ||
           this.isExitingLorong ||
           this.isDrinking ||
+          this.isMaskEquipAnim ||
           (this.inBedroom && !this.bedroomIntroPlayed && this.bedroomIntroTimer > 0) ||
           this.isPlayerOffscreenForMoto(),
       );
@@ -4411,6 +4516,11 @@
       if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isMaskEquipAnim = false;
+      this.maskEquipAnimTimer = 0;
+      this.maskEquipAnimElapsed = 0;
+      this.maskEquipAnimDuration = 0;
+      this.maskEquipAnimMode = 'equip';
       this.isHumanThrowing = false;
       this.humanThrowTimer = 0;
       this.humanThrowElapsed = 0;
@@ -4455,10 +4565,15 @@
       appState.humanTeleportUnlocked = false;
       appState.humanTeleportTutorialDone = false;
       appState.humanMeleeTutorialDone = false;
+      appState.wearingMask = false;
+      appState.cityIntroPopupDone = false;
+      appState.cityMaskTutorialDone = false;
       appState.lorongOutroDone = false;
       appState.teleportUnlockPopupDone = false;
       if (this.closeTeleportUnlockPopup) this.closeTeleportUnlockPopup();
+      if (this.closeCityIntroPopup) this.closeCityIntroPopup(true);
       this.stopHumanTeleportTutorial();
+      if (this.stopCityMaskTutorial) this.stopCityMaskTutorial();
       this.playerGroundY = C.BEDROOM_START_Y;
       this.player.setPosition(C.BEDROOM_START_X, this.playerGroundY);
       this.player.setVelocity(0, 0);
@@ -5057,6 +5172,9 @@
           humanTeleportUnlocked: Boolean(appState.humanTeleportUnlocked),
           humanTeleportTutorialDone: Boolean(appState.humanTeleportTutorialDone),
           humanMeleeTutorialDone: Boolean(appState.humanMeleeTutorialDone),
+          wearingMask: Boolean(appState.wearingMask),
+          cityIntroPopupDone: Boolean(appState.cityIntroPopupDone),
+          cityMaskTutorialDone: Boolean(appState.cityMaskTutorialDone),
           lorongOutroDone: Boolean(appState.lorongOutroDone),
           teleportUnlockPopupDone: Boolean(appState.teleportUnlockPopupDone),
           masterControl: Boolean(appState.masterControl),
@@ -5491,6 +5609,9 @@
       appState.humanTeleportUnlocked = Boolean(app.humanTeleportUnlocked);
       appState.humanTeleportTutorialDone = Boolean(app.humanTeleportTutorialDone);
       appState.humanMeleeTutorialDone = Boolean(app.humanMeleeTutorialDone);
+      appState.wearingMask = Boolean(app.wearingMask);
+      appState.cityIntroPopupDone = Boolean(app.cityIntroPopupDone);
+      appState.cityMaskTutorialDone = Boolean(app.cityMaskTutorialDone);
       appState.lorongOutroDone = Boolean(app.lorongOutroDone);
       appState.teleportUnlockPopupDone = Boolean(app.teleportUnlockPopupDone);
       appState.masterControl = Boolean(appState.devMode);
@@ -5549,6 +5670,11 @@
       if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isMaskEquipAnim = false;
+      this.maskEquipAnimTimer = 0;
+      this.maskEquipAnimElapsed = 0;
+      this.maskEquipAnimDuration = 0;
+      this.maskEquipAnimMode = 'equip';
       this.isHumanThrowing = false;
       this.humanThrowTimer = 0;
       this.humanThrowElapsed = 0;
@@ -9198,6 +9324,7 @@
         '  <path class="teleport-tutorial__lmb" d="M11.25 3 H11 C6.4 3 3 6.3 3 10.8 V13.25 H11.25 Z"/>',
         '  <path class="teleport-tutorial__rmb" d="M12.75 3 H13 C17.6 3 21 6.3 21 10.8 V13.25 H12.75 Z"/>',
         '</svg>',
+        '<img class="teleport-tutorial__mask-icon" src="assets/ui/human-mask.png" alt="" draggable="false" aria-hidden="true">',
         '<div class="teleport-tutorial__body">',
         '  <div class="teleport-tutorial__step"><span class="teleport-tutorial__key"></span><span class="teleport-tutorial__tag"></span></div>',
         '  <div class="teleport-tutorial__desc"></div>',
@@ -9214,7 +9341,7 @@
       const keyEl = el.querySelector('.teleport-tutorial__key');
       const tagEl = el.querySelector('.teleport-tutorial__tag');
       const descEl = el.querySelector('.teleport-tutorial__desc');
-      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
       if (step === 'equip') {
         el.classList.add('is-equip');
         if (keyEl) keyEl.textContent = 'TEKAN 2';
@@ -9281,19 +9408,34 @@
     }
 
     isHumanTutorialFreezeActive() {
-      return Boolean(
-        this.isPlaying &&
-          !this.isPaused &&
-          !this.isPlayerDying &&
-          this.inLorong &&
+      if (
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        (PG.cutscene && PG.cutscene.isActive()) ||
+        (PG.dialogue && PG.dialogue.isActive())
+      ) {
+        return false;
+      }
+      const lorongFreeze = Boolean(
+        this.inLorong &&
           this.humanTeleportTutorialActive &&
           !appState.humanTeleportTutorialDone &&
           this.humanTeleportTutorialStep &&
           this.humanTeleportTutorialStep !== 'done' &&
-          this.humanTeleportTutorialStep !== 'practice' &&
-          !(PG.cutscene && PG.cutscene.isActive()) &&
-          !(PG.dialogue && PG.dialogue.isActive()),
+          this.humanTeleportTutorialStep !== 'practice',
       );
+      const maskFreeze = Boolean(
+        !this.inBedroom &&
+          !this.inKompleks &&
+          !this.inLorong &&
+          appState.location === 'city' &&
+          !this.isExitingCity &&
+          this.cityMaskTutorialActive &&
+          !appState.cityMaskTutorialDone &&
+          this.cityMaskTutorialStep === 'mask-equip',
+      );
+      return lorongFreeze || maskFreeze;
     }
 
     isTutorialBasicTeleportPhase() {
@@ -9313,6 +9455,9 @@
 
     isTutorialActionAllowed(action) {
       if (!this.isHumanTutorialFreezeActive()) return true;
+      if (this.cityMaskTutorialActive && this.cityMaskTutorialStep === 'mask-equip') {
+        return action === 'mask';
+      }
       const step = this.humanTeleportTutorialStep;
       if (step === 'equip') return action === 'weapon-knife';
       if (step === 'aim' || step === 'strike-aim') return action === 'rmb-down';
@@ -9347,11 +9492,19 @@
         x: (wx - camX) * effZoom + safeW * 0.5,
         y: (wy - camY) * effZoom + safeH * 0.5,
       });
-      const pp = project(this.player.x, this.playerGroundY - 19);
-      const prx = Math.round(28 * effZoom);
-      const pry = Math.round(35 * effZoom);
+      const facingDir = this.facing >= 0 ? 1 : -1;
+      const headP = project(this.player.x + facingDir * 0.5, this.playerGroundY - 29.5);
+      const torsoP = project(this.player.x + facingDir * 1.0, this.playerGroundY - 18.5);
+      const legsP = project(this.player.x, this.playerGroundY - 6.8);
+      const makeEllipseMask = (pt, rxWorld, ryWorld) => {
+        const rx = Math.round(rxWorld * effZoom);
+        const ry = Math.round(ryWorld * effZoom);
+        return `radial-gradient(ellipse ${rx}px ${ry}px at ${Math.round(pt.x)}px ${Math.round(pt.y)}px, transparent 0%, transparent 66%, rgba(0,0,0,0.42) 84%, #000 100%)`;
+      };
       const masks = [
-        `radial-gradient(ellipse ${prx}px ${pry}px at ${Math.round(pp.x)}px ${Math.round(pp.y)}px, transparent 0%, transparent 48%, rgba(0,0,0,0.48) 76%, #000 100%)`,
+        makeEllipseMask(headP, 13.5, 14),
+        makeEllipseMask(torsoP, 15.5, 10.5),
+        makeEllipseMask(legsP, 15.5, 9.5),
       ];
       if (
         this.isTeleportAiming &&
@@ -9449,7 +9602,7 @@
       }
       if (this.humanTeleportTutorialEl) {
         this.humanTeleportTutorialEl.hidden = true;
-        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
       }
       if (this.humanMeleeTutorialActive && this.stopHumanMeleeTutorial) {
         this.stopHumanMeleeTutorial();
@@ -9759,6 +9912,104 @@
       }
     }
 
+    ensureCityIntroPopupEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.cityIntroPopupEl && this.cityIntroPopupEl.parentNode === stageEl) {
+        return this.cityIntroPopupEl;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'teleport-info-popup';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.setAttribute('aria-labelledby', 'city-intro-title');
+      wrap.hidden = true;
+      wrap.innerHTML = [
+        '<div class="teleport-info-popup__card">',
+        '  <div class="teleport-info-popup__header">',
+        '    <span class="teleport-info-popup__badge">PERINGATAN AREA</span>',
+        '    <span class="teleport-info-popup__counter">INFO</span>',
+        '  </div>',
+        '  <div class="teleport-info-popup__slides">',
+        '    <div class="teleport-info-popup__slide is-active">',
+        '      <div class="teleport-info-popup__icon is-red" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">',
+        '          <path d="M12 3L2 20h20L12 3z"/>',
+        '          <path d="M12 9v5"/>',
+        '          <path d="M12 17h.01"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 id="city-intro-title" class="teleport-info-popup__title is-red">Jalan Raya Malam</h2>',
+        '      <p class="teleport-info-popup__desc">Kamu memasuki wilayah kekuasaan <b>begal</b>.<br>Di luar sini, <b>monster</b> berkeliaran lebih banyak dan lebih ganas.<br>Kenakan <b>masker</b> sebelum melangkah jauh agar wajahmu tidak dikenali.</p>',
+        '    </div>',
+        '  </div>',
+        '  <div class="teleport-info-popup__nav">',
+        '    <span></span>',
+        '    <button type="button" class="teleport-info-popup__icon-btn is-done" aria-label="Mengerti">',
+        '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M5 13l4 4L19 7"/></svg>',
+        '    </button>',
+        '  </div>',
+        '</div>',
+      ].join('');
+      const doneBtn = wrap.querySelector('.is-done');
+      if (doneBtn) {
+        doneBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeCityIntroPopup();
+        });
+      }
+      stageEl.appendChild(wrap);
+      this.cityIntroPopupEl = wrap;
+      return wrap;
+    }
+
+    isCityIntroPopupOpen() {
+      return Boolean(this.cityIntroPopupOpen);
+    }
+
+    openCityIntroPopup() {
+      if (appState.cityIntroPopupDone) return false;
+      const el = this.ensureCityIntroPopupEl();
+      if (!el) return false;
+      appState.cityIntroPopupDone = true;
+      this.cityIntroPopupOpen = true;
+      this.stopPlayerMotionAndActions();
+      if (this.cancelKnightTeleportAim) this.cancelKnightTeleportAim();
+      el.hidden = false;
+      const doneBtn = el.querySelector('.is-done');
+      if (doneBtn && doneBtn.focus) doneBtn.focus({ preventScroll: true });
+      return true;
+    }
+
+    closeCityIntroPopup(skipFollowup = false) {
+      const wasOpen = Boolean(this.cityIntroPopupOpen);
+      this.cityIntroPopupOpen = false;
+      if (this.cityIntroPopupEl) {
+        this.cityIntroPopupEl.hidden = true;
+      }
+      if (!wasOpen) return;
+      const stageEl = document.getElementById('game-stage');
+      if (stageEl && stageEl.focus) {
+        stageEl.focus({ preventScroll: true });
+      }
+      if (
+        !skipFollowup &&
+        this.isPlaying &&
+        !this.isPaused &&
+        !this.isPlayerDying &&
+        !this.inBedroom &&
+        !this.inKompleks &&
+        !this.inLorong &&
+        appState.location === 'city' &&
+        !this.isExitingCity &&
+        !appState.cityMaskTutorialDone &&
+        !appState.wearingMask
+      ) {
+        this.startCityMaskTutorial();
+      }
+    }
+
     startHumanMeleeTutorial() {
       if (appState.humanMeleeTutorialDone) return;
       this.humanMeleeTutorialActive = true;
@@ -9779,9 +10030,9 @@
       if (this.humanTeleportInfoPopupEl) {
         this.humanTeleportInfoPopupEl.hidden = true;
       }
-      if (!this.humanTeleportTutorialActive && this.humanTeleportTutorialEl) {
+      if (!this.humanTeleportTutorialActive && !this.cityMaskTutorialActive && this.humanTeleportTutorialEl) {
         this.humanTeleportTutorialEl.hidden = true;
-        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
       }
     }
 
@@ -9791,7 +10042,7 @@
       const keyEl = el.querySelector('.teleport-tutorial__key');
       const tagEl = el.querySelector('.teleport-tutorial__tag');
       const descEl = el.querySelector('.teleport-tutorial__desc');
-      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
       if (step === 'melee-switch') {
         el.classList.add('is-equip');
         if (keyEl) keyEl.textContent = '1 / 2 / TAB';
@@ -9884,6 +10135,154 @@
       }
       if (el && el.hidden) {
         this.renderHumanMeleeTutorial(this.humanMeleeTutorialStep);
+      }
+    }
+
+    toggleHumanMask() {
+      if (!this.isPlaying || this.isPaused || this.isPlayerDying) return false;
+      if (this.isPlayerControlLocked && this.isPlayerControlLocked()) return false;
+      if (appState.form === 'knight') {
+        if (this.showNotice) this.showNotice('Tidak perlu masker dalam wujud Knight');
+        return false;
+      }
+      if (this.isMaskEquipAnim) return false;
+      appState.wearingMask = !appState.wearingMask;
+      this.stopPlayerMotionAndActions();
+      if (this.humanMaskEquipSprite && this.anims.exists(appState.wearingMask ? 'human-mask-equip' : 'human-mask-remove')) {
+        const isEquip = Boolean(appState.wearingMask);
+        const animDur = isEquip ? 0.802 : 0.678;
+        this.isMaskEquipAnim = true;
+        this.maskEquipAnimMode = isEquip ? 'equip' : 'remove';
+        this.maskEquipAnimElapsed = 0;
+        this.maskEquipAnimDuration = animDur;
+        this.maskEquipAnimTimer = animDur + 0.08;
+        this.wasPlayerControlLocked = true;
+        this.humanMaskEquipSprite.setVisible(true);
+        this.humanMaskEquipSprite.setFrame(isEquip ? 0 : (S.HUMAN_MASK_EQUIP_FRAME_COUNT || 8) - 1);
+        this.humanMaskEquipSprite.play(isEquip ? 'human-mask-equip' : 'human-mask-remove', false);
+      }
+      if (PG.audio) {
+        if (PG.audio.playNoiseBurst) PG.audio.playNoiseBurst(0.055, 0.045, 1750);
+        if (PG.audio.playTone) {
+          PG.audio.playTone(
+            appState.wearingMask ? 520 : 340,
+            0.045,
+            'triangle',
+            0.03,
+            appState.wearingMask ? 760 : 210,
+          );
+        }
+      }
+      if (this.showNotice) {
+        this.showNotice(
+          appState.wearingMask
+            ? 'Masker dipakai — wajah tertutup'
+            : 'Masker dilepas',
+        );
+      }
+      if (
+        appState.wearingMask &&
+        this.cityMaskTutorialActive &&
+        this.cityMaskTutorialStep === 'mask-equip'
+      ) {
+        appState.cityMaskTutorialDone = true;
+        this.cityMaskTutorialStep = 'mask-done';
+        this.cityMaskTutorialTimer = 2.8;
+        this.renderCityMaskTutorial('mask-done');
+        this.syncHumanTutorialDim();
+      }
+      if (this.syncActiveFormSprite) this.syncActiveFormSprite(0, true, 0);
+      return true;
+    }
+
+    startCityMaskTutorial() {
+      if (appState.cityMaskTutorialDone || appState.wearingMask) return;
+      if (this.humanTeleportTutorialActive || this.humanMeleeTutorialActive) return;
+      this.cityMaskTutorialActive = true;
+      this.cityMaskTutorialStep = 'mask-equip';
+      this.cityMaskTutorialTimer = 0;
+      if (this.stopPlayerMotionAndActions) this.stopPlayerMotionAndActions();
+      this.renderCityMaskTutorial('mask-equip');
+      this.syncHumanTutorialDim();
+    }
+
+    stopCityMaskTutorial() {
+      this.cityMaskTutorialActive = false;
+      this.cityMaskTutorialStep = null;
+      this.cityMaskTutorialTimer = 0;
+      if (!this.humanTeleportTutorialActive && !this.humanMeleeTutorialActive && this.humanTeleportTutorialEl) {
+        this.humanTeleportTutorialEl.hidden = true;
+        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
+      }
+      this.syncHumanTutorialDim();
+    }
+
+    renderCityMaskTutorial(step) {
+      const el = this.ensureHumanTeleportTutorialEl();
+      if (!el) return;
+      const keyEl = el.querySelector('.teleport-tutorial__key');
+      const tagEl = el.querySelector('.teleport-tutorial__tag');
+      const descEl = el.querySelector('.teleport-tutorial__desc');
+      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
+      el.classList.add('is-mask');
+      if (step === 'mask-equip') {
+        el.classList.add('is-equip');
+        if (keyEl) keyEl.textContent = 'TEKAN G';
+        if (tagEl) tagEl.textContent = 'MASKER WAJAH';
+        if (descEl) {
+          descEl.textContent = 'Gunakan masker agar wajah tidak dikenali begal';
+        }
+      } else if (step === 'mask-done') {
+        el.classList.add('is-done');
+        if (keyEl) keyEl.textContent = 'BERHASIL!';
+        if (tagEl) tagEl.textContent = 'MASKER DIPAKAI';
+        if (descEl) {
+          descEl.textContent = 'Wajah tertutup! Tekan G kapan saja untuk lepas/pakai';
+        }
+      }
+      el.hidden = false;
+    }
+
+    updateCityMaskTutorial(dt) {
+      if (!this.cityMaskTutorialActive) return;
+      const el = this.humanTeleportTutorialEl;
+      if (this.humanTeleportTutorialActive || this.humanMeleeTutorialActive) return;
+      if (this.cityMaskTutorialStep === 'mask-done') {
+        this.cityMaskTutorialTimer -= dt;
+        if (el && this.cityMaskTutorialTimer <= 0.35) {
+          el.classList.add('is-fading');
+        }
+        if (this.cityMaskTutorialTimer <= 0) {
+          this.stopCityMaskTutorial();
+        }
+        return;
+      }
+      const inCity =
+        !this.inBedroom &&
+        !this.inKompleks &&
+        !this.inLorong &&
+        appState.location === 'city';
+      const locked =
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.isExitingCity ||
+        !inCity ||
+        (this.isPlayerControlLocked && this.isPlayerControlLocked());
+      if (locked) {
+        if (el) el.hidden = true;
+        return;
+      }
+      if (appState.wearingMask) {
+        appState.cityMaskTutorialDone = true;
+        this.cityMaskTutorialStep = 'mask-done';
+        this.cityMaskTutorialTimer = 2.8;
+        this.renderCityMaskTutorial('mask-done');
+        this.syncHumanTutorialDim();
+        return;
+      }
+      if (el && el.hidden) {
+        this.renderCityMaskTutorial(this.cityMaskTutorialStep || 'mask-equip');
       }
     }
 
@@ -11795,6 +12194,11 @@
       this.isExitingBedroom = true;
       this.isDrinking = false;
       this.drinkAnimTimer = 0;
+      this.isMaskEquipAnim = false;
+      this.maskEquipAnimTimer = 0;
+      this.maskEquipAnimElapsed = 0;
+      this.maskEquipAnimDuration = 0;
+      this.maskEquipAnimMode = 'equip';
       this.isHumanThrowing = false;
       this.humanThrowTimer = 0;
       this.humanThrowElapsed = 0;
@@ -11900,6 +12304,11 @@
         PG.hud.syncHud();
         if (fade) fade.classList.remove('is-active');
         if (this.showNotice) this.showNotice('Jalan Raya — Malam Hari');
+        if (!appState.cityIntroPopupDone) {
+          this.openCityIntroPopup();
+        } else if (!appState.cityMaskTutorialDone && !appState.wearingMask) {
+          this.startCityMaskTutorial();
+        }
       }, 400);
     }
 
@@ -11999,6 +12408,8 @@
       if (!this.canReturnCityToKompleks()) return;
       this.isExitingCity = true;
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
+      if (this.closeCityIntroPopup) this.closeCityIntroPopup(true);
+      if (this.stopCityMaskTutorial) this.stopCityMaskTutorial();
       this.stopPlayerMotionAndActions();
       const fade = this.ensureBedroomFadeEl();
       if (fade) fade.classList.add('is-active');
@@ -13179,6 +13590,20 @@
         }
       }
 
+      if (this.isMaskEquipAnim) {
+        this.maskEquipAnimElapsed = (this.maskEquipAnimElapsed || 0) + rawDt;
+        this.maskEquipAnimTimer = Math.max(0, this.maskEquipAnimTimer - rawDt);
+        if (this.maskEquipAnimTimer <= 0) {
+          this.isMaskEquipAnim = false;
+          this.maskEquipAnimElapsed = 0;
+          this.maskEquipAnimDuration = 0;
+          if (this.humanMaskEquipSprite) {
+            this.humanMaskEquipSprite.anims.stop();
+            this.humanMaskEquipSprite.setFrame(appState.wearingMask ? (S.HUMAN_MASK_EQUIP_FRAME_COUNT || 8) - 1 : 0);
+          }
+        }
+      }
+
       const controlLocked = this.isPlayerControlLocked();
       if (controlLocked && !this.wasPlayerControlLocked) {
         this.stopPlayerMotionAndActions();
@@ -14223,6 +14648,7 @@
       }
       this.updateHumanTeleportTutorial(rawDt);
       this.updateHumanMeleeTutorial(rawDt);
+      this.updateCityMaskTutorial(rawDt);
       this.syncHumanTutorialDim();
       if (this.isPistolAiming) {
         this.updatePistolAim(timeSec);

@@ -97,7 +97,7 @@
   const KOMPLEKS_HOME_X = 48;
   const KOMPLEKS_HOME_PROMPT_Y = 178;
   const KOMPLEKS_HOME_TRIGGER_X = KOMPLEKS_HOME_X + 12;
-  const KOMPLEKS_EXIT_X = KOMPLEKS_SEG_W + Math.round((1265 / 2000) * KOMPLEKS_SEG_W);
+  const KOMPLEKS_EXIT_X = KOMPLEKS_SEG_W + Math.round((1330 / 2000) * KOMPLEKS_SEG_W);
   const KOMPLEKS_EXIT_PROMPT_Y = 178;
   const KOMPLEKS_EXIT_TRIGGER_DX = 52;
   const KOMPLEKS_POSTER_X = KOMPLEKS_SEG_W + (1137.5 / 2000) * KOMPLEKS_SEG_W;
@@ -503,6 +503,9 @@
     humanTeleportUnlocked: false,
     humanTeleportTutorialDone: false,
     humanMeleeTutorialDone: false,
+    wearingMask: false,
+    cityIntroPopupDone: false,
+    cityMaskTutorialDone: false,
     lorongOutroDone: false,
     teleportUnlockPopupDone: false,
     soundEnabled: true,
