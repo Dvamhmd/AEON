@@ -664,6 +664,11 @@
 
     tryAttack() {
       if (this.transformTimer > 0 || this.isBlocking || this.isHumanPickingUp) return;
+      if (this.fireCooldown > 0) {
+        this.attackBufferTimer = C.ATTACK_BUFFER_WINDOW || 0.16;
+        return;
+      }
+      this.attackBufferTimer = 0;
       if (
         (this.humanTeleportEmptyCooldown || 0) <= 0 &&
         Number.isFinite(this.humanTeleportCharges) &&
@@ -674,6 +679,9 @@
       }
       if (this.onHumanTeleportTutorialEvent) {
         this.onHumanTeleportTutorialEvent('attacked');
+      }
+      if (this.onBegalCombatTutorialEvent) {
+        this.onBegalCombatTutorialEvent('attacked');
       }
       if (appState.form === 'knight') {
         if (appState.knightWeapon === 'sword') {
@@ -693,8 +701,19 @@
     tryPunch() {
       if (!this.isPlaying || this.fireCooldown > 0) return;
 
-      this.fireCooldown = 0.22;
-      this.shootAnimTimer = 0.23;
+      const comboStep = (this.humanPunchCombo || 0) % 3;
+      const isFinisher = comboStep === 2;
+      this.humanPunchCombo = (comboStep + 1) % 3;
+      this.humanPunchResetTimer = 0.72;
+
+      const comboSpec = isFinisher
+        ? { cooldown: 0.29, animTime: 0.27, lunge: 92, dmgMult: 2, reach: 48, sparks: 8 }
+        : comboStep === 1
+          ? { cooldown: 0.19, animTime: 0.20, lunge: 68, dmgMult: 1, reach: 45, sparks: 4 }
+          : { cooldown: 0.19, animTime: 0.20, lunge: 54, dmgMult: 1, reach: 44, sparks: 3 };
+
+      this.fireCooldown = comboSpec.cooldown;
+      this.shootAnimTimer = comboSpec.animTime;
       appState.shotsCount += 1;
 
       const isWalkingUnarmed =
@@ -706,34 +725,47 @@
         Boolean(this.humanPunchWalkSprite);
       if (!isWalkingUnarmed && this.humanPunchSprite && this.anims.exists('punch-combo-a')) {
         this.isPunching = true;
-        const punchAnim = this.punchComboAlt ? 'punch-combo-b' : 'punch-combo-a';
-        this.punchComboAlt = !this.punchComboAlt;
+        const punchAnim = comboStep === 1 ? 'punch-combo-b' : 'punch-combo-a';
+        this.punchComboAlt = comboStep === 0;
         this.humanPunchSprite.play(punchAnim, true);
       }
 
       const lungeVx = Phaser.Math.Clamp(
-        this.player.body.velocity.x + this.facing * 56,
-        -185,
-        185,
+        this.player.body.velocity.x + this.facing * comboSpec.lunge,
+        -215,
+        215,
       );
       this.player.setVelocityX(lungeVx);
 
-      const hitX = this.player.x + this.facing * 17;
+      const hitX = this.player.x + this.facing * (isFinisher ? 20 : 17);
       const hitY = this.player.y - 21;
       const punchEmitter = this.facing === 1 ? this.punchSparkRight : this.punchSparkLeft;
       if (punchEmitter) {
         punchEmitter.setDepth(8);
-        punchEmitter.explode(3, hitX, hitY);
+        punchEmitter.explode(comboSpec.sparks, hitX, hitY);
       }
 
-      // Efek pukulan sederhana di titik benturan
-      this.spawnPunchImpact(hitX, hitY, this.facing);
-      this.checkMeleeHitMonster(44, C.DAMAGE_TABLE.normal.unarmed, false, true);
+      const isCounter = (this.counterReadyTimer || 0) > 0;
+      const baseDmg = C.DAMAGE_TABLE.normal.unarmed * comboSpec.dmgMult;
+      const finalDmg = isCounter ? Math.max(baseDmg + 1, Math.round(baseDmg * 1.6)) : baseDmg;
+      // Efek pukulan organik di titik benturan (lebih besar saat finisher / counter)
+      this.spawnPunchImpact(
+        hitX,
+        hitY,
+        this.facing,
+        isCounter ? 0xfacc15 : isFinisher ? 0xfde68a : 0xffffff,
+        isFinisher || isCounter ? 1.45 : 1,
+      );
+      this.checkMeleeHitMonster(comboSpec.reach, finalDmg, false, true, {
+        isFinisher,
+        isCounter,
+        extraKnockback: isFinisher ? 11 : isCounter ? 8 : 0,
+      });
 
       PG.audio.playSfx('punch');
     },
 
-    spawnPunchImpact(hitX, hitY, facing) {
+    spawnPunchImpact(hitX, hitY, facing, color = 0xffffff, sizeMult = 1) {
       if (!this.punchRingGfx) {
         this.punchRingGfx = this.add.graphics();
         this.punchRingGfx.setDepth(9);
@@ -747,13 +779,23 @@
       this.punchRingTween = this.tweens.add({
         targets: state,
         t: 1,
-        duration: 110,
+        duration: sizeMult > 1 ? 155 : 110,
         ease: 'Quad.Out',
         onUpdate: () => {
           const p = state.t;
+          const cx = hitX + facing * (p * 5 * sizeMult);
+          const alpha = (1 - p) * 0.88;
           fx.clear();
-          fx.lineStyle(1.5, 0xffffff, (1 - p) * 0.85);
-          fx.strokeCircle(hitX + facing * (p * 4), hitY, 3 + p * 8);
+          fx.lineStyle(1.5 * Math.max(1, sizeMult * 0.85), color, alpha);
+          fx.strokeEllipse(cx, hitY, (6 + p * 16) * sizeMult, (4.5 + p * 11) * sizeMult);
+          if (sizeMult > 1.05) {
+            fx.fillStyle(color, alpha * 0.72);
+            const r = (5.5 + p * 7) * (1 - p * 0.45);
+            fx.fillTriangle(cx - r, hitY, cx, hitY - r * 0.28, cx, hitY + r * 0.28);
+            fx.fillTriangle(cx + r, hitY, cx, hitY - r * 0.28, cx, hitY + r * 0.28);
+            fx.fillTriangle(cx, hitY - r, cx - r * 0.25, hitY, cx + r * 0.25, hitY);
+            fx.fillTriangle(cx, hitY + r, cx - r * 0.25, hitY, cx + r * 0.25, hitY);
+          }
         },
         onComplete: () => {
           fx.clear();
@@ -898,7 +940,16 @@
         sparkEmitter.setDepth(7);
         sparkEmitter.explode(3, this.player.x + this.facing * 18, this.player.y - 18);
       }
-      this.checkMeleeHitMonster(50, C.DAMAGE_TABLE.normal.knife, false);
+      const isCounter = (this.counterReadyTimer || 0) > 0;
+      const baseDmg = C.DAMAGE_TABLE.normal.knife;
+      const finalDmg = isCounter ? Math.max(baseDmg + 2, Math.round(baseDmg * 1.6)) : baseDmg;
+      if (isCounter && this.spawnCombatFlare) {
+        this.spawnCombatFlare(this.player.x + this.facing * 20, this.player.y - 18, 0xfacc15, 1.3);
+      }
+      this.checkMeleeHitMonster(50, finalDmg, false, false, {
+        isCounter,
+        extraKnockback: isCounter ? 7 : 0,
+      });
 
       PG.audio.playSfx('slash');
     },

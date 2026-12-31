@@ -376,6 +376,72 @@ window.addEventListener('keydown', (event) => {
       }
       return;
     }
+    if (!event.repeat && (code === 'KeyQ' || key === 'q')) {
+      if (PG.activeScene.isTutorialActionAllowed('dodge') && PG.activeScene.startDash) {
+        const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+        const dirX =
+          (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0) ||
+          (PG.activeScene.facing || 1);
+        PG.activeScene.startDash(dirX, dirY);
+        event.preventDefault();
+      }
+      return;
+    }
+    if (code === 'KeyA' || key === 'a' || code === 'ArrowLeft' || key === 'arrowleft') {
+      if (!event.repeat && (code === 'KeyA' || key === 'a') && PG.activeScene.isTutorialActionAllowed('dodge')) {
+        const now = performance.now();
+        if (now - lastDashTapLeft <= DASH_DOUBLE_TAP_MS) {
+          lastDashTapLeft = 0;
+          if (PG.activeScene.startDash) PG.activeScene.startDash(-1, 0);
+        } else {
+          lastDashTapLeft = now;
+          lastDashTapRight = 0;
+        }
+      }
+      event.preventDefault();
+      return;
+    }
+    if (code === 'KeyD' || key === 'd' || code === 'ArrowRight' || key === 'arrowright') {
+      if (!event.repeat && (code === 'KeyD' || key === 'd') && PG.activeScene.isTutorialActionAllowed('dodge')) {
+        const now = performance.now();
+        if (now - lastDashTapRight <= DASH_DOUBLE_TAP_MS) {
+          lastDashTapRight = 0;
+          if (PG.activeScene.startDash) PG.activeScene.startDash(1, 0);
+        } else {
+          lastDashTapRight = now;
+          lastDashTapLeft = 0;
+        }
+      }
+      event.preventDefault();
+      return;
+    }
+    if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+      if (PG.activeScene.isTutorialActionAllowed('block')) {
+        appState.keyBlock = true;
+        if (PG.activeScene.onBegalCombatTutorialEvent) {
+          PG.activeScene.onBegalCombatTutorialEvent('block');
+        }
+        event.preventDefault();
+      }
+      return;
+    }
+    if (
+      code === 'KeyJ' ||
+      code === 'KeyF' ||
+      code === 'KeyZ' ||
+      key === 'j' ||
+      key === 'f' ||
+      key === 'z'
+    ) {
+      if (PG.activeScene.isTutorialActionAllowed('attack')) {
+        appState.keyShoot = true;
+        if (!event.repeat && PG.activeScene.tryAttack) {
+          PG.activeScene.tryAttack();
+        }
+        event.preventDefault();
+      }
+      return;
+    }
     if (code === 'Space' || key === ' ' || code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
       event.preventDefault();
     }
@@ -389,7 +455,8 @@ window.addEventListener('keydown', (event) => {
       if (now - lastDashTapLeft <= DASH_DOUBLE_TAP_MS) {
         lastDashTapLeft = 0;
         if (PG.activeScene && PG.activeScene.startDash) {
-          PG.activeScene.startDash(-1);
+          const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+          PG.activeScene.startDash(-1, dirY);
         }
       } else {
         lastDashTapLeft = now;
@@ -404,7 +471,8 @@ window.addEventListener('keydown', (event) => {
       if (now - lastDashTapRight <= DASH_DOUBLE_TAP_MS) {
         lastDashTapRight = 0;
         if (PG.activeScene && PG.activeScene.startDash) {
-          PG.activeScene.startDash(1);
+          const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+          PG.activeScene.startDash(1, dirY);
         }
       } else {
         lastDashTapRight = now;
@@ -412,6 +480,16 @@ window.addEventListener('keydown', (event) => {
       }
     }
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
+  } else if (!event.repeat && (code === 'KeyQ' || key === 'q')) {
+    if (PG.activeScene && PG.activeScene.startDash) {
+      const dirX =
+        (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0) ||
+        (PG.activeScene.facing || 1);
+      const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+      if (PG.activeScene.startDash(dirX, dirY)) {
+        event.preventDefault();
+      }
+    }
   } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
     appState.keyRun = true;
   } else if (code === 'ArrowUp' || code === 'KeyW' || key === 'w' || key === 'arrowup') {

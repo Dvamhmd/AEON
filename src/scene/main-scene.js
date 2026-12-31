@@ -145,6 +145,23 @@
       this.begalBatShadow = null;
       this.begalCombatActive = false;
       this.begalEnemies = [];
+      this.dashDirY = 0;
+      this.dashIFrameTimer = 0;
+      this.perfectDodgeTriggeredThisDash = false;
+      this.perfectDodgeSlowTimer = 0;
+      this.hitstopTimer = 0;
+      this.blockElapsed = 0;
+      this.attackBufferTimer = 0;
+      this.humanPunchCombo = 0;
+      this.humanPunchResetTimer = 0;
+      this.counterReadyTimer = 0;
+      this.begalGlobalAttackGap = 0;
+      this.begalCombatTutorialActive = false;
+      this.begalCombatTutorialStep = null;
+      this.begalCombatTutorialTimer = 0;
+      this.begalCombatTutorialStage = 0;
+      this.begalCombatTutorialGapTimer = 0;
+      this.begalTutorialTarget = null;
       this.burningTireSprite = null;
       this.tireSmokeEmitter = null;
       this.tireSmokeWispEmitter = null;
@@ -387,6 +404,8 @@
       this.player.body.moves = false;
       this.player.body.setSize(12, 27).setOffset(9, 7);
       this.player.play('player-idle');
+      // Simpan sprite Pixel Gunner lama untuk easter egg — jangan tampil saat refresh/loading
+      this.player.setVisible(Boolean(appState.easterEggPixelGunner));
 
       // Pose idle/siaga manusia (57x100 PNG transparan, menghadap kanan secara default)
       this.humanIdleSprite = null;
@@ -4372,6 +4391,11 @@
     finishDash() {
       this.isDashing = false;
       this.dashTimer = 0;
+      this.dashDirY = 0;
+      this.dashIFrameTimer = 0;
+      this.perfectDodgeTriggeredThisDash = false;
+      if (this.humanDashSprite) this.humanDashSprite.setAlpha(1);
+      if (this.knightDashSprite) this.knightDashSprite.setAlpha(1);
       const dirHeld =
         this.dashDir < 0
           ? Boolean(appState.keyLeft || this.cursors.left.isDown || this.keys.left.isDown || appState.touchLeft)
@@ -4472,20 +4496,37 @@
       if (this.cancelHumanPickup) this.cancelHumanPickup();
     }
 
-    startDash(dir) {
+    startDash(dir, dirY = 0) {
+      const tutDodgeAllowed =
+        this.isHumanTutorialFreezeActive &&
+        this.isHumanTutorialFreezeActive() &&
+        this.isTutorialActionAllowed &&
+        this.isTutorialActionAllowed('dodge');
       if (
         !this.isPlaying ||
         this.isPaused ||
         this.isPlayerDying ||
         this.isTeleporting ||
-        this.isPlayerControlLocked() ||
+        (!tutDodgeAllowed && this.isPlayerControlLocked()) ||
         this.transformTimer > 0 ||
         this.isDashing ||
         this.dashCooldown > 0 ||
-        this.isBlocking ||
         this.playerJumpZ > 0.5
       ) {
         return false;
+      }
+      if (this.isBlocking) {
+        this.isBlocking = false;
+        this.blockImpactTimer = 0;
+        this.blockElapsed = 0;
+        if (this.humanBlockSprite) {
+          this.humanBlockSprite.anims.stop();
+          this.humanBlockSprite.setFrame(0);
+        }
+        if (this.knightBlockSprite) {
+          this.knightBlockSprite.anims.stop();
+          this.knightBlockSprite.setFrame(0);
+        }
       }
       const isKnight = appState.form === 'knight';
       if (isKnight) {
@@ -4508,6 +4549,9 @@
       this.isDashing = true;
       this.dashForm = isKnight ? 'knight' : 'human';
       this.dashDir = dir < 0 ? -1 : 1;
+      this.dashDirY = dirY < 0 ? -1 : dirY > 0 ? 1 : 0;
+      this.dashIFrameTimer = C.PLAYER_DODGE_IFRAME || 0.22;
+      this.perfectDodgeTriggeredThisDash = false;
       this.facing = this.dashDir;
       const isHoldingWeapon = isKnight
         ? appState.knightWeapon !== 'unarmed'
@@ -4520,6 +4564,9 @@
       this.dashAutoRunTimer = 0;
       this.shootAnimTimer = 0;
       if (this.cancelHumanThrow) this.cancelHumanThrow();
+      if (this.onBegalCombatTutorialEvent) {
+        this.onBegalCombatTutorialEvent('dodged');
+      }
 
       if (isKnight) {
         this.isKnightFighting = false;
@@ -4720,12 +4767,14 @@
       appState.wearingMask = false;
       appState.cityIntroPopupDone = false;
       appState.cityMaskTutorialDone = false;
+      appState.begalCombatTutorialDone = false;
       appState.lorongOutroDone = false;
       appState.teleportUnlockPopupDone = false;
       if (this.closeTeleportUnlockPopup) this.closeTeleportUnlockPopup();
       if (this.closeCityIntroPopup) this.closeCityIntroPopup(true);
       this.stopHumanTeleportTutorial();
       if (this.stopCityMaskTutorial) this.stopCityMaskTutorial();
+      if (this.stopBegalCombatTutorial) this.stopBegalCombatTutorial();
       this.playerGroundY = C.BEDROOM_START_Y;
       this.player.setPosition(C.BEDROOM_START_X, this.playerGroundY);
       this.player.setVelocity(0, 0);
@@ -5340,6 +5389,7 @@
           wearingMask: Boolean(appState.wearingMask),
           cityIntroPopupDone: Boolean(appState.cityIntroPopupDone),
           cityMaskTutorialDone: Boolean(appState.cityMaskTutorialDone),
+          begalCombatTutorialDone: Boolean(appState.begalCombatTutorialDone),
           lorongOutroDone: Boolean(appState.lorongOutroDone),
           teleportUnlockPopupDone: Boolean(appState.teleportUnlockPopupDone),
           masterControl: Boolean(appState.masterControl),
@@ -5778,6 +5828,7 @@
       appState.wearingMask = Boolean(app.wearingMask);
       appState.cityIntroPopupDone = Boolean(app.cityIntroPopupDone);
       appState.cityMaskTutorialDone = Boolean(app.cityMaskTutorialDone);
+      appState.begalCombatTutorialDone = Boolean(app.begalCombatTutorialDone);
       appState.lorongOutroDone = Boolean(app.lorongOutroDone);
       appState.teleportUnlockPopupDone = Boolean(app.teleportUnlockPopupDone);
       appState.masterControl = Boolean(appState.devMode && appState.devMasterTransform);
@@ -9601,7 +9652,20 @@
           !appState.cityMaskTutorialDone &&
           this.cityMaskTutorialStep === 'mask-equip',
       );
-      return lorongFreeze || maskFreeze;
+      const begalFreeze = Boolean(
+        !this.inBedroom &&
+          !this.inKompleks &&
+          !this.inLorong &&
+          appState.location === 'city' &&
+          !this.isExitingCity &&
+          this.begalCombatActive &&
+          this.begalCombatTutorialActive &&
+          !appState.begalCombatTutorialDone &&
+          (this.begalCombatTutorialStep === 'dodge' ||
+            this.begalCombatTutorialStep === 'parry' ||
+            this.begalCombatTutorialStep === 'combo'),
+      );
+      return lorongFreeze || maskFreeze || begalFreeze;
     }
 
     isTutorialBasicTeleportPhase() {
@@ -9623,6 +9687,13 @@
       if (!this.isHumanTutorialFreezeActive()) return true;
       if (this.cityMaskTutorialActive && this.cityMaskTutorialStep === 'mask-equip') {
         return action === 'mask';
+      }
+      if (this.begalCombatTutorialActive && !appState.begalCombatTutorialDone) {
+        if (this.begalCombatTutorialStep === 'dodge') return action === 'dodge';
+        if (this.begalCombatTutorialStep === 'parry') return action === 'block';
+        if (this.begalCombatTutorialStep === 'combo') {
+          return action === 'lmb-down' || action === 'attack';
+        }
       }
       const step = this.humanTeleportTutorialStep;
       if (step === 'equip') return action === 'weapon-knife';
@@ -9701,6 +9772,16 @@
         masks.push(
           `radial-gradient(ellipse ${trx}px ${tryR}px at ${Math.round(endP.x)}px ${Math.round(endP.y)}px, transparent 0%, transparent 50%, rgba(0,0,0,0.45) 78%, #000 100%)`,
         );
+      }
+      if (
+        this.begalCombatTutorialActive &&
+        this.begalTutorialTarget &&
+        this.begalTutorialTarget.sprite &&
+        this.begalTutorialTarget.sprite.visible
+      ) {
+        const te = this.begalTutorialTarget;
+        const tp = project(te.sprite.x, te.sprite.y - (te.frameH * te.baseScale) * 0.52);
+        masks.push(makeEllipseMask(tp, 22, 26));
       }
       if (this.humanTeleportWeaponActive && this.humanTeleportWeapon) {
         const w = this.humanTeleportWeapon;
@@ -10376,7 +10457,7 @@
       this.cityMaskTutorialActive = false;
       this.cityMaskTutorialStep = null;
       this.cityMaskTutorialTimer = 0;
-      if (!this.humanTeleportTutorialActive && !this.humanMeleeTutorialActive && this.humanTeleportTutorialEl) {
+      if (!this.humanTeleportTutorialActive && !this.humanMeleeTutorialActive && !this.begalCombatTutorialActive && this.humanTeleportTutorialEl) {
         this.humanTeleportTutorialEl.hidden = true;
         this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
       }
@@ -10449,6 +10530,230 @@
       }
       if (el && el.hidden) {
         this.renderCityMaskTutorial(this.cityMaskTutorialStep || 'mask-equip');
+      }
+    }
+
+    triggerCombatShake(intensity = 0.003, duration = 70) {
+      if (this.cameras && this.cameras.main && this.cameras.main.shake) {
+        this.cameras.main.shake(duration, intensity);
+      }
+    }
+
+    restoreOneHumanTeleportCharge() {
+      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      if (!Number.isFinite(this.humanTeleportCharges)) return;
+      if (this.humanTeleportCharges < maxCharges) {
+        this.humanTeleportCharges = Math.min(maxCharges, this.humanTeleportCharges + 1);
+        this.humanTeleportEmptyCooldown = 0;
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+      }
+    }
+
+    stopBegalCombatTutorial() {
+      this.begalCombatTutorialActive = false;
+      this.begalCombatTutorialStep = null;
+      this.begalCombatTutorialTimer = 0;
+      this.begalTutorialTarget = null;
+      if (
+        !this.humanTeleportTutorialActive &&
+        !this.humanMeleeTutorialActive &&
+        !this.cityMaskTutorialActive &&
+        this.humanTeleportTutorialEl
+      ) {
+        this.humanTeleportTutorialEl.hidden = true;
+        this.humanTeleportTutorialEl.classList.remove(
+          'is-equip',
+          'is-boost',
+          'is-attack',
+          'is-urgent',
+          'is-done',
+          'is-fading',
+          'is-mask',
+        );
+      }
+      this.syncHumanTutorialDim();
+    }
+
+    renderBegalCombatTutorial(step) {
+      const el = this.ensureHumanTeleportTutorialEl();
+      if (!el) return;
+      const keyEl = el.querySelector('.teleport-tutorial__key');
+      const tagEl = el.querySelector('.teleport-tutorial__tag');
+      const descEl = el.querySelector('.teleport-tutorial__desc');
+      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading', 'is-mask');
+      if (step === 'dodge') {
+        el.classList.add('is-equip');
+        if (keyEl) keyEl.textContent = 'TEKAN Q';
+        if (tagEl) tagEl.textContent = 'DODGE (I-FRAME)';
+        if (descEl) {
+          descEl.textContent = 'Tekan Q (atau 2× A/D) + W/S untuk menghindar menembus serangan';
+        }
+      } else if (step === 'parry') {
+        el.classList.add('is-urgent');
+        if (keyEl) keyEl.textContent = 'TEKAN ALT';
+        if (tagEl) tagEl.textContent = 'PARRY & TANGKIS';
+        if (descEl) {
+          descEl.textContent = 'Tekan Alt tepat saat senjata berkilat untuk PARRY & stagger';
+        }
+      } else if (step === 'combo') {
+        el.classList.add('is-attack');
+        if (keyEl) keyEl.textContent = 'KLIK KIRI ×3';
+        if (tagEl) tagEl.textContent = 'COMBO FINISHER';
+        if (descEl) {
+          descEl.textContent = 'Serang 3× beruntun (buffer aktif) — hit ke-3 memberi knockback';
+        }
+      } else if (step === 'done') {
+        el.classList.add('is-done');
+        if (keyEl) keyEl.textContent = 'TEMPO DIKUASAI!';
+        if (tagEl) tagEl.textContent = 'SIAP TEMPUR';
+        if (descEl) {
+          descEl.textContent = 'Jaga ritme Q (dodge), Alt (parry), dan combo 3× melawan begal!';
+        }
+      }
+      el.hidden = false;
+    }
+
+    onBegalCombatTutorialEvent(evt, meta = null) {
+      if (appState.begalCombatTutorialDone) return;
+      const inCity =
+        !this.inBedroom &&
+        !this.inKompleks &&
+        !this.inLorong &&
+        appState.location === 'city' &&
+        !this.isExitingCity;
+      if (!inCity || !this.begalCombatActive) return;
+      if (
+        this.cityMaskTutorialActive ||
+        this.humanTeleportTutorialActive ||
+        this.humanMeleeTutorialActive
+      ) {
+        return;
+      }
+
+      if (evt === 'begal-windup' && !this.begalCombatTutorialActive) {
+        const stage = this.begalCombatTutorialStage || 0;
+        if (this.begalCombatTutorialGapTimer > 0) return;
+        const target = meta || null;
+        if (stage === 0) {
+          this.begalCombatTutorialActive = true;
+          this.begalCombatTutorialStep = 'dodge';
+          this.begalTutorialTarget = target;
+          this.stopPlayerMotionAndActions();
+          this.renderBegalCombatTutorial('dodge');
+          this.syncHumanTutorialDim();
+        } else if (stage === 1) {
+          this.begalCombatTutorialActive = true;
+          this.begalCombatTutorialStep = 'parry';
+          this.begalTutorialTarget = target;
+          this.stopPlayerMotionAndActions();
+          this.renderBegalCombatTutorial('parry');
+          this.syncHumanTutorialDim();
+        }
+        return;
+      }
+
+      if (evt === 'dodged' && this.begalCombatTutorialActive && this.begalCombatTutorialStep === 'dodge') {
+        this.begalCombatTutorialStage = 1;
+        this.begalCombatTutorialGapTimer = 1.6;
+        this.stopBegalCombatTutorial();
+        return;
+      }
+
+      if (
+        (evt === 'block' || evt === 'parried' || evt === 'blocked') &&
+        this.begalCombatTutorialActive &&
+        this.begalCombatTutorialStep === 'parry'
+      ) {
+        this.begalCombatTutorialStage = 2;
+        this.begalCombatTutorialGapTimer = 0.85;
+        this.stopBegalCombatTutorial();
+        return;
+      }
+
+      if (
+        evt === 'attacked' &&
+        this.begalCombatTutorialActive &&
+        this.begalCombatTutorialStep === 'combo'
+      ) {
+        appState.begalCombatTutorialDone = true;
+        this.begalCombatTutorialStage = 3;
+        this.begalCombatTutorialStep = 'done';
+        this.begalCombatTutorialTimer = 3.0;
+        this.begalTutorialTarget = null;
+        this.renderBegalCombatTutorial('done');
+        this.syncHumanTutorialDim();
+      }
+    }
+
+    updateBegalCombatTutorial(dt) {
+      if (this.begalCombatTutorialGapTimer > 0) {
+        this.begalCombatTutorialGapTimer = Math.max(0, this.begalCombatTutorialGapTimer - dt);
+      }
+      const inCity =
+        !this.inBedroom &&
+        !this.inKompleks &&
+        !this.inLorong &&
+        appState.location === 'city' &&
+        !this.isExitingCity;
+      if (!inCity || !this.begalCombatActive) {
+        if (this.begalCombatTutorialActive && this.begalCombatTutorialStep !== 'done') {
+          this.stopBegalCombatTutorial();
+        }
+      }
+      if (
+        !appState.begalCombatTutorialDone &&
+        inCity &&
+        this.begalCombatActive &&
+        !this.begalCombatTutorialActive &&
+        !this.cityMaskTutorialActive &&
+        !this.humanTeleportTutorialActive &&
+        !this.humanMeleeTutorialActive &&
+        (this.begalCombatTutorialStage || 0) === 2 &&
+        this.begalCombatTutorialGapTimer <= 0 &&
+        this.isPlaying &&
+        !this.isPaused &&
+        !this.isPlayerDying &&
+        !(PG.cutscene && PG.cutscene.isActive()) &&
+        !(PG.dialogue && PG.dialogue.isActive())
+      ) {
+        const aliveTarget = (this.begalEnemies || []).find(
+          (e) => e && e.sprite && e.sprite.visible && e.state !== 'death',
+        );
+        if (aliveTarget) {
+          this.begalCombatTutorialActive = true;
+          this.begalCombatTutorialStep = 'combo';
+          this.begalTutorialTarget = aliveTarget;
+          this.stopPlayerMotionAndActions();
+          this.renderBegalCombatTutorial('combo');
+          this.syncHumanTutorialDim();
+        }
+      }
+      if (!this.begalCombatTutorialActive) return;
+      const el = this.humanTeleportTutorialEl;
+      if (this.begalCombatTutorialStep === 'done') {
+        this.begalCombatTutorialTimer -= dt;
+        if (el && this.begalCombatTutorialTimer <= 0.35) {
+          el.classList.add('is-fading');
+        }
+        if (this.begalCombatTutorialTimer <= 0) {
+          this.stopBegalCombatTutorial();
+        }
+        return;
+      }
+      const locked =
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        !inCity ||
+        !this.begalCombatActive ||
+        (PG.cutscene && PG.cutscene.isActive()) ||
+        (PG.dialogue && PG.dialogue.isActive());
+      if (locked) {
+        if (el) el.hidden = true;
+        return;
+      }
+      if (el && el.hidden) {
+        this.renderBegalCombatTutorial(this.begalCombatTutorialStep);
       }
     }
 
@@ -12445,15 +12750,29 @@
         this.playerJumpZ = 0;
         this.playerJumpVz = 0;
         this.facing = 1;
-        this.player.setPosition(this.worldWidth * 0.5, this.playerGroundY);
+        const startCityX = this.worldWidth * 0.5;
+        if (this.player.body && this.player.body.reset) {
+          this.player.body.reset(startCityX, this.playerGroundY);
+        } else {
+          this.player.setPosition(startCityX, this.playerGroundY);
+        }
         this.player.setVelocity(0, 0);
         this.playerStartX = this.player.x;
-        this.motorcycleTriggered = Boolean(
-          this.motorcycleActive ||
-            this.motorcyclePhase === 'departed' ||
+        const encounterCommitted = Boolean(
+          this.begalCutscenePlayed ||
+            this.begalCutscenePending ||
+            this.begalCombatActive ||
             this.begalAllDefeated ||
-            this.riderDialogueDone,
+            this.riderDialogueDone ||
+            this.riderDialogueAvailable ||
+            this.motorcyclePhase === 'departing' ||
+            this.motorcyclePhase === 'departed',
         );
+        if (!encounterCommitted) {
+          this.resetUncommittedMotorcycleEncounter();
+        } else {
+          this.motorcycleTriggered = true;
+        }
         this.setCityEntitiesVisible(true);
         this.syncVendorVisibility();
         this.syncBaksoCustomerVisibility();
@@ -12507,10 +12826,97 @@
       return btn;
     }
 
+    resetUncommittedMotorcycleEncounter() {
+      this.motorcycleTriggered = false;
+      this.motorcycleActive = false;
+      this.motorcyclePhase = 'idle';
+      this.motorcyclePhaseTimer = 0;
+      this.motorcycleRideStartX = 0;
+      this.motorcycleStopX = 0;
+      this.motorcycleWheelPhase = 0;
+      this.motorcycleWheelAngle = 0;
+      this.motorcycleLastX = 0;
+      this.motorcycleSettleTimer = 0;
+      this.motorcycleConfrontTimer = 0;
+      this.motorcycleUsingStopSheet = false;
+      this.motorcycleUsingDepartSheet = false;
+      this.motorcycleDepartTimer = 0;
+      this.motorcycleDepartStartX = 0;
+      this.motorcycleExhaustTimer = 0;
+      this.motorcycleExhaustSpeedRatio = 0;
+      this.motorcycleExhaustPrevX = null;
+      this.motorcycleExhaustPrevY = null;
+      if (this.motorcycleSprite) {
+        this.motorcycleSprite.anims.stop();
+        this.motorcycleSprite.anims.timeScale = 1;
+        if (this.textures.exists('motorcycle_sheet')) {
+          this.motorcycleSprite.setTexture('motorcycle_sheet', 0);
+        }
+        this.motorcycleSprite.setOrigin(0.5, 1);
+        this.motorcycleSprite.setScale(S.MOTORCYCLE_SCALE);
+        this.motorcycleSprite.setRotation(0);
+        this.motorcycleSprite.setVisible(false);
+      }
+      if (this.motorcycleWheelOverlay) {
+        this.motorcycleWheelOverlay.clear();
+        this.motorcycleWheelOverlay.setVisible(false);
+      }
+      if (this.motorcycleExhaustEmitter) this.motorcycleExhaustEmitter.killAll();
+      if (this.motorcycleShadow) this.motorcycleShadow.setVisible(false);
+      if (this.begalSprite) {
+        this.begalSprite.anims.stop();
+        this.begalSprite.setScale(S.BEGAL_SCALE);
+        this.begalSprite.setVisible(false);
+      }
+      if (this.begalShadow) this.begalShadow.setVisible(false);
+      if (this.begalGolokSprite) {
+        this.begalGolokSprite.anims.stop();
+        this.begalGolokSprite.setScale(S.BEGAL_GOLOK_SCALE);
+        this.begalGolokSprite.setVisible(false);
+      }
+      if (this.begalGolokShadow) this.begalGolokShadow.setVisible(false);
+      if (this.begalBatSprite) {
+        this.begalBatSprite.anims.stop();
+        this.begalBatSprite.setScale(S.BEGAL_BAT_SCALE);
+        this.begalBatSprite.setVisible(false);
+      }
+      if (this.begalBatShadow) this.begalBatShadow.setVisible(false);
+      if (this.burningTireSprite) {
+        this.burningTireSprite.anims.stop();
+        this.burningTireSprite.setVisible(false);
+      }
+      if (this.tireSmokeEmitter) this.tireSmokeEmitter.stop();
+      if (this.tireSmokeWispEmitter) this.tireSmokeWispEmitter.stop();
+      if (this.tireEmberEmitter) this.tireEmberEmitter.stop();
+      if (this.tireGroundGlow) this.tireGroundGlow.setVisible(false);
+      if (this.tireFlameGlow) this.tireFlameGlow.setVisible(false);
+      if (this.begalLaughEl) this.begalLaughEl.hidden = true;
+      if (this.talkIndicatorEl) this.talkIndicatorEl.hidden = true;
+      const staleObjs = [
+        this.motorcycleSprite,
+        this.motorcycleShadow,
+        this.motorcycleWheelOverlay,
+        this.begalSprite,
+        this.begalShadow,
+        this.begalGolokSprite,
+        this.begalGolokShadow,
+        this.begalBatSprite,
+        this.begalBatShadow,
+        this.burningTireSprite,
+        this.tireGroundGlow,
+        this.tireFlameGlow,
+      ];
+      for (let i = 0; i < staleObjs.length; i += 1) {
+        if (staleObjs[i]) staleObjs[i]._hiddenByArea = false;
+      }
+    }
+
     canReturnCityToKompleks() {
       const motoFocusLocked =
         this.motorcycleActive &&
-        (this.motorcyclePhase === 'camera-focus-ride' ||
+        (this.motorcyclePhase === 'overtaking' ||
+          this.motorcyclePhase === 'after-overtake' ||
+          this.motorcyclePhase === 'camera-focus-ride' ||
           (this.motorcyclePhase === 'confrontation' && this.motorcycleConfrontTimer > 0));
       return Boolean(
         !this.inBedroom &&
@@ -12576,6 +12982,7 @@
       if (this.cityReturnEl) this.cityReturnEl.hidden = true;
       if (this.closeCityIntroPopup) this.closeCityIntroPopup(true);
       if (this.stopCityMaskTutorial) this.stopCityMaskTutorial();
+      if (this.stopBegalCombatTutorial) this.stopBegalCombatTutorial();
       this.stopPlayerMotionAndActions();
       const fade = this.ensureBedroomFadeEl();
       if (fade) fade.classList.add('is-active');
@@ -13673,7 +14080,14 @@
       const rawDt = Math.min(delta / 1000, 0.05);
       const dt = rawDt;
       const tutFreeze = this.isHumanTutorialFreezeActive();
-      const worldDt = tutFreeze ? 0 : dt;
+      let worldDt = tutFreeze ? 0 : dt;
+      if (!tutFreeze && this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+        worldDt = 0;
+      } else if (!tutFreeze && this.perfectDodgeSlowTimer > 0) {
+        this.perfectDodgeSlowTimer = Math.max(0, this.perfectDodgeSlowTimer - rawDt);
+        worldDt = dt * 0.42;
+      }
       this.tutorialTimeScale = 1;
       if (this.anims && this.anims.globalTimeScale !== 1) {
         this.anims.globalTimeScale = 1;
@@ -13693,26 +14107,6 @@
       if (this.transformTimer > 0 && (!this.isPlaying || this.isPlayerDying)) {
         this.updateTransformEffect(dt);
         if (!this.isPlaying) return;
-
-      if (this.pendingWorldRestore) {
-        this.applyPendingWorldRestore();
-      }
-
-      if (this.inBedroom && !this.bedroomIntroPlayed && this.bedroomIntroTimer > 0) {
-        this.bedroomIntroTimer = Math.max(0, this.bedroomIntroTimer - dt);
-        if (this.bedroomIntroTimer === 0) {
-          this.bedroomIntroPlayed = true;
-          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('radio', { loop: true });
-          if (PG.dialogue && PG.dialogue.BEDROOM_INTRO_LINES) {
-            PG.dialogue.open(PG.dialogue.BEDROOM_INTRO_LINES, {
-              onComplete: () => {
-                if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
-                if (this.showNotice) this.showNotice('Jalan ke pintu kanan untuk keluar [E]');
-              },
-            });
-          }
-        }
-      }
       }
 
       if (!this.isPlaying) return;
@@ -13904,7 +14298,9 @@
         } else {
           this.updateMonster(dt);
           this.updateBegalEnemies(dt, timeSec);
-          this.updateMotorcycle(dt, timeSec);
+          if (!this.cityIntroPopupOpen && !this.isExitingKompleks && !this.isExitingCity) {
+            this.updateMotorcycle(dt, timeSec);
+          }
           this.syncCityReturnPrompt();
         }
         if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();
@@ -13947,6 +14343,13 @@
       }
 
       this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      this.attackBufferTimer = Math.max(0, (this.attackBufferTimer || 0) - dt);
+      this.dashIFrameTimer = Math.max(0, (this.dashIFrameTimer || 0) - dt);
+      this.counterReadyTimer = Math.max(0, (this.counterReadyTimer || 0) - dt);
+      if (this.shootAnimTimer <= 0 && this.humanPunchResetTimer > 0) {
+        this.humanPunchResetTimer = Math.max(0, this.humanPunchResetTimer - dt);
+        if (this.humanPunchResetTimer === 0) this.humanPunchCombo = 0;
+      }
       this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);
       if (this.updateHumanTeleportCharges) {
         this.updateHumanTeleportCharges(dt);
@@ -14083,6 +14486,11 @@
         this.knightSwordPhase !== 'sheathing';
       const wasBlocking = this.isBlocking;
       this.isBlocking = (blockHeld && canBlock) || this.blockImpactTimer > 0;
+      if (this.isBlocking) {
+        this.blockElapsed = wasBlocking ? (this.blockElapsed || 0) + dt : 0;
+      } else {
+        this.blockElapsed = 0;
+      }
       if (this.isBlocking && !wasBlocking) {
         if (appState.form === 'knight' && this.knightBlockSprite) {
           if (this.anims.exists('knight-block-start')) {
@@ -14222,8 +14630,12 @@
                 ? 1.0
                 : Math.max(endMinFactor, 1 - (dashProgress - 0.72) / 0.28);
           vx = this.dashDir * C.DASH_SPEED * speedFactor;
-          vy = 0;
+          vy = (this.dashDirY || 0) * C.DASH_SPEED * speedFactor * C.Y_SPEED_RATIO;
           this.facing = this.dashDir;
+          const activeDashSprite = this.dashForm === 'knight' ? this.knightDashSprite : this.humanDashSprite;
+          if (activeDashSprite) {
+            activeDashSprite.setAlpha((this.dashIFrameTimer || 0) > 0 ? 0.68 : 1);
+          }
           if (this.dashTimer <= 0) {
             this.finishDash();
           }
@@ -14712,7 +15124,7 @@
         }
       } else {
         this.knightPunchBuffered = false;
-        if (shootHeld) {
+        if (shootHeld || ((this.attackBufferTimer || 0) > 0 && this.fireCooldown <= 0)) {
           this.tryAttack();
         }
       }
@@ -14816,6 +15228,7 @@
       this.updateHumanTeleportTutorial(rawDt);
       this.updateHumanMeleeTutorial(rawDt);
       this.updateCityMaskTutorial(rawDt);
+      this.updateBegalCombatTutorial(rawDt);
       this.syncHumanTutorialDim();
       if (this.isPistolAiming) {
         this.updatePistolAim(timeSec);
@@ -14923,9 +15336,9 @@
           this.updateUstadWalk(dt);
         }
       } else {
-        this.updateMonster(dt);
-        this.updateBegalEnemies(dt, timeSec);
-        this.updateMotorcycle(dt, timeSec);
+        this.updateMonster(worldDt);
+        this.updateBegalEnemies(worldDt, timeSec);
+        this.updateMotorcycle(worldDt, timeSec);
         this.syncCityReturnPrompt();
       }
 

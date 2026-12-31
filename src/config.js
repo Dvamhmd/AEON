@@ -50,13 +50,53 @@
   const PLAYER_RELOCATE_BEGAL_DISTANCE_METERS = 30;
   const BEGAL_CUTSCENE_TRIGGER_PX = 140;
   const BEGAL_CUTSCENE_STOP_DELAY = 0.4;
-  const BEGAL_DODGE_CHANCE = 0.7;
-  const BEGAL_DODGE_COOLDOWN = 1;
+  const BEGAL_DODGE_CHANCE = 0.25;
+  const BEGAL_DODGE_COOLDOWN = 1.8;
   const BEGAL_DODGE_DURATION = 0.24;
+  const PLAYER_DODGE_IFRAME = 0.22;
+  const PERFECT_PARRY_WINDOW = 0.22;
+  const PARRY_STAGGER_DURATION = 0.85;
+  const ATTACK_BUFFER_WINDOW = 0.16;
+  const COUNTER_WINDOW_DURATION = 1.6;
+  const MAX_BEGAL_CONCURRENT_ATTACKERS = 1;
+  const BEGAL_ATTACK_GAP_MIN = 0.30;
   const BEGAL_ENEMY_STATS = {
-    celurit: { hp: 18, damage: 15, speed: 68, range: 35, cooldown: 0.48, laneOffset: 0 },
-    golok: { hp: 15, damage: 13, speed: 62, range: 33, cooldown: 0.58, laneOffset: -10 },
-    bat: { hp: 14, damage: 11, speed: 58, range: 33, cooldown: 0.65, laneOffset: 10 },
+    celurit: {
+      hp: 18,
+      damage: 15,
+      speed: 68,
+      range: 35,
+      cooldown: 0.62,
+      windup: 0.30,
+      strike: 0.12,
+      recover: 0.34,
+      telegraphColor: 0xfacc15,
+      laneOffset: 0,
+    },
+    golok: {
+      hp: 15,
+      damage: 13,
+      speed: 62,
+      range: 33,
+      cooldown: 0.72,
+      windup: 0.42,
+      strike: 0.14,
+      recover: 0.45,
+      telegraphColor: 0xfacc15,
+      laneOffset: -10,
+    },
+    bat: {
+      hp: 14,
+      damage: 11,
+      speed: 58,
+      range: 33,
+      cooldown: 0.80,
+      windup: 0.50,
+      strike: 0.15,
+      recover: 0.52,
+      telegraphColor: 0xff4d6d,
+      laneOffset: 10,
+    },
   };
   const BURNING_TIRE_OFFSET_PX = 48;
   const BEDROOM_ASPECT = 1344 / 756;
@@ -233,6 +273,13 @@
     BEGAL_DODGE_CHANCE,
     BEGAL_DODGE_COOLDOWN,
     BEGAL_DODGE_DURATION,
+    PLAYER_DODGE_IFRAME,
+    PERFECT_PARRY_WINDOW,
+    PARRY_STAGGER_DURATION,
+    ATTACK_BUFFER_WINDOW,
+    COUNTER_WINDOW_DURATION,
+    MAX_BEGAL_CONCURRENT_ATTACKERS,
+    BEGAL_ATTACK_GAP_MIN,
     BEGAL_ENEMY_STATS,
     BURNING_TIRE_OFFSET_PX,
     BEDROOM_ASPECT,
@@ -539,9 +586,11 @@
     wearingMask: false,
     cityIntroPopupDone: false,
     cityMaskTutorialDone: false,
+    begalCombatTutorialDone: false,
     lorongOutroDone: false,
     teleportUnlockPopupDone: false,
     soundEnabled: true,
+    easterEggPixelGunner: false,
     devMode: savedDevMode,
     devUnlockAllWeapons: Boolean(savedDevOpts.unlockAllWeapons),
     devMasterTransform: Boolean(savedDevOpts.masterTransform),

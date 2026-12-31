@@ -406,7 +406,7 @@
       }
     },
 
-    checkMeleeHitMonster(reach, dmg, isKnightHit, isUnarmedHuman = false) {
+    checkMeleeHitMonster(reach, dmg, isKnightHit, isUnarmedHuman = false, hitMeta = null) {
       if (this.playerJumpZ > 36) return;
       let closest = null;
       let closestDist = Infinity;
@@ -481,6 +481,9 @@
       }
 
       if (!closest) return;
+      if (hitMeta && hitMeta.isCounter) {
+        this.counterReadyTimer = 0;
+      }
       if (closest.type === 'monster') {
         this.damageMonster(dmg, this.facing, isKnightHit);
       } else if (closest.type === 'extra-monster') {
@@ -489,8 +492,9 @@
         this.damageLorongMonster(dmg, this.facing, isKnightHit, false, isUnarmedHuman);
       } else {
         if (closest.enemy.state === 'dodge') return;
-        if (this.tryBegalDodge(closest.enemy, this.facing, false)) return;
-        this.damageBegal(closest.enemy, dmg, this.facing, isKnightHit);
+        const canEnemyDodge = !closest.enemy.isParryStaggered && !(hitMeta && (hitMeta.isFinisher || hitMeta.isCounter));
+        if (canEnemyDodge && this.tryBegalDodge(closest.enemy, this.facing, false)) return;
+        this.damageBegal(closest.enemy, dmg, this.facing, isKnightHit, false, hitMeta);
       }
     },
 
@@ -767,34 +771,83 @@
       ) {
         return;
       }
+      // Dodge i-frame: hindaran sempurna saat serangan tepat mengenai player
+      if ((this.dashIFrameTimer || 0) > 0) {
+        if (this.perfectDodgeTriggeredThisDash) return;
+        this.perfectDodgeTriggeredThisDash = true;
+        this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, 0.25);
+        this.hitstopTimer = Math.max(this.hitstopTimer || 0, 0.055);
+        this.perfectDodgeSlowTimer = 0.24;
+        this.counterReadyTimer = C.COUNTER_WINDOW_DURATION || 1.6;
+        if (this.restoreOneHumanTeleportCharge) this.restoreOneHumanTeleportCharge();
+        if (this.spawnCombatFlare) {
+          this.spawnCombatFlare(this.player.x, this.playerGroundY - 22, 0x38bdf8, 1.35);
+        }
+        if (this.triggerCombatShake) this.triggerCombatShake(0.004, 90);
+        PG.audio.playSfx('block');
+        appState.actionLabel = 'PERFECT DODGE!';
+        this.showNotice('PERFECT DODGE! Serangan berikutnya CRIT!');
+        if (this.onBegalCombatTutorialEvent) {
+          this.onBegalCombatTutorialEvent('perfect-dodge');
+        }
+        PG.hud.syncHud();
+        return;
+      }
       if (this.isBlocking && this.transformTimer <= 0) {
+        const isPerfectParry = (this.blockElapsed || 0) <= (C.PERFECT_PARRY_WINDOW || 0.22);
+        const pushPx = isPerfectParry ? 22 : 12;
         if (attacker && attacker.sprite && attacker.sprite.visible) {
           const dx = attacker.sprite.x - this.player.x;
           if (Math.abs(dx) > 2) this.facing = dx >= 0 ? 1 : -1;
-          attacker.sprite.x += this.facing * 14;
+          attacker.sprite.x += this.facing * pushPx;
           if (attacker.hurtTimer !== undefined) {
             attacker.state = 'hurt';
-            attacker.hurtTimer = 0.22;
+            attacker.hurtTimer = isPerfectParry ? (C.PARRY_STAGGER_DURATION || 0.85) : 0.24;
+            attacker.isParryStaggered = isPerfectParry;
             attacker.attackPhase = 'none';
+            attacker.attackTimer = 0;
+            attacker.flashTimer = isPerfectParry ? 0.16 : 0.08;
+            if (isPerfectParry && attacker.sprite) attacker.sprite.setTintFill(0xfef08a);
+            if (attacker.telegraphGfx) attacker.telegraphGfx.clear();
           }
         } else if (this.monsterSprite && this.monsterSprite.visible) {
           const dx = this.monsterSprite.x - this.player.x;
           if (Math.abs(dx) > 2) this.facing = dx >= 0 ? 1 : -1;
-          this.monsterSprite.x += this.facing * 14;
+          this.monsterSprite.x += this.facing * pushPx;
         }
-        this.blockImpactTimer = 0.28;
+        this.blockImpactTimer = isPerfectParry ? 0.18 : 0.28;
         if (appState.form === 'knight' && this.knightBlockSprite) {
           this.knightBlockSprite.anims.stop();
           this.knightBlockSprite.setFrame(3);
         } else if (appState.form !== 'knight' && this.humanBlockSprite && this.anims.exists('human-block-impact')) {
           this.humanBlockSprite.play('human-block-impact', true);
         }
+        const contactX = this.player.x + this.facing * 12;
+        const contactY = this.player.y - 22;
         const sparkEmitter = this.facing === 1 ? this.slashSparkRight : this.slashSparkLeft;
         if (sparkEmitter) {
-          sparkEmitter.explode(6, this.player.x + this.facing * 12, this.player.y - 22);
+          sparkEmitter.explode(isPerfectParry ? 12 : 6, contactX, contactY);
+        }
+        if (isPerfectParry) {
+          this.hitstopTimer = Math.max(this.hitstopTimer || 0, 0.075);
+          this.counterReadyTimer = C.COUNTER_WINDOW_DURATION || 1.6;
+          if (this.restoreOneHumanTeleportCharge) this.restoreOneHumanTeleportCharge();
+          if (this.spawnCombatFlare) {
+            this.spawnCombatFlare(contactX, contactY, 0xfacc15, 1.65);
+          }
+          if (this.triggerCombatShake) this.triggerCombatShake(0.0065, 120);
+          this.showNotice('PARRY! Begal sempoyongan — balas serang!');
+          appState.actionLabel = 'PARRY!';
+          if (this.onBegalCombatTutorialEvent) {
+            this.onBegalCombatTutorialEvent('parried');
+          }
+        } else {
+          appState.actionLabel = 'TANGKIS';
+          if (this.onBegalCombatTutorialEvent) {
+            this.onBegalCombatTutorialEvent('blocked');
+          }
         }
         PG.audio.playSfx('block');
-        appState.actionLabel = 'TANGKIS';
         PG.hud.syncHud();
         return;
       }
@@ -1531,9 +1584,80 @@
       });
     },
 
+    drawBegalTelegraphFx(enemy, progress, color, timeSec) {
+      if (!enemy || !enemy.sprite || !enemy.sprite.visible) return;
+      if (!enemy.telegraphGfx) {
+        enemy.telegraphGfx = this.add.graphics();
+      }
+      const g = enemy.telegraphGfx;
+      g.clear();
+      const depthOffset = (enemy.sprite.y - C.ROAD_MIN_Y) * 0.01;
+      g.setDepth(4 + depthOffset + 0.0004);
+      const p = Phaser.Math.Clamp(progress, 0, 1);
+      const fx = enemy.sprite.x + enemy.facing * 12;
+      const fy = enemy.sprite.y - enemy.frameH * enemy.baseScale * 0.72;
+      const pulse = 0.72 + Math.sin(timeSec * 28) * 0.28;
+      const grow = 0.55 + p * 0.75;
+      // Soft concentric elliptical bloom
+      g.fillStyle(color, 0.2 * pulse * (0.4 + p * 0.6));
+      g.fillEllipse(fx, fy, 20 * grow, 16 * grow);
+      g.fillStyle(color, 0.34 * pulse * (0.5 + p * 0.5));
+      g.fillEllipse(fx, fy, 11 * grow, 9 * grow);
+      // Tapered 4-point diamond star flare
+      const rx = (6.5 + p * 7) * (0.85 + pulse * 0.22);
+      const ry = (6.5 + p * 7) * (0.85 + pulse * 0.22);
+      const w = 1.6 + p * 0.8;
+      g.fillStyle(color, 0.88 * pulse);
+      g.fillTriangle(fx - rx, fy, fx, fy - w, fx, fy + w);
+      g.fillTriangle(fx + rx, fy, fx, fy - w, fx, fy + w);
+      g.fillTriangle(fx, fy - ry, fx - w, fy, fx + w, fy);
+      g.fillTriangle(fx, fy + ry, fx - w, fy, fx + w, fy);
+      g.fillStyle(0xffffff, 0.92 * pulse);
+      const ir = rx * 0.48;
+      g.fillTriangle(fx - ir, fy, fx, fy - 0.9, fx, fy + 0.9);
+      g.fillTriangle(fx + ir, fy, fx, fy - 0.9, fx, fy + 0.9);
+      g.fillTriangle(fx, fy - ir, fx - 0.9, fy, fx + 0.9, fy);
+      g.fillTriangle(fx, fy + ir, fx - 0.9, fy, fx + 0.9, fy);
+    },
+
+    spawnCombatFlare(x, y, color = 0xfacc15, sizeMult = 1) {
+      const g = this.add.graphics();
+      g.setDepth(12);
+      const state = { t: 0 };
+      this.tweens.add({
+        targets: state,
+        t: 1,
+        duration: 210,
+        ease: 'Quad.Out',
+        onUpdate: () => {
+          const p = state.t;
+          const a = 1 - p;
+          g.clear();
+          g.lineStyle(1.8 * a + 0.4, color, a * 0.85);
+          g.strokeEllipse(x, y, (8 + p * 28) * sizeMult, (6 + p * 22) * sizeMult);
+          g.fillStyle(color, a * 0.24);
+          g.fillEllipse(x, y, (14 + p * 16) * sizeMult, (11 + p * 13) * sizeMult);
+          const r = (9 + p * 12) * sizeMult * (1 - p * 0.35);
+          const w = 1.9 * a + 0.3;
+          g.fillStyle(color, a * 0.92);
+          g.fillTriangle(x - r, y, x, y - w, x, y + w);
+          g.fillTriangle(x + r, y, x, y - w, x, y + w);
+          g.fillTriangle(x, y - r, x - w, y, x + w, y);
+          g.fillTriangle(x, y + r, x - w, y, x + w, y);
+          g.fillStyle(0xffffff, a * 0.95);
+          const ir = r * 0.5;
+          g.fillTriangle(x - ir, y, x, y - w * 0.5, x, y + w * 0.5);
+          g.fillTriangle(x + ir, y, x, y - w * 0.5, x, y + w * 0.5);
+          g.fillTriangle(x, y - ir, x - w * 0.5, y, x + w * 0.5, y);
+          g.fillTriangle(x, y + ir, x - w * 0.5, y, x + w * 0.5, y);
+        },
+        onComplete: () => g.destroy(),
+      });
+    },
+
     tryBegalDodge(enemy, threatDir, isRanged = false) {
       if (!enemy || !enemy.sprite || !enemy.sprite.visible) return false;
-      if (enemy.state !== 'approach' || enemy.dodgeCooldown > 0) return false;
+      if (enemy.state !== 'approach' || enemy.dodgeCooldown > 0 || enemy.isParryStaggered || enemy.hurtTimer > 0) return false;
       if (Math.random() >= C.BEGAL_DODGE_CHANCE) return false;
 
       const midRoadY = (C.ROAD_MIN_Y + C.ROAD_MAX_Y) * 0.5;
@@ -1550,26 +1674,44 @@
       return true;
     },
 
-    damageBegal(enemy, amount, hitDir, isKnightHit, isHeadshot = false) {
+    damageBegal(enemy, amount, hitDir, isKnightHit, isHeadshot = false, hitMeta = null) {
       if (!enemy || !enemy.sprite || !enemy.sprite.visible || enemy.state === 'death') return;
+      const isFinisher = Boolean(hitMeta && hitMeta.isFinisher);
+      const isCounter = Boolean(hitMeta && hitMeta.isCounter);
+      const extraKb = (hitMeta && hitMeta.extraKnockback) || 0;
       enemy.sprite.setAlpha(1);
       enemy.hp = Math.max(0, enemy.hp - amount);
-      enemy.flashTimer = 0.09;
-      enemy.sprite.setTintFill(0xffffff);
-      enemy.sprite.x += hitDir * (isKnightHit ? 5 : 2.5);
+      enemy.flashTimer = isCounter || isFinisher ? 0.12 : 0.09;
+      enemy.sprite.setTintFill(isCounter ? 0xfef08a : 0xffffff);
+      enemy.sprite.x += hitDir * ((isKnightHit ? 5 : 2.5) + extraKb);
       const topY = enemy.sprite.y - enemy.frameH * enemy.baseScale;
       this.spawnDamageNumber(
         enemy.sprite.x + (Math.random() - 0.5) * 10,
         topY - 4,
         amount,
-        isKnightHit ? '#38bdf8' : '#fde68a',
-        isHeadshot,
+        isCounter ? '#facc15' : isKnightHit ? '#38bdf8' : isFinisher ? '#fb923c' : '#fde68a',
+        isHeadshot || isCounter || isFinisher,
       );
+      if (this.hitstopTimer !== undefined) {
+        this.hitstopTimer = Math.max(
+          this.hitstopTimer || 0,
+          isCounter ? 0.062 : isFinisher ? 0.052 : 0.03,
+        );
+      } else {
+        this.hitstopTimer = isCounter ? 0.062 : isFinisher ? 0.052 : 0.03;
+      }
+      if (this.triggerCombatShake) {
+        if (isCounter) this.triggerCombatShake(0.006, 110);
+        else if (isFinisher) this.triggerCombatShake(0.0045, 90);
+        else this.triggerCombatShake(0.0022, 55);
+      }
       PG.audio.playSfx('monster-hit');
 
       if (enemy.hp <= 0) {
         enemy.state = 'death';
         enemy.attackPhase = 'none';
+        enemy.isParryStaggered = false;
+        if (enemy.telegraphGfx) enemy.telegraphGfx.clear();
         enemy.deathDone = false;
         enemy.deathTimer = 0.65;
         appState.kills += 1;
@@ -1595,9 +1737,12 @@
         return;
       }
 
-      if (enemy.state !== 'attack' && enemy.hurtTimer <= 0) {
+      if (isCounter || isFinisher || (enemy.state !== 'attack' && enemy.hurtTimer <= 0)) {
+        if (enemy.telegraphGfx) enemy.telegraphGfx.clear();
         enemy.state = 'hurt';
-        enemy.hurtTimer = 0.12;
+        enemy.attackPhase = 'none';
+        enemy.isParryStaggered = false;
+        enemy.hurtTimer = isCounter ? 0.34 : isFinisher ? 0.28 : 0.16;
       }
     },
 
@@ -1974,6 +2119,13 @@
       let aliveCount = 0;
       let hasPendingDeath = false;
       let hasStoryBegal = false;
+      this.begalGlobalAttackGap = Math.max(0, (this.begalGlobalAttackGap || 0) - dt);
+      let activeAttackers = 0;
+      for (let k = 0; k < this.begalEnemies.length; k += 1) {
+        const ae = this.begalEnemies[k];
+        if (ae && ae.sprite && ae.sprite.visible && ae.state === 'attack') activeAttackers += 1;
+      }
+      const maxAttackers = C.MAX_BEGAL_CONCURRENT_ATTACKERS || 1;
 
       for (let i = 0; i < this.begalEnemies.length; i += 1) {
         const e = this.begalEnemies[i];
@@ -2078,15 +2230,28 @@
             e.attackCooldown = Math.max(e.attackCooldown, 0.25);
           }
         } else if (e.state === 'hurt') {
+          if (e.telegraphGfx) e.telegraphGfx.clear();
           if (bAnim) playLoop(bAnim.idle);
           e.hurtTimer = Math.max(0, e.hurtTimer - dt);
-          e.sprite.setRotation(-e.facing * 0.14);
-          e.sprite.setScale(e.baseScale * 0.96, e.baseScale * 1.02);
+          if (e.isParryStaggered) {
+            const wobble = Math.sin(timeSec * 22 + e.phase) * 0.14;
+            e.sprite.setRotation(-e.facing * 0.24 + wobble);
+            e.sprite.setScale(e.baseScale * 0.94, e.baseScale * 1.05);
+          } else {
+            e.sprite.setRotation(-e.facing * 0.14);
+            e.sprite.setScale(e.baseScale * 0.96, e.baseScale * 1.02);
+          }
           if (e.hurtTimer <= 0) {
             e.state = 'approach';
+            e.isParryStaggered = false;
             e.sprite.setRotation(0);
           }
         } else if (e.state === 'attack') {
+          const bStats = (C.BEGAL_ENEMY_STATS && C.BEGAL_ENEMY_STATS[e.id]) || {};
+          const windupDur = bStats.windup || 0.34;
+          const strikeDur = bStats.strike || 0.13;
+          const recoverDur = bStats.recover || 0.38;
+          const teleColor = bStats.telegraphColor || 0xfacc15;
           e.sprite.setFlipX(e.facing === 1);
           e.attackTimer = Math.max(0, e.attackTimer - dt);
           if (e.attackPhase === 'windup') {
@@ -2097,9 +2262,12 @@
               e.sprite.setRotation(-e.facing * 0.15);
               e.sprite.setScale(e.baseScale * 1.03, e.baseScale * 0.95);
             }
+            const progress = windupDur > 0 ? 1 - e.attackTimer / windupDur : 1;
+            this.drawBegalTelegraphFx(e, progress, teleColor, timeSec);
             if (e.attackTimer <= 0) {
+              if (e.telegraphGfx) e.telegraphGfx.clear();
               e.attackPhase = 'strike';
-              e.attackTimer = 0.12;
+              e.attackTimer = strikeDur;
               if (
                 !e.attackDealt &&
                 absDx <= e.attackRange + 14 &&
@@ -2113,6 +2281,7 @@
               }
             }
           } else if (e.attackPhase === 'strike') {
+            if (e.telegraphGfx) e.telegraphGfx.clear();
             e.sprite.x += e.facing * 64 * dt;
             if (bAnim && playOnce(bAnim.strike)) {
               e.sprite.setRotation(0);
@@ -2123,38 +2292,53 @@
             }
             if (e.attackTimer <= 0) {
               e.attackPhase = 'recover';
-              e.attackTimer = 0.14;
+              e.attackTimer = recoverDur;
             }
           } else {
+            if (e.telegraphGfx) e.telegraphGfx.clear();
             if (bAnim && playOnce(bAnim.recover)) {
               e.sprite.setRotation(0);
               e.sprite.setScale(e.baseScale);
             } else {
-              e.sprite.setRotation(e.facing * 0.08 * (e.attackTimer / 0.14));
+              e.sprite.setRotation(e.facing * 0.08 * (recoverDur > 0 ? e.attackTimer / recoverDur : 0));
               e.sprite.setScale(e.baseScale);
             }
             if (e.attackTimer <= 0) {
               e.state = 'approach';
               e.attackPhase = 'none';
-              e.attackCooldown = e.baseCooldown + Math.random() * 0.15;
+              e.attackCooldown = e.baseCooldown + Math.random() * 0.18;
+              this.begalGlobalAttackGap = C.BEGAL_ATTACK_GAP_MIN || 0.30;
+              activeAttackers = Math.max(0, activeAttackers - 1);
               e.sprite.setRotation(0);
               if (bAnim) playLoop(bAnim.idle);
             }
           }
         } else {
+          if (e.telegraphGfx) e.telegraphGfx.clear();
           if (absDx > 2) {
             e.facing = dx >= 0 ? 1 : -1;
             // Sprite sheet begal default menghadap kiri -> flip saat menghadap kanan
             e.sprite.setFlipX(e.facing === 1);
           }
-          if (absDx <= e.attackRange && absDy <= C.LANE_HIT_TOLERANCE && e.attackCooldown <= 0) {
+          const bStats = (C.BEGAL_ENEMY_STATS && C.BEGAL_ENEMY_STATS[e.id]) || {};
+          const canStartAttack =
+            activeAttackers < maxAttackers &&
+            (this.begalGlobalAttackGap || 0) <= 0 &&
+            e.attackCooldown <= 0;
+          if (absDx <= e.attackRange && absDy <= C.LANE_HIT_TOLERANCE && canStartAttack) {
+            const windupDur = bStats.windup || 0.34;
             e.state = 'attack';
             e.attackPhase = 'windup';
-            e.attackTimer = 0.15;
+            e.attackTimer = windupDur;
             e.attackDealt = false;
+            activeAttackers += 1;
+            this.drawBegalTelegraphFx(e, 0.05, bStats.telegraphColor || 0xfacc15, timeSec);
             if (bAnim && playOnce(bAnim.windup)) {
               e.sprite.setRotation(0);
               e.sprite.setScale(e.baseScale);
+            }
+            if (this.onBegalCombatTutorialEvent) {
+              this.onBegalCombatTutorialEvent('begal-windup', e);
             }
           } else {
             const targetY = Phaser.Math.Clamp(

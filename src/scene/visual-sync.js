@@ -993,7 +993,7 @@
       if (this.humanJumpSprite) this.humanJumpSprite.setVisible(activeSprite === this.humanJumpSprite);
       if (this.humanJumpUpSprite) this.humanJumpUpSprite.setVisible(activeSprite === this.humanJumpUpSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
-      this.player.setVisible(!activeSprite);
+      this.player.setVisible(Boolean(appState.easterEggPixelGunner) && !activeSprite);
 
       if (!activeSprite) {
         if (this.humanMaskSprite) this.humanMaskSprite.setVisible(false);
