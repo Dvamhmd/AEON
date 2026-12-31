@@ -1253,6 +1253,11 @@
           const e = this.begalEnemies[i];
           if (e.hpBg) e.hpBg.destroy();
           if (e.hpFill) e.hpFill.destroy();
+          if (e.telegraphGfx) {
+            e.telegraphGfx.clear();
+            e.telegraphGfx.destroy();
+            e.telegraphGfx = null;
+          }
           if (e.weaponShadow) {
             e.weaponShadow.destroy();
             e.weaponShadow = null;
@@ -1692,18 +1697,15 @@
         isCounter ? '#facc15' : isKnightHit ? '#38bdf8' : isFinisher ? '#fb923c' : '#fde68a',
         isHeadshot || isCounter || isFinisher,
       );
-      if (this.hitstopTimer !== undefined) {
+      if (isCounter || isFinisher) {
         this.hitstopTimer = Math.max(
           this.hitstopTimer || 0,
-          isCounter ? 0.062 : isFinisher ? 0.052 : 0.03,
+          isCounter ? 0.055 : 0.04,
         );
-      } else {
-        this.hitstopTimer = isCounter ? 0.062 : isFinisher ? 0.052 : 0.03;
       }
       if (this.triggerCombatShake) {
-        if (isCounter) this.triggerCombatShake(0.006, 110);
-        else if (isFinisher) this.triggerCombatShake(0.0045, 90);
-        else this.triggerCombatShake(0.0022, 55);
+        if (isCounter) this.triggerCombatShake(0.006, 100);
+        else if (isFinisher) this.triggerCombatShake(0.0045, 80);
       }
       PG.audio.playSfx('monster-hit');
 
@@ -2322,6 +2324,7 @@
           }
           const bStats = (C.BEGAL_ENEMY_STATS && C.BEGAL_ENEMY_STATS[e.id]) || {};
           const canStartAttack =
+            dt > 0 &&
             activeAttackers < maxAttackers &&
             (this.begalGlobalAttackGap || 0) <= 0 &&
             e.attackCooldown <= 0;

@@ -161,7 +161,11 @@
       this.begalCombatTutorialTimer = 0;
       this.begalCombatTutorialStage = 0;
       this.begalCombatTutorialGapTimer = 0;
+      this.begalCombatTutorialComboHits = 0;
       this.begalTutorialTarget = null;
+      this.combatShakeTimer = 0;
+      this.combatShakeDuration = 0;
+      this.combatShakeAmp = 0;
       this.burningTireSprite = null;
       this.tireSmokeEmitter = null;
       this.tireSmokeWispEmitter = null;
@@ -4768,6 +4772,18 @@
       appState.cityIntroPopupDone = false;
       appState.cityMaskTutorialDone = false;
       appState.begalCombatTutorialDone = false;
+      this.begalCombatTutorialStage = 0;
+      this.begalCombatTutorialGapTimer = 0;
+      this.begalCombatTutorialComboHits = 0;
+      this.hitstopTimer = 0;
+      this.perfectDodgeSlowTimer = 0;
+      this.attackBufferTimer = 0;
+      this.dashIFrameTimer = 0;
+      this.counterReadyTimer = 0;
+      this.blockElapsed = 0;
+      this.humanPunchCombo = 0;
+      this.humanPunchResetTimer = 0;
+      if (this.clearCombatShake) this.clearCombatShake();
       appState.lorongOutroDone = false;
       appState.teleportUnlockPopupDone = false;
       if (this.closeTeleportUnlockPopup) this.closeTeleportUnlockPopup();
@@ -9663,7 +9679,7 @@
           !appState.begalCombatTutorialDone &&
           (this.begalCombatTutorialStep === 'dodge' ||
             this.begalCombatTutorialStep === 'parry' ||
-            this.begalCombatTutorialStep === 'combo'),
+            (this.begalCombatTutorialStep === 'combo' && (this.begalCombatTutorialComboHits || 0) === 0)),
       );
       return lorongFreeze || maskFreeze || begalFreeze;
     }
@@ -10533,10 +10549,42 @@
       }
     }
 
+    clearCombatShake() {
+      this.combatShakeTimer = 0;
+      this.combatShakeDuration = 0;
+      this.combatShakeAmp = 0;
+      if (this.bgLayerEl) this.bgLayerEl.style.transform = '';
+      if (this.game && this.game.canvas) this.game.canvas.style.transform = '';
+    }
+
     triggerCombatShake(intensity = 0.003, duration = 70) {
-      if (this.cameras && this.cameras.main && this.cameras.main.shake) {
-        this.cameras.main.shake(duration, intensity);
+      if (intensity < 0.0035 || this.isPaused) return;
+      const amp = Math.min(2.2, Math.max(1, intensity * 340));
+      const durSec = Math.max(0.05, Math.min(0.14, duration / 1000));
+      this.combatShakeAmp = Math.max(this.combatShakeAmp || 0, amp);
+      this.combatShakeDuration = Math.max(this.combatShakeDuration || 0, durSec);
+      this.combatShakeTimer = Math.max(this.combatShakeTimer || 0, durSec);
+    }
+
+    updateCombatShake(dt) {
+      if (!this.combatShakeTimer || this.combatShakeTimer <= 0 || dt <= 0) {
+        if ((this.bgLayerEl && this.bgLayerEl.style.transform) || (this.game && this.game.canvas && this.game.canvas.style.transform)) {
+          this.clearCombatShake();
+        }
+        return;
       }
+      this.combatShakeTimer = Math.max(0, this.combatShakeTimer - dt);
+      if (this.combatShakeTimer <= 0 || this.combatShakeDuration <= 0) {
+        this.clearCombatShake();
+        return;
+      }
+      const p = this.combatShakeTimer / this.combatShakeDuration;
+      const mag = this.combatShakeAmp * p;
+      const ox = Math.round((Math.random() * 2 - 1) * mag);
+      const oy = Math.round((Math.random() * 2 - 1) * mag * 0.7);
+      const tr = ox === 0 && oy === 0 ? '' : `translate3d(${ox}px, ${oy}px, 0)`;
+      if (this.bgLayerEl) this.bgLayerEl.style.transform = tr;
+      if (this.game && this.game.canvas) this.game.canvas.style.transform = tr;
     }
 
     restoreOneHumanTeleportCharge() {
@@ -10549,11 +10597,36 @@
       }
     }
 
+    isPlayerBusyForBegalTutorial() {
+      return Boolean(
+        !this.isPlaying ||
+          this.isPaused ||
+          this.isPlayerDying ||
+          this.isTeleporting ||
+          this.transformTimer > 0 ||
+          this.isDashing ||
+          this.isHumanThrowing ||
+          this.isHumanPickingUp ||
+          this.isDrinking ||
+          this.isMaskEquipAnim ||
+          this.playerJumpZ > 0.5 ||
+          this.humanPistolPhase === 'drawing' ||
+          this.humanPistolPhase === 'holstering' ||
+          this.humanKnifePhase === 'drawing' ||
+          this.humanKnifePhase === 'sheathing' ||
+          this.knightSwordPhase === 'summoning' ||
+          this.knightSwordPhase === 'sheathing' ||
+          (this.isPlayerControlLocked && this.isPlayerControlLocked()),
+      );
+    }
+
     stopBegalCombatTutorial() {
       this.begalCombatTutorialActive = false;
       this.begalCombatTutorialStep = null;
       this.begalCombatTutorialTimer = 0;
+      this.begalCombatTutorialComboHits = 0;
       this.begalTutorialTarget = null;
+      if (this.clearCombatShake) this.clearCombatShake();
       if (
         !this.humanTeleportTutorialActive &&
         !this.humanMeleeTutorialActive &&
@@ -10596,8 +10669,9 @@
           descEl.textContent = 'Tekan Alt tepat saat senjata berkilat untuk PARRY & stagger';
         }
       } else if (step === 'combo') {
+        const hits = this.begalCombatTutorialComboHits || 0;
         el.classList.add('is-attack');
-        if (keyEl) keyEl.textContent = 'KLIK KIRI ×3';
+        if (keyEl) keyEl.textContent = `KLIK KIRI (${Math.min(3, hits)}/3)`;
         if (tagEl) tagEl.textContent = 'COMBO FINISHER';
         if (descEl) {
           descEl.textContent = 'Serang 3× beruntun (buffer aktif) — hit ke-3 memberi knockback';
@@ -10633,12 +10707,15 @@
       if (evt === 'begal-windup' && !this.begalCombatTutorialActive) {
         const stage = this.begalCombatTutorialStage || 0;
         if (this.begalCombatTutorialGapTimer > 0) return;
+        if (this.isPlayerBusyForBegalTutorial()) return;
         const target = meta || null;
         if (stage === 0) {
           this.begalCombatTutorialActive = true;
           this.begalCombatTutorialStep = 'dodge';
           this.begalTutorialTarget = target;
           this.stopPlayerMotionAndActions();
+          this.dashCooldown = 0;
+          if (this.clearCombatShake) this.clearCombatShake();
           this.renderBegalCombatTutorial('dodge');
           this.syncHumanTutorialDim();
         } else if (stage === 1) {
@@ -10646,6 +10723,10 @@
           this.begalCombatTutorialStep = 'parry';
           this.begalTutorialTarget = target;
           this.stopPlayerMotionAndActions();
+          appState.keyBlock = false;
+          this.isBlocking = false;
+          this.blockImpactTimer = 0;
+          if (this.clearCombatShake) this.clearCombatShake();
           this.renderBegalCombatTutorial('parry');
           this.syncHumanTutorialDim();
         }
@@ -10653,6 +10734,11 @@
       }
 
       if (evt === 'dodged' && this.begalCombatTutorialActive && this.begalCombatTutorialStep === 'dodge') {
+        const target = this.begalTutorialTarget;
+        if (target && target.state === 'attack' && target.attackPhase === 'windup') {
+          target.attackTimer = Math.min(target.attackTimer, 0.14);
+        }
+        this.dashIFrameTimer = Math.max(this.dashIFrameTimer || 0, 0.30);
         this.begalCombatTutorialStage = 1;
         this.begalCombatTutorialGapTimer = 1.6;
         this.stopBegalCombatTutorial();
@@ -10664,6 +10750,27 @@
         this.begalCombatTutorialActive &&
         this.begalCombatTutorialStep === 'parry'
       ) {
+        const target = this.begalTutorialTarget;
+        if (target && target.state === 'attack' && target.attackPhase === 'windup') {
+          target.attackTimer = Math.min(target.attackTimer, 0.14);
+        }
+        if (evt === 'block') {
+          this.isBlocking = true;
+          this.blockElapsed = 0;
+          if (appState.form === 'knight' && this.knightBlockSprite) {
+            if (this.anims.exists('knight-block-start')) {
+              this.knightBlockSprite.play('knight-block-start', true);
+            } else {
+              this.knightBlockSprite.setFrame(3);
+            }
+          } else if (appState.form !== 'knight' && this.humanBlockSprite) {
+            if (this.anims.exists('human-block-start')) {
+              this.humanBlockSprite.play('human-block-start', true);
+            } else {
+              this.humanBlockSprite.setFrame(1);
+            }
+          }
+        }
         this.begalCombatTutorialStage = 2;
         this.begalCombatTutorialGapTimer = 0.85;
         this.stopBegalCombatTutorial();
@@ -10675,6 +10782,12 @@
         this.begalCombatTutorialActive &&
         this.begalCombatTutorialStep === 'combo'
       ) {
+        this.begalCombatTutorialComboHits = (this.begalCombatTutorialComboHits || 0) + 1;
+        if (this.begalCombatTutorialComboHits < 3) {
+          this.renderBegalCombatTutorial('combo');
+          this.syncHumanTutorialDim();
+          return;
+        }
         appState.begalCombatTutorialDone = true;
         this.begalCombatTutorialStage = 3;
         this.begalCombatTutorialStep = 'done';
@@ -10710,11 +10823,7 @@
         !this.humanMeleeTutorialActive &&
         (this.begalCombatTutorialStage || 0) === 2 &&
         this.begalCombatTutorialGapTimer <= 0 &&
-        this.isPlaying &&
-        !this.isPaused &&
-        !this.isPlayerDying &&
-        !(PG.cutscene && PG.cutscene.isActive()) &&
-        !(PG.dialogue && PG.dialogue.isActive())
+        !this.isPlayerBusyForBegalTutorial()
       ) {
         const aliveTarget = (this.begalEnemies || []).find(
           (e) => e && e.sprite && e.sprite.visible && e.state !== 'death',
@@ -10722,8 +10831,15 @@
         if (aliveTarget) {
           this.begalCombatTutorialActive = true;
           this.begalCombatTutorialStep = 'combo';
+          this.begalCombatTutorialComboHits = 0;
           this.begalTutorialTarget = aliveTarget;
           this.stopPlayerMotionAndActions();
+          appState.keyBlock = false;
+          this.isBlocking = false;
+          this.blockImpactTimer = 0;
+          this.fireCooldown = 0;
+          this.attackBufferTimer = 0;
+          if (this.clearCombatShake) this.clearCombatShake();
           this.renderBegalCombatTutorial('combo');
           this.syncHumanTutorialDim();
         }
@@ -14076,14 +14192,18 @@
     }
 
     update(time, delta) {
-      if (this.isPaused) return;
+      if (this.isPaused) {
+        if (this.clearCombatShake) this.clearCombatShake();
+        return;
+      }
       const rawDt = Math.min(delta / 1000, 0.05);
       const dt = rawDt;
       const tutFreeze = this.isHumanTutorialFreezeActive();
+      this.updateCombatShake(tutFreeze ? 0 : rawDt);
       let worldDt = tutFreeze ? 0 : dt;
       if (!tutFreeze && this.hitstopTimer > 0) {
         this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
-        worldDt = 0;
+        worldDt = dt * 0.22;
       } else if (!tutFreeze && this.perfectDodgeSlowTimer > 0) {
         this.perfectDodgeSlowTimer = Math.max(0, this.perfectDodgeSlowTimer - rawDt);
         worldDt = dt * 0.42;
@@ -14296,8 +14416,8 @@
             this.syncUstadBubble(0);
           }
         } else {
-          this.updateMonster(dt);
-          this.updateBegalEnemies(dt, timeSec);
+          this.updateMonster(0);
+          this.updateBegalEnemies(0, timeSec);
           if (!this.cityIntroPopupOpen && !this.isExitingKompleks && !this.isExitingCity) {
             this.updateMotorcycle(dt, timeSec);
           }
@@ -14443,9 +14563,9 @@
             this.updateUstadWalk(dt);
           }
         } else {
-          this.updateMonster(dt);
-          this.updateBegalEnemies(dt, timeSec);
-          this.updateMotorcycle(dt, timeSec);
+          this.updateMonster(worldDt);
+          this.updateBegalEnemies(worldDt, timeSec);
+          this.updateMotorcycle(worldDt, timeSec);
           this.syncCityReturnPrompt();
         }
         if (PG.skipHold && PG.skipHold.sync) PG.skipHold.sync();

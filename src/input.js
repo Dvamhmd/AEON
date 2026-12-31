@@ -376,6 +376,20 @@ window.addEventListener('keydown', (event) => {
       }
       return;
     }
+    if (code === 'KeyW' || key === 'w' || code === 'ArrowUp' || key === 'arrowup') {
+      if (PG.activeScene.isTutorialActionAllowed('dodge')) {
+        appState.keyUp = true;
+      }
+      event.preventDefault();
+      return;
+    }
+    if (code === 'KeyS' || key === 's' || code === 'ArrowDown' || key === 'arrowdown') {
+      if (PG.activeScene.isTutorialActionAllowed('dodge')) {
+        appState.keyDown = true;
+      }
+      event.preventDefault();
+      return;
+    }
     if (!event.repeat && (code === 'KeyQ' || key === 'q')) {
       if (PG.activeScene.isTutorialActionAllowed('dodge') && PG.activeScene.startDash) {
         const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
@@ -416,12 +430,12 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+      event.preventDefault();
       if (PG.activeScene.isTutorialActionAllowed('block')) {
         appState.keyBlock = true;
-        if (PG.activeScene.onBegalCombatTutorialEvent) {
+        if (!event.repeat && PG.activeScene.onBegalCombatTutorialEvent) {
           PG.activeScene.onBegalCombatTutorialEvent('block');
         }
-        event.preventDefault();
       }
       return;
     }
