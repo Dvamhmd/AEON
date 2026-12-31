@@ -175,7 +175,7 @@
       this.updateScrollingBackground();
     },
 
-    syncParallaxTiles(bandEl, tiles, offsetPx, tileW, safeW, tileClass) {
+    syncParallaxTiles(bandEl, tiles, offsetPx, tileW, safeW, tileClass, allowFlip = true) {
       const neededTiles = Math.ceil(safeW / tileW) + 2;
       while (tiles.length < neededTiles) {
         const tile = document.createElement('div');
@@ -193,7 +193,7 @@
         }
         const tileIdx = firstTileIdx + i;
         const x = tileIdx * tileW - offsetPx;
-        const isFlipped = (((tileIdx % 2) + 2) % 2) === 1;
+        const isFlipped = allowFlip && (((tileIdx % 2) + 2) % 2) === 1;
         tile.style.display = 'block';
         tile.style.width = `${tileW + 1}px`;
         tile.style.transform = isFlipped
@@ -282,13 +282,17 @@
       const roadOffset = worldLeftCss;
       const tileChanged = this.lastBgTileW !== tileW;
 
-      if (tileChanged || this.lastBgCityOffset !== cityOffset) {
+      const allowFlip = Boolean(PG.state && PG.state.location === 'desert');
+      const flipChanged = this.lastBgAllowFlip !== allowFlip;
+      this.lastBgAllowFlip = allowFlip;
+
+      if (tileChanged || flipChanged || this.lastBgCityOffset !== cityOffset) {
         this.lastBgCityOffset = cityOffset;
-        this.syncParallaxTiles(this.bgCityBandEl, this.bgCityTiles, cityOffset, tileW, safeW, 'bg-tile--city');
+        this.syncParallaxTiles(this.bgCityBandEl, this.bgCityTiles, cityOffset, tileW, safeW, 'bg-tile--city', allowFlip);
       }
-      if (tileChanged || this.lastBgRoadOffset !== roadOffset) {
+      if (tileChanged || flipChanged || this.lastBgRoadOffset !== roadOffset) {
         this.lastBgRoadOffset = roadOffset;
-        this.syncParallaxTiles(this.bgRoadBandEl, this.bgRoadTiles, roadOffset, tileW, safeW, 'bg-tile--road');
+        this.syncParallaxTiles(this.bgRoadBandEl, this.bgRoadTiles, roadOffset, tileW, safeW, 'bg-tile--road', allowFlip);
       }
       this.lastBgTileW = tileW;
     },
