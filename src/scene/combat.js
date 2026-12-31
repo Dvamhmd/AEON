@@ -4146,6 +4146,7 @@
         if (isHuman && toZ >= 6) {
           this.humanJumpActive = false;
           this.humanJumpDir = 0;
+          this.humanJumpIsVertical = false;
           this.humanJumpTakeoffSpeed = 0;
           this.humanJumpLandingTimer = 0;
           this.humanJumpLandingElapsed = 0;

@@ -14,8 +14,8 @@
   const LANE_HIT_TOLERANCE = 16;
   const BULLET_LANE_HIT_TOLERANCE = 4;
   const Y_SPEED_RATIO = 0.72;
-  const GRAVITY_Y = 740;
-  const JUMP_VELOCITY = -275;
+  const GRAVITY_Y = 660;
+  const JUMP_VELOCITY = -212;
   const BULLET_SPEED = 360;
   const PISTOL_MAX_AMMO = 12;
   const FIRE_COOLDOWN = 0.18;

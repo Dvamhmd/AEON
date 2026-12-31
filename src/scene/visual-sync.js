@@ -65,6 +65,9 @@
       if (this.humanFallSprite && this.humanFallSprite.visible) {
         return this.humanFallSprite;
       }
+      if (this.humanJumpUpSprite && this.humanJumpUpSprite.visible) {
+        return this.humanJumpUpSprite;
+      }
       if (this.humanJumpSprite && this.humanJumpSprite.visible) {
         return this.humanJumpSprite;
       }
@@ -317,7 +320,7 @@
         !this.isBlocking &&
         Boolean(this.humanFallSprite) &&
         Boolean(this.humanFallActive || this.humanFallLandingTimer > 0);
-      const useHumanJumpSheet =
+      const wantsHumanJumpSheet =
         !isKnight &&
         !useHumanDeathSheet &&
         !useHumanTransformSheet &&
@@ -330,8 +333,15 @@
         !this.isPunching &&
         !(this.shootAnimTimer > 0) &&
         !this.isPistolAiming &&
-        Boolean(this.humanJumpSprite) &&
         Boolean(this.humanJumpActive || this.humanJumpLandingTimer > 0);
+      const useHumanJumpUpSheet =
+        wantsHumanJumpSheet &&
+        Boolean(this.humanJumpIsVertical) &&
+        Boolean(this.humanJumpUpSprite);
+      const useHumanJumpSheet =
+        wantsHumanJumpSheet &&
+        !useHumanJumpUpSheet &&
+        Boolean(this.humanJumpSprite);
       const useHumanDashSheet =
         !isKnight &&
         !useHumanDeathSheet &&
@@ -531,6 +541,8 @@
                   ? this.humanThrowSprite
                 : useHumanFallSheet
                   ? this.humanFallSprite
+                  : useHumanJumpUpSheet
+                    ? this.humanJumpUpSprite
                   : useHumanJumpSheet
                     ? this.humanJumpSprite
                   : useHumanDashSheet
@@ -601,6 +613,7 @@
         if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
         if (this.humanFallSprite) this.humanFallSprite.setVisible(false);
         if (this.humanJumpSprite) this.humanJumpSprite.setVisible(false);
+        if (this.humanJumpUpSprite) this.humanJumpUpSprite.setVisible(false);
         if (this.hideHumanThrowHeldDagger) this.hideHumanThrowHeldDagger();
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
         if (hidePlayerInLorongFocus && this.playerShadow) this.playerShadow.setVisible(false);
@@ -670,6 +683,7 @@
       if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
       if (this.humanFallSprite) this.humanFallSprite.setVisible(activeSprite === this.humanFallSprite);
       if (this.humanJumpSprite) this.humanJumpSprite.setVisible(activeSprite === this.humanJumpSprite);
+      if (this.humanJumpUpSprite) this.humanJumpUpSprite.setVisible(activeSprite === this.humanJumpUpSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
 
@@ -700,6 +714,7 @@
         activeSprite === this.humanPickupSprite ||
         activeSprite === this.humanFallSprite ||
         activeSprite === this.humanJumpSprite ||
+        activeSprite === this.humanJumpUpSprite ||
         activeSprite === this.humanDeathSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
@@ -820,7 +835,7 @@
             }
           }
           activeSprite.setFrame(fallFrame);
-        } else if (useHumanJumpSheet) {
+        } else if (useHumanJumpUpSheet || useHumanJumpSheet) {
           this.humanRunPhase = 'idle';
           if (this.humanRunSprite) {
             this.humanRunSprite.anims.stop();
@@ -834,30 +849,70 @@
           if (this.humanJumpActive) {
             const elapsed = this.humanJumpElapsed || 0;
             const vz = this.playerJumpVz || 0;
-            if (elapsed < 0.055) {
+            const takeoffVz = Math.max(120, Math.abs(C.JUMP_VELOCITY || 212));
+            const vzNorm = Phaser.Math.Clamp(vz / takeoffVz, -1.6, 1.2);
+            const isDirectional = useHumanJumpSheet;
+            if (elapsed < 0.068) {
               jumpFrame = 1;
-              const squash = 1 - elapsed / 0.055;
-              scaleX = baseScale * (1 + 0.03 * squash);
-              scaleY = baseScale * (1 - 0.04 * squash);
-            } else if (vz > 140) {
+              const t = Phaser.Math.Clamp(elapsed / 0.068, 0, 1);
+              const squash = Math.sin(t * Math.PI);
+              const release = 1 - t * t;
+              scaleX = baseScale * (1 + 0.055 * squash);
+              scaleY = baseScale * (1 - 0.07 * squash);
+              offsetY = 1.8 * release;
+            } else if (vzNorm > 0.48) {
               jumpFrame = 2;
-            } else if (vz > 25) {
+              const t = Phaser.Math.Clamp((vzNorm - 0.48) / 0.52, 0, 1);
+              const stretch = t * t * (3 - 2 * t);
+              scaleX = baseScale * (1 - 0.045 * stretch);
+              scaleY = baseScale * (1 + 0.065 * stretch);
+              if (isDirectional) {
+                angle = this.facing * 3.8 * stretch;
+              }
+            } else if (vzNorm > 0.14) {
               jumpFrame = 3;
-            } else if (vz >= -90) {
+              const t = Phaser.Math.Clamp((vzNorm - 0.14) / 0.34, 0, 1);
+              const ease = t * t * (3 - 2 * t);
+              scaleX = baseScale * (1 - 0.02 * ease);
+              scaleY = baseScale * (1 + 0.028 * ease);
+              if (isDirectional) {
+                angle = this.facing * 2.4 * ease;
+              }
+            } else if (vzNorm >= -0.28) {
               jumpFrame = 4;
+              const apexT = Phaser.Math.Clamp((vzNorm + 0.28) / 0.42, 0, 1);
+              const apexWave = Math.sin(apexT * Math.PI);
+              scaleX = baseScale * (1 + 0.022 * apexWave);
+              scaleY = baseScale * (1 - 0.024 * apexWave);
+              if (isDirectional) {
+                angle = this.facing * 0.9 * (apexT - 0.5) * 2;
+              }
             } else {
               jumpFrame = 5;
+              const fallT = Phaser.Math.Clamp((-vzNorm - 0.28) / 0.95, 0, 1);
+              const stretch = fallT * (2 - fallT);
+              scaleX = baseScale * (1 - 0.032 * stretch);
+              scaleY = baseScale * (1 + 0.048 * stretch);
+              if (isDirectional) {
+                angle = this.facing * -2.2 * stretch;
+              }
             }
           } else {
-            const dur = Math.max(0.01, this.humanJumpLandingDuration || 0.24);
+            const dur = Math.max(0.01, this.humanJumpLandingDuration || 0.28);
             const p = Phaser.Math.Clamp((this.humanJumpLandingElapsed || 0) / dur, 0, 1);
-            if (p < 0.56) {
+            if (p < 0.52) {
               jumpFrame = 6;
-              const impact = 1 - p / 0.56;
-              scaleX = baseScale * (1 + 0.035 * impact);
-              scaleY = baseScale * (1 - 0.045 * impact);
+              const q = Phaser.Math.Clamp(p / 0.52, 0, 1);
+              const impact = Math.sin(Math.pow(q, 0.72) * Math.PI);
+              scaleX = baseScale * (1 + 0.065 * impact);
+              scaleY = baseScale * (1 - 0.085 * impact);
+              offsetY = 0.9 * impact;
             } else {
               jumpFrame = 7;
+              const r = Phaser.Math.Clamp((p - 0.52) / 0.48, 0, 1);
+              const rebound = Math.sin(r * Math.PI) * (1 - r * 0.35);
+              scaleX = baseScale * (1 - 0.018 * rebound);
+              scaleY = baseScale * (1 + 0.026 * rebound);
             }
           }
           activeSprite.setFrame(jumpFrame);

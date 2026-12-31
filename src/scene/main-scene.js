@@ -41,6 +41,7 @@
       this.humanJumpActive = false;
       this.humanJumpElapsed = 0;
       this.humanJumpDir = 0;
+      this.humanJumpIsVertical = false;
       this.humanJumpTakeoffSpeed = 0;
       this.humanJumpLandingTimer = 0;
       this.humanJumpLandingElapsed = 0;
@@ -185,10 +186,11 @@
       this.humanJumpActive = false;
       this.humanJumpElapsed = 0;
       this.humanJumpDir = 0;
+      this.humanJumpIsVertical = false;
       this.humanJumpTakeoffSpeed = 0;
       this.humanJumpLandingTimer = 0;
       this.humanJumpLandingElapsed = 0;
-      this.humanJumpLandingDuration = 0.24;
+      this.humanJumpLandingDuration = 0.28;
       this.humanTeleportTutorialActive = false;
       this.humanTeleportTutorialStep = null;
       this.humanTeleportTutorialTimer = 0;
@@ -799,6 +801,36 @@
             attachHumanJump();
           };
           jumpImg.src = S.HUMAN_JUMP_SHEET_DATA_URI;
+        }
+      }
+
+      // Sprite sheet lompat lurus ke atas human / Space only tanpa A/D (8 frame 80x112, transparan asli, hadap default kiri, kaki terkunci y=110)
+      this.humanJumpUpSprite = null;
+      if (S.HUMAN_JUMP_UP_SHEET_DATA_URI) {
+        const attachHumanJumpUp = () => {
+          if (this.humanJumpUpSprite || !this.textures.exists('human_jump_up')) return;
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_jump_up', 0);
+          spr.setOrigin(0.5, S.HUMAN_JUMP_UP_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === 1);
+          spr.setVisible(false);
+          this.humanJumpUpSprite = spr;
+        };
+        if (this.textures.exists('human_jump_up')) {
+          attachHumanJumpUp();
+        } else {
+          const jumpUpImg = new Image();
+          jumpUpImg.onload = () => {
+            if (!this.textures.exists('human_jump_up')) {
+              this.textures.addSpriteSheet('human_jump_up', jumpUpImg, {
+                frameWidth: S.HUMAN_JUMP_UP_FRAME_W,
+                frameHeight: S.HUMAN_JUMP_UP_FRAME_H,
+              });
+            }
+            attachHumanJumpUp();
+          };
+          jumpUpImg.src = S.HUMAN_JUMP_UP_SHEET_DATA_URI;
         }
       }
 
@@ -4235,6 +4267,7 @@
       this.humanJumpActive = false;
       this.humanJumpElapsed = 0;
       this.humanJumpDir = 0;
+      this.humanJumpIsVertical = false;
       this.humanJumpTakeoffSpeed = 0;
       this.humanJumpLandingTimer = 0;
       this.humanJumpLandingElapsed = 0;
@@ -13363,6 +13396,7 @@
             const steerDir = moveX < 0 ? -1 : 1;
             const airSpeed = Math.max(isRunning ? 175 : 132, this.humanJumpTakeoffSpeed || 0);
             this.humanJumpDir = steerDir;
+            this.humanJumpIsVertical = false;
             this.humanJumpTakeoffSpeed = airSpeed;
             const airTargetVx = steerDir * airSpeed;
             const airAccel = 1650 * dt;
@@ -13674,6 +13708,7 @@
           this.humanJumpActive = true;
           this.humanJumpElapsed = 0;
           this.humanJumpDir = jumpDir;
+          this.humanJumpIsVertical = jumpDir === 0;
           this.humanJumpTakeoffSpeed = jumpDir !== 0 ? (isRunning ? 175 : 132) : 0;
           this.humanJumpLandingTimer = 0;
           this.humanJumpLandingElapsed = 0;
@@ -13687,9 +13722,6 @@
           }
         }
         PG.audio.playSfx('jump');
-      } else if (!jumpDown && this.playerJumpVz > 105) {
-        // Lompat pendek jika tombol dilepas cepat
-        this.playerJumpVz *= 0.65;
       }
 
       if (this.humanJumpLandingTimer > 0) {
@@ -13707,11 +13739,16 @@
         ) {
           this.humanJumpLandingTimer = 0;
           this.humanJumpLandingElapsed = 0;
+          this.humanJumpIsVertical = false;
+        }
+        if (this.humanJumpLandingTimer <= 0) {
+          this.humanJumpIsVertical = false;
         }
       }
       if (this.humanJumpActive && (appState.form === 'knight' || this.isDashing || this.isBlocking)) {
         this.humanJumpActive = false;
         this.humanJumpDir = 0;
+        this.humanJumpIsVertical = false;
         this.humanJumpTakeoffSpeed = 0;
       }
       if (this.humanFallLandingTimer > 0) {
@@ -13739,6 +13776,17 @@
           const ease = 1 - hangFrac;
           jumpGrav = C.GRAVITY_Y * (0.16 + 0.84 * ease * ease);
           this.humanTeleportHangTimer = Math.max(0, this.humanTeleportHangTimer - dt);
+        } else {
+          const takeoffVz = Math.max(120, Math.abs(C.JUMP_VELOCITY || 212));
+          const vzNorm = this.playerJumpVz / takeoffVz;
+          if (!jumpDown && this.playerJumpVz > 35) {
+            // Variasi tinggi lompatan halus tanpa patah (pengganti cut *= 0.65 per frame)
+            jumpGrav *= 1.55;
+          } else if (Math.abs(vzNorm) < 0.28) {
+            // Hang-time ringan di puncak agar transisi naik -> turun terasa fluid
+            const apexW = 1 - Math.abs(vzNorm) / 0.28;
+            jumpGrav *= 1 - 0.14 * apexW * apexW;
+          }
         }
         this.playerJumpVz -= jumpGrav * dt;
         this.playerJumpZ += this.playerJumpVz * dt;
@@ -13762,7 +13810,7 @@
           this.playerJumpVz = 0;
           this.humanTeleportHangTimer = 0;
           if (appState.form !== 'knight' && this.humanJumpActive) {
-            this.humanJumpLandingDuration = 0.24;
+            this.humanJumpLandingDuration = 0.28;
             this.humanJumpLandingTimer = this.humanJumpLandingDuration;
             this.humanJumpLandingElapsed = 0;
             this.humanJumpActive = false;
@@ -13784,7 +13832,7 @@
         this.humanJumpActive = false;
         this.humanJumpDir = 0;
         this.humanJumpTakeoffSpeed = 0;
-        this.humanJumpLandingDuration = 0.24;
+        this.humanJumpLandingDuration = 0.28;
         this.humanJumpLandingTimer = this.humanJumpLandingDuration;
         this.humanJumpLandingElapsed = 0;
       } else if (this.humanFallActive && this.playerJumpZ <= 0.5) {

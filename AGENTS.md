@@ -202,6 +202,16 @@ Use this exact mapping whenever referencing areas/scenes in prompts or edits (do
   - Hide the card when locked (pause, cutscene, dialogue, player death, leaving the area) and clean up in reset/exit handlers.
   - Always reuse `ensureHumanTeleportTutorialEl()` so only one tutorial card can ever appear at a time.
 
+## 17. Anti-Blank-Screen Rule for Large JS Files (Mandatory)
+`src/scene/main-scene.js` is very large (~588 KB / 14,000+ lines). Multi-edit calls via `edit_file` on very large files have silently dropped unrelated chunks around the ~512 KB byte boundary (e.g., lines inside `spawnBurningTireAt` / `updateMotorcycle`), leaving an unclosed `{` / `SyntaxError` that breaks the entire `PixelGunnerScene` script and produces a **blank screen**.
+
+After **every** edit to `src/scene/main-scene.js` (or any JS file > 200 KB), ALWAYS:
+1. Prefer a targeted Node.js patch script (read → exact string replace → write `LF`) over large multi-`Edits` `edit_file` calls when changing multiple distant regions in `src/scene/main-scene.js`.
+2. Run `node --check src/scene/main-scene.js` (and every modified `.js` file) and **verify `$LASTEXITCODE === 0`** explicitly — note that `edit_file` itself does NOT check JS syntax, and batched PowerShell commands can hide failures if not checked carefully.
+3. Run `git diff -U0 -- src/scene/main-scene.js` (or `git diff --stat`) and confirm there are **zero unexpected deleted hunks** (no unrelated lines removed anywhere in the file). If any unrelated lines were dropped, restore them from `HEAD` immediately before finishing.
+4. Keep all JS/HTML files `LF` (`CRLF: 0`).
+
+
 
 
 
