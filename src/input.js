@@ -664,6 +664,7 @@ window.addEventListener('keydown', (event) => {
       !PG.activeScene.inBedroom &&
       !PG.activeScene.inKompleks &&
       !PG.activeScene.inLorong &&
+      !PG.activeScene.inTrainingArena &&
       PG.activeScene.tryReturnCityToKompleks &&
       PG.activeScene.tryReturnCityToKompleks()
     ) {

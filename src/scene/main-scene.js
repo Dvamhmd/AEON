@@ -13128,6 +13128,8 @@
       return Boolean(
         !this.inBedroom &&
           !this.inKompleks &&
+          !this.inLorong &&
+          !this.inTrainingArena &&
           appState.location === 'city' &&
           this.isPlaying &&
           !this.isPaused &&
@@ -14868,7 +14870,7 @@
         } else {
           this.updateMonster(0);
           this.updateBegalEnemies(0, timeSec);
-          if (!this.cityIntroPopupOpen && !this.isExitingKompleks && !this.isExitingCity) {
+          if (!this.inTrainingArena && !this.cityIntroPopupOpen && !this.isExitingKompleks && !this.isExitingCity) {
             this.updateMotorcycle(dt, timeSec);
           }
           this.syncCityReturnPrompt();
