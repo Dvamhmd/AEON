@@ -658,6 +658,41 @@
         );
       }
 
+      // Sprite sheet peralihan Manusia bermasker -> Knight (10 frame aura merah/baris, hadap default kiri)
+      this.humanTransformMaskIdleSprite = null;
+      this.humanTransformMaskWalkSprite = null;
+      this.humanTransformMaskRunSprite = null;
+      if (S.HUMAN_TRANSFORM_MASK_IDLE_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'human_transform_mask_idle',
+          'humanTransformMaskIdleSprite',
+          S.HUMAN_TRANSFORM_MASK_IDLE_SHEET_DATA_URI,
+          S.HUMAN_TRANSFORM_IDLE_FRAME_W,
+          S.HUMAN_TRANSFORM_IDLE_FRAME_H,
+          S.HUMAN_TRANSFORM_IDLE_ORIGIN_Y,
+        );
+      }
+      if (S.HUMAN_TRANSFORM_MASK_WALK_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'human_transform_mask_walk',
+          'humanTransformMaskWalkSprite',
+          S.HUMAN_TRANSFORM_MASK_WALK_SHEET_DATA_URI,
+          S.HUMAN_TRANSFORM_WALK_FRAME_W,
+          S.HUMAN_TRANSFORM_WALK_FRAME_H,
+          S.HUMAN_TRANSFORM_WALK_ORIGIN_Y,
+        );
+      }
+      if (S.HUMAN_TRANSFORM_MASK_RUN_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'human_transform_mask_run',
+          'humanTransformMaskRunSprite',
+          S.HUMAN_TRANSFORM_MASK_RUN_SHEET_DATA_URI,
+          S.HUMAN_TRANSFORM_RUN_FRAME_W,
+          S.HUMAN_TRANSFORM_RUN_FRAME_H,
+          S.HUMAN_TRANSFORM_RUN_ORIGIN_Y,
+        );
+      }
+
       // Sprite sheet animasi minum air dari galon (11 frame 68x104, hadap default kiri)
       this.humanDrinkSprite = null;
       if (S.HUMAN_DRINK_SHEET_DATA_URI) {
@@ -967,6 +1002,41 @@
           'knight_detransform_run',
           'knightDetransformRunSprite',
           S.KNIGHT_DETRANSFORM_RUN_SHEET_DATA_URI,
+          S.KNIGHT_DETRANSFORM_RUN_FRAME_W,
+          S.KNIGHT_DETRANSFORM_RUN_FRAME_H,
+          S.KNIGHT_DETRANSFORM_RUN_ORIGIN_Y,
+        );
+      }
+
+      // Sprite sheet peralihan Knight -> Manusia bermasker (20 frame/baris: diam, jalan, lari; hadap default kiri)
+      this.knightDetransformMaskIdleSprite = null;
+      this.knightDetransformMaskWalkSprite = null;
+      this.knightDetransformMaskRunSprite = null;
+      if (S.KNIGHT_DETRANSFORM_MASK_IDLE_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'knight_detransform_mask_idle',
+          'knightDetransformMaskIdleSprite',
+          S.KNIGHT_DETRANSFORM_MASK_IDLE_SHEET_DATA_URI,
+          S.KNIGHT_DETRANSFORM_IDLE_FRAME_W,
+          S.KNIGHT_DETRANSFORM_IDLE_FRAME_H,
+          S.KNIGHT_DETRANSFORM_IDLE_ORIGIN_Y,
+        );
+      }
+      if (S.KNIGHT_DETRANSFORM_MASK_WALK_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'knight_detransform_mask_walk',
+          'knightDetransformMaskWalkSprite',
+          S.KNIGHT_DETRANSFORM_MASK_WALK_SHEET_DATA_URI,
+          S.KNIGHT_DETRANSFORM_WALK_FRAME_W,
+          S.KNIGHT_DETRANSFORM_WALK_FRAME_H,
+          S.KNIGHT_DETRANSFORM_WALK_ORIGIN_Y,
+        );
+      }
+      if (S.KNIGHT_DETRANSFORM_MASK_RUN_SHEET_DATA_URI) {
+        loadTransformSheet(
+          'knight_detransform_mask_run',
+          'knightDetransformMaskRunSprite',
+          S.KNIGHT_DETRANSFORM_MASK_RUN_SHEET_DATA_URI,
           S.KNIGHT_DETRANSFORM_RUN_FRAME_W,
           S.KNIGHT_DETRANSFORM_RUN_FRAME_H,
           S.KNIGHT_DETRANSFORM_RUN_ORIGIN_Y,
@@ -4129,7 +4199,7 @@
             if (!this.isDrinking && (this.teleportLockedNoticeTimer || 0) <= 0) {
               this.teleportLockedNoticeTimer = 1.6;
               if (this.showNotice) {
-                const isUnlocked = Boolean(appState.humanTeleportUnlocked || appState.masterControl);
+                const isUnlocked = Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources));
                 this.showNotice(
                   isUnlocked
                     ? 'Pilih Belati Teleport (tekan 2)'
@@ -4471,6 +4541,7 @@
 
       appState.shotsCount = 0;
       appState.ammo = C.PISTOL_MAX_AMMO;
+      appState.pistolUnlocked = false;
       appState.form = 'normal';
       appState.knightHp = C.KNIGHT_MAX_HP;
       appState.hp = C.PLAYER_MAX_HP;
@@ -5094,19 +5165,25 @@
     }
 
     setPauseView(view = 'main') {
-      const next = view === 'tutorial' ? 'tutorial' : 'main';
+      const next = view === 'tutorial' || view === 'dev' ? view : 'main';
       this.pauseView = next;
       const isTutorial = next === 'tutorial';
-      if (DOM.pauseMainView) DOM.pauseMainView.hidden = isTutorial;
+      const isDev = next === 'dev';
+      if (DOM.pauseMainView) DOM.pauseMainView.hidden = next !== 'main';
       if (DOM.pauseTutorialView) DOM.pauseTutorialView.hidden = !isTutorial;
+      if (DOM.pauseDevView) DOM.pauseDevView.hidden = !isDev;
       if (DOM.pauseSubtitleEl) {
         DOM.pauseSubtitleEl.textContent = isTutorial
           ? 'Panduan penggunaan tombol & kontrol'
-          : 'Pilih menu permainan';
+          : isDev
+            ? 'Pengaturan & opsi pengujian developer'
+            : 'Pilih menu permainan';
       }
       if (isTutorial && DOM.pauseTutorialBackBtn) {
         DOM.pauseTutorialBackBtn.focus({ preventScroll: true });
-      } else if (!isTutorial && DOM.pauseResumeBtn) {
+      } else if (isDev && DOM.pauseDevBackBtn) {
+        DOM.pauseDevBackBtn.focus({ preventScroll: true });
+      } else if (next === 'main' && DOM.pauseResumeBtn) {
         DOM.pauseResumeBtn.focus({ preventScroll: true });
       }
     }
@@ -5169,6 +5246,7 @@
           kills: appState.kills,
           shotsCount: appState.shotsCount,
           ammo: appState.ammo,
+          pistolUnlocked: Boolean(appState.pistolUnlocked),
           humanTeleportUnlocked: Boolean(appState.humanTeleportUnlocked),
           humanTeleportTutorialDone: Boolean(appState.humanTeleportTutorialDone),
           humanMeleeTutorialDone: Boolean(appState.humanMeleeTutorialDone),
@@ -5606,6 +5684,7 @@
       appState.ammo = Number.isFinite(app.ammo)
         ? Phaser.Math.Clamp(Math.floor(app.ammo), 0, C.PISTOL_MAX_AMMO)
         : C.PISTOL_MAX_AMMO;
+      appState.pistolUnlocked = Boolean(app.pistolUnlocked);
       appState.humanTeleportUnlocked = Boolean(app.humanTeleportUnlocked);
       appState.humanTeleportTutorialDone = Boolean(app.humanTeleportTutorialDone);
       appState.humanMeleeTutorialDone = Boolean(app.humanMeleeTutorialDone);
@@ -5614,7 +5693,7 @@
       appState.cityMaskTutorialDone = Boolean(app.cityMaskTutorialDone);
       appState.lorongOutroDone = Boolean(app.lorongOutroDone);
       appState.teleportUnlockPopupDone = Boolean(app.teleportUnlockPopupDone);
-      appState.masterControl = Boolean(appState.devMode);
+      appState.masterControl = Boolean(appState.devMode && appState.devMasterTransform);
       appState.location = app.location === 'desert' ? 'desert' : 'city';
 
       if (PG.hud && PG.hud.syncDevModeButtons) {
@@ -12453,6 +12532,7 @@
       this.anims.pauseAll();
       this.tweens.pauseAll();
       this.syncPauseSaveButton();
+      if (PG.hud && PG.hud.syncDevModeButtons) PG.hud.syncDevModeButtons();
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = false;
       this.setPauseView('main');
     }

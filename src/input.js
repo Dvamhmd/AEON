@@ -237,7 +237,7 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       if (
         PG.activeScene.isPaused &&
-        PG.activeScene.pauseView === 'tutorial' &&
+        (PG.activeScene.pauseView === 'tutorial' || PG.activeScene.pauseView === 'dev') &&
         (code === 'Escape' || key === 'escape')
       ) {
         PG.activeScene.setPauseView('main');
@@ -251,7 +251,7 @@ window.addEventListener('keydown', (event) => {
   if (PG.activeScene && PG.activeScene.isPaused) {
     if (!event.repeat && (code === 'Enter' || key === 'enter')) {
       event.preventDefault();
-      if (PG.activeScene.pauseView === 'tutorial') {
+      if (PG.activeScene.pauseView === 'tutorial' || PG.activeScene.pauseView === 'dev') {
         PG.activeScene.setPauseView('main');
       } else {
         PG.activeScene.resumeGame();
@@ -742,6 +742,28 @@ if (DOM.pauseTutorialBackBtn) {
   });
 }
 
+if (DOM.pauseDevMenuBtn) {
+  DOM.pauseDevMenuBtn.addEventListener('click', () => {
+    DOM.pauseDevMenuBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.hud && PG.hud.syncDevModeButtons) {
+      PG.hud.syncDevModeButtons();
+    }
+    if (PG.activeScene && PG.activeScene.setPauseView) {
+      PG.activeScene.setPauseView('dev');
+    }
+  });
+}
+
+if (DOM.pauseDevBackBtn) {
+  DOM.pauseDevBackBtn.addEventListener('click', () => {
+    DOM.pauseDevBackBtn.blur();
+    if (PG.activeScene && PG.activeScene.setPauseView) {
+      PG.activeScene.setPauseView('main');
+    }
+  });
+}
+
 if (DOM.devModeBtn) {
   DOM.devModeBtn.addEventListener('click', () => {
     DOM.devModeBtn.blur();
@@ -772,6 +794,21 @@ if (PG.hud && PG.hud.syncDevModeButtons) {
     PG.audio.ensureAudio();
     if (PG.hud && PG.hud.toggleDevMode) {
       PG.hud.toggleDevMode();
+    }
+  });
+});
+
+[
+  [DOM.devUnlockWeaponsBtn, 'unlockAllWeapons'],
+  [DOM.devMasterTransformBtn, 'masterTransform'],
+  [DOM.devUnlimitedBtn, 'unlimitedResources'],
+].forEach(([btn, key]) => {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    btn.blur();
+    PG.audio.ensureAudio();
+    if (PG.hud && PG.hud.toggleDevOption) {
+      PG.hud.toggleDevOption(key);
     }
   });
 });

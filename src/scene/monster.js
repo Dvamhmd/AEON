@@ -1391,7 +1391,7 @@
     },
 
     isKnightTransformBlocked() {
-      if (appState.masterControl) return false;
+      if (appState.devMode && appState.devMasterTransform) return false;
       if (this.hasActiveStoryBegalEnemies()) return true;
       if (
         appState.form !== 'knight' &&

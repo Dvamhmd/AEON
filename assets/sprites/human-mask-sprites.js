@@ -3,14 +3,14 @@
   const PG = (window.PixelGunner = window.PixelGunner || {});
   PG.sprites = PG.sprites || {};
 
-  // Masker wajah hitam terpisah (44x32 PNG transparan @0.5x, hadap default kiri)
+  // Masker wajah hitam terpisah (22x13 PNG transparan, diekstrak dari frame 7 animasi masker agar identik, hadap default kiri)
   const HUMAN_MASK_W = 22;
-  const HUMAN_MASK_H = 16;
-  const HUMAN_MASK_SCALE_MULT = 0.5;
-  const HUMAN_MASK_ORIGIN_Y = 0.16;
-  const HUMAN_MASK_OFFSET_X = 1.6;
-  const HUMAN_MASK_OFFSET_Y = -1.0;
-  const HUMAN_MASK_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAgCAYAAABpRpp6AAAFS0lEQVR42tWY93KjZhTF/QiJ1Sgq6KP3jgqyLXu9yeaPvP/jnMy9gIRlKZZn47XDzBlUkPhxv3ML3Nx88e32doyb/8MmdAeen0DXHSyXFmZz8XXBbTeCaQe4HcgHyOlUw0Safj1oz08hDO8V2GwmMJstvxawbUfQDf8s1HgyxeItW2iaCc+LkecreF70YVd3O1DgegkMM7h4jsFQxnR6IcLkFQLc75/x48ffKMstynKDstqiKDYIo5wTYTxWf/oipjMTthNhIi3+9b8Gwwmmp5Ygj7hugLq+R1VtEEUpimKNJC0Rx8VBabpCWdYo8g1sO8B0KjAZvz8h5nMLhulDUd+uALI8g6pquLEsD5v1Dlla4m73gPVqiyhMkcQ5np6+Y7//js36DlVZo6oaZekKcdTAl/zZDmmygkvZbfqYzw2+iOFQwWAgYTRUMRjILIJbLCyoyhKWFV59kaqygERVQtMMrKot4ihDGCS8r8oNqmqLh4dveH7+6wUswTWq2R4E7vspgiBDlm1QFjVHn1eAVByVF1sk6QpJUmE4ep+dVHXeHO+4AR4fnxmSwFerRpvtPe7vv+Hp6c8DbNnTS/gdimKLOC4Z/pKCIIdlBYjiApK8uBp4NKaVaYE9P+ZIUkQb4Jp1d/fIwHW9b+DKY+Qa7VCVO96XVe91T/xZd5Ht7xwn4g52eyvj3dGlLc/X2NX7BpZVs7K0wuP+jyaCZR+4A6pfAZ7C9leARL/pov37b9JVwOOxgsmkZ580rbCmpOrBknwvwcP9cwt8Dqq+DroHTivhuQnrGtjhUIIsn1Qf30+QJMUBuPOr44TYbO570bkEfAb8NLJVYw1KNs9L4brxm8DDkQRFmb8+zjRd+H7MJYkaRAccBlljg6rv0fo88DnAcoc83xwS0bJ8CGHD85I3gSnJJPlCXR8NFRT5GpbpwbEDLlVNXa1g2yGfkERlixKGPei1av0YhVSTKz4uDHO4TgzT8KHrLoRwoAsHrhPxfxuGh8BPLzaa0aXIvpiQvAhxnIPs4Xtxm2BbGIbLJzX0Zs8Svdf8ndfK5eO718ulDdP0eKXKYssrkeVrmIaHMMwwGik4W77egqXNdUMEQYIsWyEn5Wu2RQf8Uk5Pr7+nCJL/qdYWLWgDuzrYgvanoyIllyxf2d5piCHYJC5Q9XxsWwHEWTCnF2GX23EYFsip05U1zxokAi7KLeKk4GgvNROapoO6K+k4OipQlNn7ZpHFQkeWVQ1wW3ejKAeNmGcjqZPnI0RRyW23S0iCJHDaZ9mak5kmO7G0QHPLfE6zhA5dWJAmKkeV7ibePeaNRzIM3W7s0M0O5Ra6sDmKtIx0cqqhlGgEc7a0EXyx5SSllSBQxw7hOAHbgd5rCwNiabItrrbB+YloDstyeWA/lreUvdy11+IVZE9FzZWClp/gbNtHEKTsaV23OdJ0EWQHgp3NtJ+/KZjPlzBNh8fNigf2NQzDacrdJdC2KVAZpIujGZlWg/YG+90+qPOvqi4w+C9u4alv03JZpou0hfbciGtnVb0ELdjnBSencagSLpcu/QSUrEXe1ZbGdaXrvdYwdAum4SDwEx6ETMPlqFFjoGWnjsVgoq3NbYM46ghKviVYSji6c/iQG0Ma6XTd4kQkSwhhndTgVuL0MxuiF1kC7WBHQ+ljb9M76CZhzBbiBPZcVAlaUFQFg9KI+MueFTC0sBiAkuVshMXRr9QcmqgKyJ/1pIY83XQpg/34ygbiuPQkSqrBYPK5T2kkSeWONFU1Lvx9dR6lkXD42aAvHmYMJny7oigLqFON95I0w+gXevQfP2UzlpAQ4FQAAAAASUVORK5CYII=';
+  const HUMAN_MASK_H = 13;
+  const HUMAN_MASK_SCALE_MULT = 1;
+  const HUMAN_MASK_ORIGIN_Y = 0;
+  const HUMAN_MASK_OFFSET_X = 0.5;
+  const HUMAN_MASK_OFFSET_Y = -0.5;
+  const HUMAN_MASK_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABYAAAANCAYAAACtpZ5jAAABE0lEQVR42q2T/W6CMBTFfYctc3/uA2sLOpXRQikFDCa+/xOd5dZ1lg2BLSM5uQlpf/fcjy4W//At7x8xeuDhbonvmgP1ugnsujPKskaeGxe1rjCULNSoWzpQ10e07cnJ2hZVRWqcjKFk5ZcoaVFU0xV1p7MDN00XgJuejOmLEkyCvWOtLaw9frptB4EkcqxUH3yzx+SWLlyhVzD9D6EU01QiEVuMDs/DCUSDo4thghBKklIjid/AVmIc6sGXjShdSzzQRw/NshxCbLFm8fRWhHCatpRFMLiLa6pkv8/AIo7np2jWjv+AHw4SaaqglEGWFdjt3iF4gijisx/OIHjFNmAsdj2kkjnf4PVl/Tfg1NP+rdMP4p/wKoWqybcAAAAASUVORK5CYII=';
 
   // Per-texture, per-frame anchor [frontX, topY] relatif terhadap origin sprite (fw*0.5, fh*oy)
   // frontX positif mengarah ke depan karakter; topY adalah tepi atas masker (tepat di bawah mata)
@@ -403,27 +403,27 @@
     ],
     "human_dash": [
       [
-        -3,
+        28,
+        -66
+      ],
+      [
+        35,
         -67
       ],
       [
-        -13,
-        -69
+        36,
+        -67
       ],
       [
-        -16,
-        -69
+        36,
+        -70
       ],
       [
-        -14,
-        -72
+        22,
+        -68
       ],
       [
-        3,
-        -69
-      ],
-      [
-        4,
+        18,
         -74
       ]
     ],

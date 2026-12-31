@@ -1072,6 +1072,58 @@ body {
   gap: 0.5rem;
 }
 
+.pause-dev-view {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.pause-dev-view[hidden] {
+  display: none;
+}
+
+.pause-dev-options {
+  width: 100%;
+  margin-top: 0;
+  padding: 0.6rem 0.7rem 0.65rem;
+  border: 1px dashed rgb(56 189 248 / 0.45);
+  background: rgb(8 20 34 / 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  transition: opacity 140ms ease;
+}
+
+.pause-dev-options.is-disabled {
+  opacity: 0.5;
+}
+
+.pause-dev-options.is-disabled button:disabled {
+  cursor: not-allowed;
+}
+
+.pause-dev-options[hidden] {
+  display: none;
+}
+
+.pause-dev-options__title {
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #7dd3fc;
+}
+
+.pause-dev-options__grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.42rem;
+}
+
 .pause-card kbd {
   padding: 0.08rem 0.38rem;
   font-family: 'Pixelify Sans', monospace;

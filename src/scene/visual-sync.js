@@ -262,6 +262,15 @@
 
     getActiveDisplaySprite() {
       if (appState.form === 'knight') {
+        if (this.knightDetransformMaskRunSprite && this.knightDetransformMaskRunSprite.visible) {
+          return this.knightDetransformMaskRunSprite;
+        }
+        if (this.knightDetransformMaskWalkSprite && this.knightDetransformMaskWalkSprite.visible) {
+          return this.knightDetransformMaskWalkSprite;
+        }
+        if (this.knightDetransformMaskIdleSprite && this.knightDetransformMaskIdleSprite.visible) {
+          return this.knightDetransformMaskIdleSprite;
+        }
         if (this.knightDetransformRunSprite && this.knightDetransformRunSprite.visible) {
           return this.knightDetransformRunSprite;
         }
@@ -322,6 +331,15 @@
       }
       if (this.humanJumpSprite && this.humanJumpSprite.visible) {
         return this.humanJumpSprite;
+      }
+      if (this.humanTransformMaskRunSprite && this.humanTransformMaskRunSprite.visible) {
+        return this.humanTransformMaskRunSprite;
+      }
+      if (this.humanTransformMaskWalkSprite && this.humanTransformMaskWalkSprite.visible) {
+        return this.humanTransformMaskWalkSprite;
+      }
+      if (this.humanTransformMaskIdleSprite && this.humanTransformMaskIdleSprite.visible) {
+        return this.humanTransformMaskIdleSprite;
       }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
@@ -387,28 +405,27 @@
         (this.knightSwordPhase === 'summoning' ||
           this.knightSwordPhase === 'sheathing' ||
           this.knightSwordPhase === 'slashing');
+      const detIdleSpr = appState.wearingMask && this.knightDetransformMaskIdleSprite
+        ? this.knightDetransformMaskIdleSprite
+        : this.knightDetransformIdleSprite;
+      const detWalkSpr = appState.wearingMask && this.knightDetransformMaskWalkSprite
+        ? this.knightDetransformMaskWalkSprite
+        : this.knightDetransformWalkSprite;
+      const detRunSpr = appState.wearingMask && this.knightDetransformMaskRunSprite
+        ? this.knightDetransformMaskRunSprite
+        : this.knightDetransformRunSprite;
       const useKnightDetransformSheet =
         isKnight &&
         this.transformTimer > 0 &&
         this.transformPhase === 'detransform' &&
         !this.transformSwapped &&
-        Boolean(
-          this.knightDetransformIdleSprite ||
-            this.knightDetransformWalkSprite ||
-            this.knightDetransformRunSprite,
-        );
+        Boolean(detIdleSpr || detWalkSpr || detRunSpr);
       const detransformSprite = useKnightDetransformSheet
         ? Math.abs(vx) > 8 && isRunning
-          ? this.knightDetransformRunSprite ||
-            this.knightDetransformWalkSprite ||
-            this.knightDetransformIdleSprite
+          ? detRunSpr || detWalkSpr || detIdleSpr
           : Math.abs(vx) > 8
-            ? this.knightDetransformWalkSprite ||
-              this.knightDetransformRunSprite ||
-              this.knightDetransformIdleSprite
-            : this.knightDetransformIdleSprite ||
-              this.knightDetransformWalkSprite ||
-              this.knightDetransformRunSprite
+            ? detWalkSpr || detRunSpr || detIdleSpr
+            : detIdleSpr || detWalkSpr || detRunSpr
         : null;
       const useKnightDashSheet =
         isKnight &&
@@ -517,6 +534,15 @@
         !isKnight &&
         Boolean(this.humanDeathSprite) &&
         this.isPlayerDying;
+      const trIdleSpr = appState.wearingMask && this.humanTransformMaskIdleSprite
+        ? this.humanTransformMaskIdleSprite
+        : this.humanTransformIdleSprite;
+      const trWalkSpr = appState.wearingMask && this.humanTransformMaskWalkSprite
+        ? this.humanTransformMaskWalkSprite
+        : this.humanTransformWalkSprite;
+      const trRunSpr = appState.wearingMask && this.humanTransformMaskRunSprite
+        ? this.humanTransformMaskRunSprite
+        : this.humanTransformRunSprite;
       const useHumanTransformSheet =
         !isKnight &&
         !useHumanDeathSheet &&
@@ -524,23 +550,13 @@
         this.transformMode !== 'armor-break' &&
         this.transformTargetForm === 'knight' &&
         !this.transformSwapped &&
-        Boolean(
-          this.humanTransformIdleSprite ||
-            this.humanTransformWalkSprite ||
-            this.humanTransformRunSprite,
-        );
+        Boolean(trIdleSpr || trWalkSpr || trRunSpr);
       const transformSprite = useHumanTransformSheet
         ? Math.abs(vx) > 8 && isRunning
-          ? this.humanTransformRunSprite ||
-            this.humanTransformWalkSprite ||
-            this.humanTransformIdleSprite
+          ? trRunSpr || trWalkSpr || trIdleSpr
           : Math.abs(vx) > 8
-            ? this.humanTransformWalkSprite ||
-              this.humanTransformRunSprite ||
-              this.humanTransformIdleSprite
-            : this.humanTransformIdleSprite ||
-              this.humanTransformWalkSprite ||
-              this.humanTransformRunSprite
+            ? trWalkSpr || trRunSpr || trIdleSpr
+            : trIdleSpr || trWalkSpr || trRunSpr
         : null;
       const useHumanDrinkSheet =
         !isKnight &&
@@ -854,6 +870,9 @@
         if (this.knightDetransformIdleSprite) this.knightDetransformIdleSprite.setVisible(false);
         if (this.knightDetransformWalkSprite) this.knightDetransformWalkSprite.setVisible(false);
         if (this.knightDetransformRunSprite) this.knightDetransformRunSprite.setVisible(false);
+        if (this.knightDetransformMaskIdleSprite) this.knightDetransformMaskIdleSprite.setVisible(false);
+        if (this.knightDetransformMaskWalkSprite) this.knightDetransformMaskWalkSprite.setVisible(false);
+        if (this.knightDetransformMaskRunSprite) this.knightDetransformMaskRunSprite.setVisible(false);
         if (this.knightShieldGlow) this.knightShieldGlow.setVisible(false);
         if (this.transformEyeStreak) this.transformEyeStreak.setVisible(false);
         if (this.transformEyeFlareNear) this.transformEyeFlareNear.setVisible(false);
@@ -864,6 +883,9 @@
         if (this.humanTransformIdleSprite) this.humanTransformIdleSprite.setVisible(false);
         if (this.humanTransformWalkSprite) this.humanTransformWalkSprite.setVisible(false);
         if (this.humanTransformRunSprite) this.humanTransformRunSprite.setVisible(false);
+        if (this.humanTransformMaskIdleSprite) this.humanTransformMaskIdleSprite.setVisible(false);
+        if (this.humanTransformMaskWalkSprite) this.humanTransformMaskWalkSprite.setVisible(false);
+        if (this.humanTransformMaskRunSprite) this.humanTransformMaskRunSprite.setVisible(false);
         if (this.humanPistolSprite) this.humanPistolSprite.setVisible(false);
         if (this.humanPistolWalkSprite) this.humanPistolWalkSprite.setVisible(false);
         if (this.humanPistolCarrySprite) this.humanPistolCarrySprite.setVisible(false);
@@ -909,6 +931,15 @@
       if (this.knightDetransformRunSprite) {
         this.knightDetransformRunSprite.setVisible(activeSprite === this.knightDetransformRunSprite);
       }
+      if (this.knightDetransformMaskIdleSprite) {
+        this.knightDetransformMaskIdleSprite.setVisible(activeSprite === this.knightDetransformMaskIdleSprite);
+      }
+      if (this.knightDetransformMaskWalkSprite) {
+        this.knightDetransformMaskWalkSprite.setVisible(activeSprite === this.knightDetransformMaskWalkSprite);
+      }
+      if (this.knightDetransformMaskRunSprite) {
+        this.knightDetransformMaskRunSprite.setVisible(activeSprite === this.knightDetransformMaskRunSprite);
+      }
       if (this.humanIdleSprite) this.humanIdleSprite.setVisible(activeSprite === this.humanIdleSprite);
       if (this.humanSprite) this.humanSprite.setVisible(activeSprite === this.humanSprite);
       if (this.humanRunSprite) this.humanRunSprite.setVisible(activeSprite === this.humanRunSprite);
@@ -920,6 +951,15 @@
       }
       if (this.humanTransformRunSprite) {
         this.humanTransformRunSprite.setVisible(activeSprite === this.humanTransformRunSprite);
+      }
+      if (this.humanTransformMaskIdleSprite) {
+        this.humanTransformMaskIdleSprite.setVisible(activeSprite === this.humanTransformMaskIdleSprite);
+      }
+      if (this.humanTransformMaskWalkSprite) {
+        this.humanTransformMaskWalkSprite.setVisible(activeSprite === this.humanTransformMaskWalkSprite);
+      }
+      if (this.humanTransformMaskRunSprite) {
+        this.humanTransformMaskRunSprite.setVisible(activeSprite === this.humanTransformMaskRunSprite);
       }
       // Transisi silang halus (cross-fade) dari wujud manusia normal ke aura merah saat awal transform
       const transformPreProg = Math.max(0, Math.min(1, this.transformPreProgress || 0));
@@ -973,6 +1013,9 @@
         activeSprite === this.humanTransformIdleSprite ||
         activeSprite === this.humanTransformWalkSprite ||
         activeSprite === this.humanTransformRunSprite ||
+        activeSprite === this.humanTransformMaskIdleSprite ||
+        activeSprite === this.humanTransformMaskWalkSprite ||
+        activeSprite === this.humanTransformMaskRunSprite ||
         activeSprite === this.humanPistolSprite ||
         activeSprite === this.humanPistolWalkSprite ||
         activeSprite === this.humanPistolCarrySprite ||
@@ -998,7 +1041,10 @@
         activeSprite === this.knightBlockSprite ||
         activeSprite === this.knightDetransformIdleSprite ||
         activeSprite === this.knightDetransformWalkSprite ||
-        activeSprite === this.knightDetransformRunSprite;
+        activeSprite === this.knightDetransformRunSprite ||
+        activeSprite === this.knightDetransformMaskIdleSprite ||
+        activeSprite === this.knightDetransformMaskWalkSprite ||
+        activeSprite === this.knightDetransformMaskRunSprite;
       // 'player_walk', 'human_run', 'human_pistol', 'human_knife', 'human_punch', 'knight', 'knight_run', 'knight_fight', & 'knight_sword' hadap kiri default
       activeSprite.setFlipX(isLeftDefaultSheet ? this.facing === 1 : this.facing === -1);
       let offsetX = 0;
@@ -1762,9 +1808,15 @@
 
       // Sinkronkan masker wajah terpisah (menempel tepat di bawah mata pada setiap animasi manusia)
       if (this.humanMaskSprite) {
-        const maskTexKey = activeSprite.texture && activeSprite.texture.key;
+        const isBakedMaskTransform =
+          activeSprite === this.humanTransformMaskIdleSprite ||
+          activeSprite === this.humanTransformMaskWalkSprite ||
+          activeSprite === this.humanTransformMaskRunSprite;
+        const useBaseMaskForCrossfade = Boolean(isBakedMaskTransform && isTransformIgniting && transformBaseSprite);
+        const maskHost = useBaseMaskForCrossfade ? transformBaseSprite : activeSprite;
+        const maskTexKey = maskHost.texture && maskHost.texture.key;
         const maskAnchors = S.HUMAN_MASK_ANCHORS && maskTexKey ? S.HUMAN_MASK_ANCHORS[maskTexKey] : null;
-        const rawMaskFrameIdx = Number(activeSprite.frame?.name);
+        const rawMaskFrameIdx = Number(maskHost.frame?.name);
         const maskFrameIdx = Number.isFinite(rawMaskFrameIdx) ? rawMaskFrameIdx : 0;
         const maskAnchor = maskAnchors
           ? maskAnchors[Math.min(Math.max(0, maskFrameIdx), maskAnchors.length - 1)]
@@ -1772,11 +1824,11 @@
         const showMask =
           Boolean(appState.wearingMask) &&
           !isKnight &&
+          (!isBakedMaskTransform || useBaseMaskForCrossfade) &&
           !useHumanDrinkSheet &&
           !useHumanMaskEquipSheet &&
           !this.isTeleporting &&
-          !isTransformIgniting &&
-          Boolean(activeSprite.visible) &&
+          Boolean(maskHost.visible) &&
           Array.isArray(maskAnchor);
         if (showMask) {
           const [frontX, topY] = maskAnchor;
@@ -1784,24 +1836,38 @@
           const maskOffsetX = S.HUMAN_MASK_OFFSET_X || 0;
           const maskOffsetY = S.HUMAN_MASK_OFFSET_Y || 0;
           const maskScaleMult = S.HUMAN_MASK_SCALE_MULT || 1;
-          const localMaskX = this.facing * (frontX + maskOffsetX - halfMaskW) * scaleX;
-          const localMaskY = (topY + maskOffsetY) * scaleY;
-          const maskRad = Phaser.Math.DegToRad(angle);
+          const hostScaleX = useBaseMaskForCrossfade ? S.HUMAN_BASE_SCALE : scaleX;
+          const hostScaleY = useBaseMaskForCrossfade ? S.HUMAN_BASE_SCALE : scaleY;
+          const hostAngle = useBaseMaskForCrossfade ? 0 : angle;
+          const localMaskX = this.facing * (frontX + maskOffsetX - halfMaskW) * hostScaleX;
+          const localMaskY = (topY + maskOffsetY) * hostScaleY;
+          const maskRad = Phaser.Math.DegToRad(hostAngle);
           const maskCos = Math.cos(maskRad);
           const maskSin = Math.sin(maskRad);
           this.humanMaskSprite.setOrigin(0.5, S.HUMAN_MASK_ORIGIN_Y ?? 0);
           this.humanMaskSprite.setPosition(
-            activeSprite.x + localMaskX * maskCos - localMaskY * maskSin,
-            activeSprite.y + localMaskX * maskSin + localMaskY * maskCos,
+            maskHost.x + localMaskX * maskCos - localMaskY * maskSin,
+            maskHost.y + localMaskX * maskSin + localMaskY * maskCos,
           );
-          this.humanMaskSprite.setScale(scaleX * maskScaleMult, scaleY * maskScaleMult);
-          this.humanMaskSprite.setAngle(angle);
+          this.humanMaskSprite.setScale(hostScaleX * maskScaleMult, hostScaleY * maskScaleMult);
+          this.humanMaskSprite.setAngle(hostAngle);
           // Texture masker default menghadap kiri -> flip saat facing === 1
           this.humanMaskSprite.setFlipX(this.facing === 1);
-          this.humanMaskSprite.setAlpha(activeSprite.alpha);
-          this.humanMaskSprite.setDepth(activeSprite.depth + 0.0002);
+          this.humanMaskSprite.setAlpha(useBaseMaskForCrossfade ? 1 : maskHost.alpha);
+          if (useBaseMaskForCrossfade) {
+            const pNorm = Math.min(1, transformPreProg / 0.42);
+            const ease = pNorm * pNorm * (3 - 2 * pNorm);
+            this.humanMaskSprite.setTint(
+              Phaser.Display.Color.GetColor(255, Math.round(255 - ease * 195), Math.round(255 - ease * 210)),
+            );
+            this.humanMaskSprite.setDepth(4 + playerDepthOffset + 0.0001);
+          } else {
+            this.humanMaskSprite.clearTint();
+            this.humanMaskSprite.setDepth(activeSprite.depth + 0.0002);
+          }
           this.humanMaskSprite.setVisible(true);
         } else {
+          this.humanMaskSprite.clearTint();
           this.humanMaskSprite.setVisible(false);
         }
       }
@@ -1932,6 +1998,15 @@
         if (this.humanTransformRunSprite && this.humanTransformRunSprite.alpha !== 1) {
           this.humanTransformRunSprite.setAlpha(1);
         }
+        if (this.humanTransformMaskIdleSprite && this.humanTransformMaskIdleSprite.alpha !== 1) {
+          this.humanTransformMaskIdleSprite.setAlpha(1);
+        }
+        if (this.humanTransformMaskWalkSprite && this.humanTransformMaskWalkSprite.alpha !== 1) {
+          this.humanTransformMaskWalkSprite.setAlpha(1);
+        }
+        if (this.humanTransformMaskRunSprite && this.humanTransformMaskRunSprite.alpha !== 1) {
+          this.humanTransformMaskRunSprite.setAlpha(1);
+        }
       }
 
       if (this.knightShieldGlow) {
@@ -1972,8 +2047,12 @@
           const pulse = 0.92 + Math.sin(timeSec * 28) * 0.08;
           const flareAlpha = Math.min(1, intensity * pulse);
           const frameIdx = Number(activeSprite.frame?.name ?? 0);
-          const isRunSpr = activeSprite === this.humanTransformRunSprite;
-          const isWalkSpr = activeSprite === this.humanTransformWalkSprite;
+          const isRunSpr =
+            activeSprite === this.humanTransformRunSprite ||
+            activeSprite === this.humanTransformMaskRunSprite;
+          const isWalkSpr =
+            activeSprite === this.humanTransformWalkSprite ||
+            activeSprite === this.humanTransformMaskWalkSprite;
           // Exact eye coordinates from sprite origin (0.5, 114/120), facing default LEFT
           // (-0.5px Y optical lift balances ADD bloom over dark upper lid vs bright cheek)
           let nearDx = -3.0;

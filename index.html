@@ -223,13 +223,9 @@
                   title="Mode Fullscreen Browser">
                   ⛶ FULL
                 </button>
-                <button id="dev-mode-toggle" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev dev-mode-toggle-btn" type="button"
-                  aria-pressed="false" title="Mode Dev: Aktifkan Master Control & auto-load save saat refresh">
-                  MODE DEV: OFF
-                </button>
-                <button id="dev-mode-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
-                  title="Mode Dev: Klik area hijau yang bisa diakses MC di kamar">
-                  DEV: EDIT AREA
+                <button id="pause-dev-menu-btn" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev" type="button"
+                  title="Buka halaman pengaturan Mode Dev">
+                  MODE DEV
                 </button>
               </div>
               <p class="pause-save-hint">Tekan <kbd>Ctrl</kbd> + <kbd>S</kbd> kapan saja untuk menyimpan progress</p>
@@ -295,6 +291,40 @@
             </dl>
             <div class="pause-actions">
               <button id="pause-tutorial-back-btn" class="pixel-btn menu-btn menu-btn--primary pause-back-btn" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>KEMBALI</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="pause-dev-view" class="pause-view pause-dev-view" hidden>
+            <button id="dev-mode-toggle" class="pixel-btn menu-btn menu-btn--secondary menu-util-btn--dev dev-mode-toggle-btn" type="button"
+              aria-pressed="false" title="Aktifkan Mode Dev & auto-load save saat refresh">
+              MODE DEV: OFF
+            </button>
+            <div id="pause-dev-options" class="pause-dev-options">
+              <span class="pause-dev-options__title">OPSI MODE DEV</span>
+              <div class="pause-dev-options__grid">
+                <button id="dev-unlock-weapons-btn" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev" type="button"
+                  aria-pressed="false" title="Buka semua senjata termasuk pistol (mengabaikan canon Chapter 1)">
+                  SEMUA SENJATA: OFF
+                </button>
+                <button id="dev-master-transform-btn" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev" type="button"
+                  aria-pressed="false" title="Bebas berubah menjadi Knight tanpa batas HP atau area">
+                  MASTER TRANSFORM: OFF
+                </button>
+                <button id="dev-unlimited-btn" class="pixel-btn pixel-btn--small menu-util-btn menu-util-btn--dev" type="button"
+                  aria-pressed="false" title="Peluru pistol tak terbatas, Belati Teleport terbuka & tanpa cooldown">
+                  PELURU &amp; TP ∞: OFF
+                </button>
+              </div>
+            </div>
+            <button id="dev-mode-btn" class="pixel-btn pixel-btn--small menu-util-btn" type="button"
+              title="Mode Dev: Klik area hijau yang bisa diakses MC di kamar">
+              DEV: EDIT AREA
+            </button>
+            <div class="pause-actions">
+              <button id="pause-dev-back-btn" class="pixel-btn menu-btn menu-btn--primary pause-back-btn" type="button">
                 <span class="menu-btn__arrow" aria-hidden="true">▸</span>
                 <span>KEMBALI</span>
               </button>
@@ -368,6 +398,7 @@
   <script defer src="assets/sprites/human-mask-sprites.js"></script>
   <script defer src="assets/sprites/human-mask-equip-sprites.js"></script>
   <script defer src="assets/sprites/human-transform-sprites.js"></script>
+  <script defer src="assets/sprites/human-transform-mask-sprites.js"></script>
   <script defer src="assets/sprites/human-drink-sprites.js"></script>
   <script defer src="assets/sprites/human-throw-sprites.js"></script>
   <script defer src="assets/sprites/human-pickup-sprites.js"></script>
@@ -375,6 +406,7 @@
   <script defer src="assets/sprites/human-jump-sprites.js"></script>
   <script defer src="assets/sprites/human-jump-up-sprites.js"></script>
   <script defer src="assets/sprites/knight-detransform-sprites.js"></script>
+  <script defer src="assets/sprites/knight-detransform-mask-sprites.js"></script>
   <script defer src="assets/sprites/knight-sprites.js"></script>
   <script defer src="assets/sprites/monster-sprites.js"></script>
   <script defer src="assets/sprites/motorcycle-sprites.js"></script>

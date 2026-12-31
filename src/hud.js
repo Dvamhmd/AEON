@@ -86,20 +86,23 @@
     }
     const showPistolAmmo = !isKnight && isPistol;
     const showDaggerCharges = !isKnight && isKnife;
+    const isUnlimitedDev = Boolean(appState.devMode && appState.devUnlimitedResources);
     const scene = PG.activeScene;
     const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
-    const daggerCharges = showDaggerCharges && scene && Number.isFinite(scene.humanTeleportCharges)
-      ? Math.max(0, Math.min(maxCharges, scene.humanTeleportCharges))
-      : maxCharges;
-    const daggerEmptyCd = showDaggerCharges && scene
+    const daggerCharges = isUnlimitedDev
+      ? maxCharges
+      : showDaggerCharges && scene && Number.isFinite(scene.humanTeleportCharges)
+        ? Math.max(0, Math.min(maxCharges, scene.humanTeleportCharges))
+        : maxCharges;
+    const daggerEmptyCd = isUnlimitedDev ? 0 : showDaggerCharges && scene
       ? Math.max(0, scene.humanTeleportEmptyCooldown || 0)
       : 0;
-    const daggerChargeCd = showDaggerCharges && scene
+    const daggerChargeCd = isUnlimitedDev ? 0 : showDaggerCharges && scene
       ? Math.max(0, scene.humanTeleportChargeTimer || 0)
       : 0;
-    const daggerIsEmptyCd = showDaggerCharges && daggerEmptyCd > 0;
-    const daggerIsWaiting = showDaggerCharges && !daggerIsEmptyCd && daggerCharges < maxCharges && Boolean(scene && scene.humanTeleportChargeWaiting);
-    const daggerIsRecharging = showDaggerCharges && !daggerIsEmptyCd && !daggerIsWaiting && daggerCharges < maxCharges && daggerChargeCd > 0;
+    const daggerIsEmptyCd = showDaggerCharges && !isUnlimitedDev && daggerEmptyCd > 0;
+    const daggerIsWaiting = showDaggerCharges && !isUnlimitedDev && !daggerIsEmptyCd && daggerCharges < maxCharges && Boolean(scene && scene.humanTeleportChargeWaiting);
+    const daggerIsRecharging = showDaggerCharges && !isUnlimitedDev && !daggerIsEmptyCd && !daggerIsWaiting && daggerCharges < maxCharges && daggerChargeCd > 0;
 
     if (DOM.weaponIndicatorEl && daggerIsEmptyCd !== lastWeaponCooldownFlag) {
       lastWeaponCooldownFlag = daggerIsEmptyCd;
@@ -112,7 +115,7 @@
         DOM.weaponAmmoEl.hidden = !showAmmo;
       }
       if (showPistolAmmo) {
-        const isInfinite = Boolean(appState.masterControl);
+        const isInfinite = isUnlimitedDev;
         const ammo = Math.max(0, appState.ammo);
         const ammoStr = isInfinite ? '∞' : `${ammo}/${C.PISTOL_MAX_AMMO}`;
         if (ammoStr !== lastAmmoStr) {
@@ -126,12 +129,12 @@
           DOM.weaponAmmoEl.classList.toggle('is-low', ammoState === 'low');
         }
       } else if (showDaggerCharges) {
-        const chargeStr = `${daggerCharges}/${maxCharges}`;
+        const chargeStr = isUnlimitedDev ? '∞' : `${daggerCharges}/${maxCharges}`;
         if (chargeStr !== lastAmmoStr) {
           lastAmmoStr = chargeStr;
           DOM.weaponAmmoEl.textContent = chargeStr;
         }
-        const ammoState = daggerIsEmptyCd ? 'empty' : daggerCharges <= 2 ? 'low' : 'ok';
+        const ammoState = isUnlimitedDev ? 'ok' : daggerIsEmptyCd ? 'empty' : daggerCharges <= 2 ? 'low' : 'ok';
         if (ammoState !== lastAmmoState) {
           lastAmmoState = ammoState;
           DOM.weaponAmmoEl.classList.toggle('is-empty', ammoState === 'empty');
@@ -226,7 +229,7 @@
             DOM.knightHpBarEl.setAttribute('aria-valuenow', String(displayKnightHp));
           }
         }
-        const isLocked = !appState.masterControl && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP;
+        const isLocked = !(appState.devMode && appState.devMasterTransform) && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP;
         if (isLocked !== lastKnightHpLocked) {
           lastKnightHpLocked = isLocked;
           if (DOM.knightHpEl) {
@@ -279,7 +282,8 @@
       return;
     }
     const nextForm = appState.form === 'knight' ? 'normal' : 'knight';
-    if (nextForm === 'knight' && PG.activeScene.inBedroom && !appState.masterControl) {
+    const isMasterTransform = Boolean(appState.devMode && appState.devMasterTransform);
+    if (nextForm === 'knight' && PG.activeScene.inBedroom && !isMasterTransform) {
       if (PG.activeScene.showNotice) {
         PG.activeScene.showNotice('Tidak perlu berubah di dalam kamar.');
       }
@@ -287,7 +291,7 @@
       return;
     }
     if (
-      !appState.masterControl &&
+      !isMasterTransform &&
       nextForm === 'knight' &&
       PG.activeScene.isKnightTransformBlocked &&
       PG.activeScene.isKnightTransformBlocked()
@@ -300,7 +304,7 @@
       playSfx('switch-unarmed');
       return;
     }
-    if (!appState.masterControl && nextForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) {
+    if (!isMasterTransform && nextForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) {
       const displayHp = Math.floor(Math.max(0, appState.knightHp));
       const waitSec = Math.ceil(
         (C.KNIGHT_MIN_TRANSFORM_HP - appState.knightHp) / C.KNIGHT_REGEN_PER_SEC,
@@ -373,7 +377,8 @@
       syncHud();
       return;
     }
-    const noPistolHere = Boolean(PG.activeScene && PG.activeScene.inLorong);
+    const allWeaponsDev = Boolean(appState.devMode && appState.devUnlockAllWeapons);
+    const noPistolHere = !allWeaponsDev && (!appState.pistolUnlocked || Boolean(PG.activeScene && PG.activeScene.inLorong));
     const daggerAway =
       PG.activeScene &&
       PG.activeScene.humanTeleportWeaponActive &&
@@ -468,6 +473,23 @@
     }
   }
 
+  function saveDevOptions() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(
+          C.DEV_OPTIONS_KEY,
+          JSON.stringify({
+            unlockAllWeapons: Boolean(appState.devUnlockAllWeapons),
+            masterTransform: Boolean(appState.devMasterTransform),
+            unlimitedResources: Boolean(appState.devUnlimitedResources),
+          }),
+        );
+      }
+    } catch (_err) {
+      // Abaikan jika localStorage tidak tersedia
+    }
+  }
+
   function syncDevModeButtons() {
     const isDev = Boolean(appState.devMode);
     const label = isDev ? 'MODE DEV: ON' : 'MODE DEV: OFF';
@@ -478,11 +500,31 @@
       btn.setAttribute('aria-pressed', pressed);
       btn.classList.toggle('is-active', isDev);
     });
+    if (DOM.pauseDevMenuBtn) {
+      DOM.pauseDevMenuBtn.textContent = isDev ? 'MODE DEV • ON' : 'MODE DEV';
+      DOM.pauseDevMenuBtn.setAttribute('aria-pressed', pressed);
+      DOM.pauseDevMenuBtn.classList.toggle('is-active', isDev);
+    }
+    if (DOM.pauseDevOptionsEl) {
+      DOM.pauseDevOptionsEl.hidden = false;
+      DOM.pauseDevOptionsEl.classList.toggle('is-disabled', !isDev);
+    }
+    const syncOpt = (btn, active, onText, offText) => {
+      if (!btn) return;
+      const val = Boolean(isDev && active);
+      btn.textContent = val ? onText : offText;
+      btn.setAttribute('aria-pressed', String(val));
+      btn.classList.toggle('is-active', val);
+      btn.disabled = !isDev;
+    };
+    syncOpt(DOM.devUnlockWeaponsBtn, appState.devUnlockAllWeapons, 'SEMUA SENJATA: ON', 'SEMUA SENJATA: OFF');
+    syncOpt(DOM.devMasterTransformBtn, appState.devMasterTransform, 'MASTER TRANSFORM: ON', 'MASTER TRANSFORM: OFF');
+    syncOpt(DOM.devUnlimitedBtn, appState.devUnlimitedResources, 'PELURU & TP ∞: ON', 'PELURU & TP ∞: OFF');
   }
 
   function toggleDevMode() {
     appState.devMode = !appState.devMode;
-    appState.masterControl = appState.devMode;
+    appState.masterControl = Boolean(appState.devMode && appState.devMasterTransform);
     try {
       if (window.localStorage) {
         window.localStorage.setItem(C.DEV_MODE_KEY, appState.devMode ? '1' : '0');
@@ -490,14 +532,66 @@
     } catch (_err) {
       // Abaikan jika localStorage tidak tersedia
     }
+    if (!appState.devMode && appState.weapon === 'pistol' && !appState.pistolUnlocked) {
+      appState.weapon = 'unarmed';
+      if (PG.activeScene && PG.activeScene.onWeaponChanged) {
+        PG.activeScene.onWeaponChanged('pistol');
+      }
+    }
     syncDevModeButtons();
     syncHud();
     if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.showNotice) {
       PG.activeScene.showNotice(
         appState.devMode
-          ? 'MODE DEV ON: Master Control aktif & auto-load saat refresh'
-          : 'MODE DEV OFF: Mode normal & mulai dari menu utama',
+          ? 'MODE DEV ON: Atur opsi dev di menu Pause'
+          : 'MODE DEV OFF: Kembali ke aturan canon Chapter 1',
       );
+    }
+  }
+
+  function toggleDevOption(optionKey) {
+    if (!appState.devMode) return;
+    let notice = '';
+    if (optionKey === 'unlockAllWeapons') {
+      appState.devUnlockAllWeapons = !appState.devUnlockAllWeapons;
+      if (!appState.devUnlockAllWeapons && appState.weapon === 'pistol' && !appState.pistolUnlocked) {
+        appState.weapon = 'unarmed';
+        if (PG.activeScene && PG.activeScene.onWeaponChanged) {
+          PG.activeScene.onWeaponChanged('pistol');
+        }
+      }
+      notice = appState.devUnlockAllWeapons
+        ? 'DEV: Semua senjata terbuka (termasuk Pistol)'
+        : 'DEV: Senjata kembali sesuai canon Chapter 1';
+    } else if (optionKey === 'masterTransform') {
+      appState.devMasterTransform = !appState.devMasterTransform;
+      appState.masterControl = Boolean(appState.devMode && appState.devMasterTransform);
+      notice = appState.devMasterTransform
+        ? 'DEV: Master Transform aktif'
+        : 'DEV: Master Transform nonaktif';
+    } else if (optionKey === 'unlimitedResources') {
+      appState.devUnlimitedResources = !appState.devUnlimitedResources;
+      if (appState.devUnlimitedResources) {
+        appState.ammo = C.PISTOL_MAX_AMMO;
+        if (PG.activeScene) {
+          PG.activeScene.teleportCooldown = 0;
+          PG.activeScene.humanTeleportEmptyCooldown = 0;
+          PG.activeScene.humanTeleportChargeTimer = 0;
+          PG.activeScene.humanTeleportChargeWaiting = false;
+          PG.activeScene.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+        }
+      }
+      notice = appState.devUnlimitedResources
+        ? 'DEV: Peluru & Teleport tak terbatas aktif'
+        : 'DEV: Peluru & Teleport kembali normal';
+    } else {
+      return;
+    }
+    saveDevOptions();
+    syncDevModeButtons();
+    syncHud();
+    if (PG.activeScene && PG.activeScene.isPlaying && PG.activeScene.showNotice && notice) {
+      PG.activeScene.showNotice(notice);
     }
   }
 
@@ -510,5 +604,6 @@
     toggleLocation,
     syncDevModeButtons,
     toggleDevMode,
+    toggleDevOption,
   };
 })();

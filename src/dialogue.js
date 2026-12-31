@@ -149,6 +149,7 @@
   let typingTimer = null;
   let onCompleteCb = null;
   let isKnightPortrait = false;
+  let isMaskPortrait = false;
 
   function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -241,6 +242,17 @@
       return {
         key: 'mc_knight',
         src: 'assets/ui/portrait-mc-knight.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: true,
+      };
+    }
+    if (isMaskPortrait) {
+      return {
+        key: 'mc_mask',
+        src: 'assets/ui/portrait-mc-mask.png',
         sx: 0,
         sy: 0,
         sw: 408,
@@ -402,6 +414,11 @@
     lines = dialogueLines;
     lineIndex = 0;
     isKnightPortrait = Boolean(options.isKnight);
+    isMaskPortrait = Boolean(
+      options.isMask !== undefined
+        ? options.isMask
+        : PG.state && PG.state.wearingMask,
+    );
     onCompleteCb = typeof options.onComplete === 'function' ? options.onComplete : null;
     rootEl.hidden = false;
     showCurrentLine();

@@ -179,6 +179,7 @@
   };
   const SAVE_KEY = 'pixelGunner_save_v1';
   const DEV_MODE_KEY = 'pixelGunner_devMode_v1';
+  const DEV_OPTIONS_KEY = 'pixelGunner_devOptions_v1';
 
   PG.constants = {
     BASE_HEIGHT,
@@ -348,6 +349,7 @@
     DAMAGE_TABLE,
     SAVE_KEY,
     DEV_MODE_KEY,
+    DEV_OPTIONS_KEY,
   };
 
   const actionEl = document.getElementById('action-value');
@@ -374,6 +376,10 @@
   const fullscreenToggleBtn = document.getElementById('fullscreen-toggle');
   const devModeToggleBtn = document.getElementById('dev-mode-toggle');
   const devModeBtn = document.getElementById('dev-mode-btn');
+  const pauseDevOptionsEl = document.getElementById('pause-dev-options');
+  const devUnlockWeaponsBtn = document.getElementById('dev-unlock-weapons-btn');
+  const devMasterTransformBtn = document.getElementById('dev-master-transform-btn');
+  const devUnlimitedBtn = document.getElementById('dev-unlimited-btn');
 
   const overlayScreen = document.getElementById('overlay-screen');
   const startBtn = document.getElementById('start-btn');
@@ -405,12 +411,15 @@
   const pauseSubtitleEl = document.getElementById('pause-subtitle');
   const pauseMainView = document.getElementById('pause-main-view');
   const pauseTutorialView = document.getElementById('pause-tutorial-view');
+  const pauseDevView = document.getElementById('pause-dev-view');
   const pauseResumeBtn = document.getElementById('pause-resume-btn');
   const pauseLoadBtn = document.getElementById('pause-load-btn');
   const pauseRestartBtn = document.getElementById('pause-restart-btn');
   const pauseTutorialBtn = document.getElementById('pause-tutorial-btn');
   const pauseMenuBtn = document.getElementById('pause-menu-btn');
   const pauseTutorialBackBtn = document.getElementById('pause-tutorial-back-btn');
+  const pauseDevMenuBtn = document.getElementById('pause-dev-menu-btn');
+  const pauseDevBackBtn = document.getElementById('pause-dev-back-btn');
   const saveToastEl = document.getElementById('save-toast');
   const spawnMonsterBtn = document.getElementById('spawn-monster-btn');
   const locationToggleBtn = document.getElementById('location-toggle');
@@ -440,6 +449,10 @@
     fullscreenToggleBtn,
     devModeToggleBtn,
     devModeBtn,
+    pauseDevOptionsEl,
+    devUnlockWeaponsBtn,
+    devMasterTransformBtn,
+    devUnlimitedBtn,
     overlayScreen,
     startBtn,
     startBtnLabel,
@@ -470,22 +483,41 @@
     pauseSubtitleEl,
     pauseMainView,
     pauseTutorialView,
+    pauseDevView,
     pauseResumeBtn,
     pauseLoadBtn,
     pauseRestartBtn,
     pauseTutorialBtn,
     pauseMenuBtn,
     pauseTutorialBackBtn,
+    pauseDevMenuBtn,
+    pauseDevBackBtn,
     saveToastEl,
     spawnMonsterBtn,
     locationToggleBtn,
   };
 
   let savedDevMode = false;
+  let savedDevOpts = {
+    unlockAllWeapons: false,
+    masterTransform: false,
+    unlimitedResources: false,
+  };
   try {
     savedDevMode = Boolean(
       window.localStorage && window.localStorage.getItem(DEV_MODE_KEY) === '1',
     );
+    const rawOpts = window.localStorage && window.localStorage.getItem(DEV_OPTIONS_KEY);
+    if (rawOpts) {
+      const parsed = JSON.parse(rawOpts);
+      if (parsed && typeof parsed === 'object') {
+        savedDevOpts = {
+          unlockAllWeapons: Boolean(parsed.unlockAllWeapons),
+          masterTransform: Boolean(parsed.masterTransform),
+          unlimitedResources: Boolean(parsed.unlimitedResources),
+        };
+      }
+    }
   } catch (_err) {
     savedDevMode = false;
   }
@@ -500,6 +532,7 @@
     kills: 0,
     shotsCount: 0,
     ammo: PISTOL_MAX_AMMO,
+    pistolUnlocked: false,
     humanTeleportUnlocked: false,
     humanTeleportTutorialDone: false,
     humanMeleeTutorialDone: false,
@@ -510,7 +543,10 @@
     teleportUnlockPopupDone: false,
     soundEnabled: true,
     devMode: savedDevMode,
-    masterControl: savedDevMode,
+    devUnlockAllWeapons: Boolean(savedDevOpts.unlockAllWeapons),
+    devMasterTransform: Boolean(savedDevOpts.masterTransform),
+    devUnlimitedResources: Boolean(savedDevOpts.unlimitedResources),
+    masterControl: savedDevMode && Boolean(savedDevOpts.masterTransform),
     location: 'city',
     keyLeft: false,
     keyRight: false,
