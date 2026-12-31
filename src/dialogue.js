@@ -380,6 +380,10 @@
     lineIndex = 0;
     fullText = '';
     shownChars = 0;
+    if (PG.state) {
+      PG.state.keyJump = false;
+      PG.state.jumpLockUntil = Date.now() + 1000;
+    }
     const cb = onCompleteCb;
     onCompleteCb = null;
     if (rootEl) rootEl.hidden = true;
@@ -422,6 +426,9 @@
     lineIndex = 0;
     fullText = '';
     shownChars = 0;
+    if (PG.state) {
+      PG.state.jumpLockUntil = 0;
+    }
     onCompleteCb = null;
     if (rootEl) rootEl.hidden = true;
   }

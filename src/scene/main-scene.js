@@ -34,6 +34,7 @@
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.prevJumpDown = false;
+      appState.jumpLockUntil = 0;
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
@@ -220,6 +221,7 @@
       this.lorongDoorLeafSprite = null;
       this.lorongDoorSfxEl = null;
       this.lorongDoorSfxTimer = 0;
+      this.lorongDoorSfxDelayTimer = 0;
       this.lorongDoorOpenSfxPlayed = false;
       this.kosGirlFallTimer = 0;
       this.kosGirlFallFrame = 0;
@@ -4226,6 +4228,7 @@
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.prevJumpDown = false;
+      appState.jumpLockUntil = 0;
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
@@ -7775,7 +7778,8 @@
 
         if (t >= 0.92) {
           this.kosGirlState = 'enter_door';
-          this.kosGirlEnterPhase = 'walk_to_door';
+          this.kosGirlEnterPhase =
+            Math.abs(C.LORONG_DOOR_CENTER_X - this.kosGirlX) > 0.8 ? 'walk_align_x' : 'turn_to_door';
           this.kosGirlEnterTimer = 0;
           this.lorongDoorOpenAmount = 0;
           this.kosGirlStandTimer = 0;
@@ -7804,15 +7808,108 @@
         const doorStopY = C.LORONG_DOOR_STOP_Y;
         const hasEnterSheet = this.textures.exists('kos_girl_enter_sheet');
 
-        if (this.kosGirlEnterPhase === 'walk_to_door') {
+        // Tahap 1: Jalan mendatar ke kanan (atau kiri jika di sebelah kanan pintu) sejajar pintu tanpa serong & tanpa langsung balik badan
+        if (this.kosGirlEnterPhase === 'walk_align_x') {
           const dx = doorX - this.kosGirlX;
+          const absDx = Math.abs(dx);
+          const dirX = dx >= 0 ? 1 : -1;
+          if (dt > 0 && absDx > 0.6) {
+            const walkSpeed = 18.0;
+            const step = Math.min(absDx, walkSpeed * dt);
+            this.kosGirlX += dirX * step;
+            const pxPerFrame = 3.2;
+            this.kosGirlWalkPos = ((this.kosGirlWalkPos || 0) + step / pxPerFrame) % S.KOS_GIRL_FRAME_COUNT;
+            this.kosGirlWalkFrame = Math.floor(this.kosGirlWalkPos);
+          }
+          if (this.textures.exists('kos_girl_sheet')) {
+            const wf = (this.kosGirlWalkFrame || 0) % S.KOS_GIRL_FRAME_COUNT;
+            if (
+              this.kosGirlSprite.texture.key !== 'kos_girl_sheet' ||
+              String(this.kosGirlSprite.frame.name) !== String(wf)
+            ) {
+              this.kosGirlSprite.setTexture('kos_girl_sheet', wf);
+            }
+          }
+          this.kosGirlSprite.setOrigin(0.5, 1);
+          this.kosGirlSprite.setFlipX(dirX > 0);
+          this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+          this.kosGirlSprite.setAngle(0);
+          this.kosGirlSprite.setAlpha(1);
+          this.kosGirlSprite.clearTint();
+          this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+          const alignDepthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+          this.kosGirlSprite.setDepth(4 + alignDepthOffset);
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setVisible(true);
+            this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale(18 / 48, 0.34);
+            this.kosGirlShadow.setAlpha(0.68);
+            this.kosGirlShadow.setDepth(3 + alignDepthOffset);
+          }
+          if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+
+          if (Math.abs(doorX - this.kosGirlX) <= 0.8) {
+            this.kosGirlX = doorX;
+            this.kosGirlWalkPos = 0;
+            this.kosGirlWalkFrame = 0;
+            this.kosGirlEnterPhase = 'turn_to_door';
+            this.kosGirlEnterTimer = 0;
+          }
+          return;
+        }
+
+        // Tahap 2: Jeda berbalik badan halus menghadap pintu sebelum melangkah lurus ke atas
+        if (this.kosGirlEnterPhase === 'turn_to_door') {
+          this.kosGirlEnterTimer = (this.kosGirlEnterTimer || 0) + dt;
+          if (this.kosGirlEnterTimer < 0.08 && this.textures.exists('kos_girl_idle')) {
+            if (this.kosGirlSprite.texture.key !== 'kos_girl_idle') {
+              this.kosGirlSprite.setTexture('kos_girl_idle');
+            }
+            this.kosGirlSprite.setFlipX(false);
+          } else if (hasEnterSheet) {
+            if (
+              this.kosGirlSprite.texture.key !== 'kos_girl_enter_sheet' ||
+              String(this.kosGirlSprite.frame.name) !== '0'
+            ) {
+              this.kosGirlSprite.setTexture('kos_girl_enter_sheet', 0);
+            }
+            this.kosGirlSprite.setFlipX(false);
+          }
+          this.kosGirlSprite.setOrigin(0.5, 1);
+          this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+          this.kosGirlSprite.setAngle(0);
+          this.kosGirlSprite.setAlpha(1);
+          this.kosGirlSprite.clearTint();
+          this.kosGirlSprite.setPosition(doorX, this.kosGirlY);
+          const turnDepthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+          this.kosGirlSprite.setDepth(4 + turnDepthOffset);
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setVisible(true);
+            this.kosGirlShadow.setPosition(doorX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale(18 / 48, 0.34);
+            this.kosGirlShadow.setAlpha(0.68);
+            this.kosGirlShadow.setDepth(3 + turnDepthOffset);
+          }
+          if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+
+          if (this.kosGirlEnterTimer >= 0.22) {
+            this.kosGirlEnterPhase = 'walk_to_door';
+            this.kosGirlEnterTimer = 0;
+            this.kosGirlWalkPos = 0;
+            this.kosGirlWalkFrame = 0;
+          }
+          return;
+        }
+
+        // Tahap 3: Jalan lurus vertikal menuju ambang pintu kos tengah
+        if (this.kosGirlEnterPhase === 'walk_to_door') {
+          this.kosGirlX = doorX;
           const dy = doorStopY - this.kosGirlY;
-          const dist = Math.hypot(dx, dy);
-          if (dt > 0 && dist > 0.6) {
+          const absDy = Math.abs(dy);
+          if (dt > 0 && absDy > 0.6) {
             const walkSpeed = 14.5;
-            const step = Math.min(dist, walkSpeed * dt);
-            this.kosGirlX += (dx / dist) * step;
-            this.kosGirlY += (dy / dist) * step;
+            const step = Math.min(absDy, walkSpeed * dt);
+            this.kosGirlY += Math.sign(dy) * step;
             this.kosGirlWalkPos = ((this.kosGirlWalkPos || 0) + dt * 4.4) % 4;
             this.kosGirlWalkFrame = Math.floor(this.kosGirlWalkPos);
           }
@@ -7845,7 +7942,7 @@
           }
           if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
 
-          if (Math.hypot(doorX - this.kosGirlX, doorStopY - this.kosGirlY) <= 0.8) {
+          if (Math.abs(doorStopY - this.kosGirlY) <= 0.8) {
             this.kosGirlX = doorX;
             this.kosGirlY = doorStopY;
             this.kosGirlEnterPhase = 'reach_handle';
@@ -7965,7 +8062,7 @@
             this.kosGirlSprite.clearTint();
             if (this.kosGirlShadow) this.kosGirlShadow.setVisible(false);
             if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
-            if (this.showLorongDoorLockSfx) this.showLorongDoorLockSfx();
+            this.lorongDoorSfxDelayTimer = 1.0;
           }
           return;
         }
@@ -8655,12 +8752,14 @@
 
     hideLorongDoorLockSfx() {
       this.lorongDoorSfxTimer = 0;
+      this.lorongDoorSfxDelayTimer = 0;
       if (this.lorongDoorSfxEl) {
         this.lorongDoorSfxEl.hidden = true;
       }
     }
 
     showLorongDoorLockSfx() {
+      this.lorongDoorSfxDelayTimer = 0;
       const el = this.ensureLorongDoorSfxEl();
       if (!el) return;
       el.textContent = 'CEKREK!';
@@ -8676,6 +8775,17 @@
     }
 
     syncLorongDoorLockSfx(dt = 0) {
+      if (this.lorongDoorSfxDelayTimer > 0) {
+        if (!this.inLorong || this.isExitingLorong) {
+          this.hideLorongDoorLockSfx();
+          return;
+        }
+        this.lorongDoorSfxDelayTimer = Math.max(0, this.lorongDoorSfxDelayTimer - dt);
+        if (this.lorongDoorSfxDelayTimer <= 0) {
+          this.showLorongDoorLockSfx();
+        }
+        return;
+      }
       if (this.lorongDoorSfxTimer > 0) {
         this.lorongDoorSfxTimer = Math.max(0, this.lorongDoorSfxTimer - dt);
         if (this.lorongDoorSfxTimer <= 0 || !this.inLorong || this.isExitingLorong) {
@@ -13533,8 +13643,10 @@
         this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
       }
 
+      const jumpLocked = Date.now() < (appState.jumpLockUntil || 0);
       const jumpDown = Boolean(
         !tutFreeze &&
+          !jumpLocked &&
           !this.isBlocking &&
           !this.isDashing &&
           (appState.keyJump ||
@@ -13545,7 +13657,9 @@
       const jumpJustPressed = jumpDown && !this.prevJumpDown;
       this.prevJumpDown = jumpDown;
 
-      if (jumpJustPressed) {
+      if (jumpLocked) {
+        this.jumpBufferTimer = 0;
+      } else if (jumpJustPressed) {
         this.jumpBufferTimer = 0.11;
       } else {
         this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);

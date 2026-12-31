@@ -514,6 +514,7 @@
     keyDown: false,
     keyRun: false,
     keyJump: false,
+    jumpLockUntil: 0,
     keyShoot: false,
     keyBlock: false,
     touchLeft: false,
