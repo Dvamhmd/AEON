@@ -574,7 +574,7 @@
 
     isLorongMonsterTargetable() {
       return Boolean(
-        this.inLorong &&
+        (this.inLorong || this.inTrainingArena) &&
           !this.lorongFocusActive &&
           this.lorongMonsterSprite &&
           this.lorongMonsterSprite.visible &&
@@ -605,7 +605,7 @@
           this.lorongPunchWarnTimer = 1.6;
           this.showNotice('Pukulan biasa tidak mempan! Pakai Belati [2]');
         }
-        if (this.onLorongPunchBlocked) {
+        if (!this.inTrainingArena && this.onLorongPunchBlocked) {
           this.onLorongPunchBlocked();
         }
         return;
@@ -616,13 +616,17 @@
       if (this.lorongMonsterSprite) {
         this.lorongMonsterSprite.setTintFill(0xffffff);
       }
-      if (this.onLorongDaggerHit && !isKnightHit) {
+      if (!this.inTrainingArena && this.onLorongDaggerHit && !isKnightHit) {
         this.onLorongDaggerHit();
       }
+      const minBoundX = (this.inTrainingArena ? C.TRAINING_MIN_X : C.LORONG_MIN_X) + 18;
+      const maxBoundX = (this.inTrainingArena ? C.TRAINING_MAX_X : C.LORONG_MAX_X) - 20;
+      const minBoundY = this.inTrainingArena ? C.TRAINING_MIN_Y : C.LORONG_MIN_Y;
+      const maxBoundY = this.inTrainingArena ? C.TRAINING_MAX_Y : C.LORONG_MAX_Y;
       const nextX = Phaser.Math.Clamp(
         this.lorongMonsterX + hitDir * (isKnightHit ? 5 : 2.5),
-        C.LORONG_MIN_X + 18,
-        C.LORONG_MAX_X - 20,
+        minBoundX,
+        maxBoundX,
       );
       if (this.resolveCharacterCollision) {
         const resolved = this.resolveCharacterCollision(
@@ -633,8 +637,8 @@
           'lorong-monster',
           hitDir,
         );
-        this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, C.LORONG_MIN_X + 18, C.LORONG_MAX_X - 20);
-        this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+        this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, minBoundX, maxBoundX);
+        this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, minBoundY, maxBoundY);
       } else {
         this.lorongMonsterX = nextX;
       }
@@ -819,8 +823,13 @@
         if (appState.form === 'knight' && this.knightBlockSprite) {
           this.knightBlockSprite.anims.stop();
           this.knightBlockSprite.setFrame(3);
-        } else if (appState.form !== 'knight' && this.humanBlockSprite && this.anims.exists('human-block-impact')) {
-          this.humanBlockSprite.play('human-block-impact', true);
+        } else if (appState.form !== 'knight' && (this.humanBlockSprite || this.humanBlockMaskSprite)) {
+          if (this.humanBlockSprite && this.anims.exists('human-block-impact')) {
+            this.humanBlockSprite.play('human-block-impact', true);
+          }
+          if (this.humanBlockMaskSprite && this.anims.exists('human-block-mask-impact')) {
+            this.humanBlockMaskSprite.play('human-block-mask-impact', true);
+          }
         }
         const contactX = this.player.x + this.facing * 12;
         const contactY = this.player.y - 22;
@@ -868,6 +877,12 @@
       PG.hud.syncHud();
 
       if (appState.hp <= 0) {
+        if (this.inTrainingArena && !isKnight) {
+          appState.hp = C.PLAYER_MAX_HP;
+          PG.hud.syncHud();
+          if (this.showNotice) this.showNotice('HP dipulihkan (Arena Latihan)');
+          return;
+        }
         if (isKnight) {
           this.isBlocking = false;
           this.blockImpactTimer = 0;
@@ -1449,7 +1464,7 @@
     },
 
     isKnightTransformBlocked() {
-      if (appState.devMode && appState.devMasterTransform) return false;
+      if ((appState.devMode && appState.devMasterTransform) || this.inTrainingArena) return false;
       if (this.hasActiveStoryBegalEnemies()) return true;
       if (
         appState.form !== 'knight' &&
@@ -1991,7 +2006,7 @@
         });
       }
       const isCity = !PG.state || PG.state.location !== 'desert';
-      if (isCity && !this.inKompleks && !this.inBedroom && !this.inLorong) {
+      if (isCity && !this.inKompleks && !this.inBedroom && !this.inLorong && !this.inTrainingArena) {
         const tileWWorld =
           this.viewHeightPx && this.cameraZoom
             ? Math.max(1, Math.round(this.viewHeightPx * C.BG_ROAD_TILE_ASPECT)) / this.cameraZoom
@@ -2016,6 +2031,7 @@
     },
 
     getWalkMinY() {
+      if (this.inTrainingArena) return C.TRAINING_MIN_Y;
       if (this.inLorong) return C.LORONG_MIN_Y;
       if (this.inKompleks) return C.KOMPLEKS_MIN_Y;
       return PG.state && PG.state.location === 'desert' ? C.DESERT_MIN_Y : C.ROAD_MIN_Y;

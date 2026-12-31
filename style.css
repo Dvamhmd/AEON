@@ -313,6 +313,122 @@ body {
       rgb(3 5 12 / 0.62) 100%);
 }
 
+.bg-training-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: none;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.bg-layer[data-location="training"] {
+  background: #0b0e18;
+}
+
+.bg-layer[data-location="training"] .bg-sky,
+.bg-layer[data-location="training"] .bg-band {
+  display: none;
+}
+
+.bg-layer[data-location="training"] .bg-training-img {
+  display: block;
+}
+
+.training-summon-panel {
+  position: absolute;
+  top: 72px;
+  right: 12px;
+  z-index: 24;
+  width: clamp(148px, 16vw, 186px);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgb(11 16 26 / 0.9);
+  border: 2px solid #4b5c79;
+  border-radius: 0;
+  box-shadow:
+    0 0 0 2px #05080f,
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 6px 18px rgb(0 0 0 / 0.55);
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  color: #f1f5f9;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.training-summon-panel[hidden] {
+  display: none;
+}
+
+.training-summon-panel__title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: #facc15;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgb(250 204 21 / 0.3);
+}
+
+.training-summon-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.training-summon-panel__actions {
+  display: flex;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(148 163 184 / 0.25);
+}
+
+.training-summon-btn {
+  appearance: none;
+  width: 100%;
+  padding: 5px 8px;
+  border: 2px solid #36455e;
+  border-radius: 0;
+  background: linear-gradient(180deg, #1d2738 0%, #121926 100%);
+  color: #e2e8f0;
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  transition: border-color 90ms ease, background 90ms ease, color 90ms ease;
+}
+
+.training-summon-btn:hover,
+.training-summon-btn:focus-visible {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #2d341f 0%, #1c2214 100%);
+  color: #fef08a;
+  outline: none;
+}
+
+.training-summon-btn:active {
+  transform: translateY(1px);
+}
+
+.training-summon-btn--util {
+  flex: 1;
+  padding: 4px 4px;
+  font-size: 10.5px;
+  text-align: center;
+  border-color: #475569;
+  color: #cbd5e1;
+}
+
 .game-stage:has(.bg-layer[data-location="bedroom"]) canvas {
   filter: brightness(0.76) contrast(1.06) saturate(0.8);
 }

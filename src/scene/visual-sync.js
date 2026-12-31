@@ -353,6 +353,9 @@
       if (this.humanDashSprite && this.humanDashSprite.visible) {
         return this.humanDashSprite;
       }
+      if (this.humanBlockMaskSprite && this.humanBlockMaskSprite.visible) {
+        return this.humanBlockMaskSprite;
+      }
       if (this.humanBlockSprite && this.humanBlockSprite.visible) {
         return this.humanBlockSprite;
       }
@@ -633,8 +636,12 @@
         !isKnight &&
         !useHumanDeathSheet &&
         !useHumanDashSheet &&
-        Boolean(this.humanBlockSprite) &&
+        Boolean(this.humanBlockSprite || this.humanBlockMaskSprite) &&
         this.isBlocking;
+      const useHumanBlockMaskSheet =
+        useHumanBlockSheet &&
+        Boolean(appState.wearingMask) &&
+        Boolean(this.humanBlockMaskSprite);
       const useHumanPunchWalkSheet =
         !isKnight &&
         !useHumanDeathSheet &&
@@ -830,7 +837,9 @@
                   : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
-              ? this.humanBlockSprite
+              ? useHumanBlockMaskSheet
+                ? this.humanBlockMaskSprite
+                : this.humanBlockSprite
             : useHumanPunchWalkSheet
               ? this.humanPunchWalkSprite
               : useHumanPunchSheet
@@ -895,6 +904,7 @@
         if (this.humanPunchSprite) this.humanPunchSprite.setVisible(false);
         if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(false);
         if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
+        if (this.humanBlockMaskSprite) this.humanBlockMaskSprite.setVisible(false);
         if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
         if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
         if (this.humanMaskEquipSprite) this.humanMaskEquipSprite.setVisible(false);
@@ -984,6 +994,7 @@
       if (this.humanPunchSprite) this.humanPunchSprite.setVisible(activeSprite === this.humanPunchSprite);
       if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.setVisible(activeSprite === this.humanPunchWalkSprite);
       if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
+      if (this.humanBlockMaskSprite) this.humanBlockMaskSprite.setVisible(activeSprite === this.humanBlockMaskSprite);
       if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
       if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
       if (this.humanMaskEquipSprite) this.humanMaskEquipSprite.setVisible(activeSprite === this.humanMaskEquipSprite);
@@ -1812,6 +1823,7 @@
           activeSprite === this.humanTransformMaskIdleSprite ||
           activeSprite === this.humanTransformMaskWalkSprite ||
           activeSprite === this.humanTransformMaskRunSprite;
+        const isBakedMaskBlock = activeSprite === this.humanBlockMaskSprite;
         const useBaseMaskForCrossfade = Boolean(isBakedMaskTransform && isTransformIgniting && transformBaseSprite);
         const maskHost = useBaseMaskForCrossfade ? transformBaseSprite : activeSprite;
         const maskTexKey = maskHost.texture && maskHost.texture.key;
@@ -1825,6 +1837,7 @@
           Boolean(appState.wearingMask) &&
           !isKnight &&
           (!isBakedMaskTransform || useBaseMaskForCrossfade) &&
+          !isBakedMaskBlock &&
           !useHumanDrinkSheet &&
           !useHumanMaskEquipSheet &&
           !this.isTeleporting &&

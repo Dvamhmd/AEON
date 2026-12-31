@@ -17,11 +17,13 @@
       if (this.bgLayerEl && this.bgLayerEl.parentNode === stageEl && this.bgCityBandEl && this.bgRoadBandEl) {
         const loc = this.inBedroom
           ? 'bedroom'
-          : this.inLorong
-            ? 'lorong'
-            : this.inKompleks
-              ? 'kompleks'
-              : (PG.state && PG.state.location) || 'city';
+          : this.inTrainingArena
+            ? 'training'
+            : this.inLorong
+              ? 'lorong'
+              : this.inKompleks
+                ? 'kompleks'
+                : (PG.state && PG.state.location) || 'city';
         if (this.bgLayerEl.dataset.location !== loc) {
           this.bgLayerEl.dataset.location = loc;
         }
@@ -113,14 +115,26 @@
         layer.appendChild(lorongImg);
       }
 
+      let trainingImg = layer.querySelector('.bg-training-img');
+      if (!trainingImg) {
+        trainingImg = document.createElement('img');
+        trainingImg.className = 'bg-training-img';
+        trainingImg.src = 'assets/bg/bg-training-arena.jpg';
+        trainingImg.alt = '';
+        trainingImg.draggable = false;
+        layer.appendChild(trainingImg);
+      }
+
       this.bgLayerEl = layer;
       this.bgLayerEl.dataset.location = this.inBedroom
         ? 'bedroom'
-        : this.inLorong
-          ? 'lorong'
-          : this.inKompleks
-            ? 'kompleks'
-            : (PG.state && PG.state.location) || 'city';
+        : this.inTrainingArena
+          ? 'training'
+          : this.inLorong
+            ? 'lorong'
+            : this.inKompleks
+              ? 'kompleks'
+              : (PG.state && PG.state.location) || 'city';
       this.bgCityBandEl = cityBand;
       this.bgRoadBandEl = roadBand;
       this.bgBedroomImgEl = bedroomImg;
@@ -129,11 +143,12 @@
       this.bgKompleksPosterImgEl = kompleksPosterImg;
       this.bgKompleksLorongDarkEl = kompleksLorongDark;
       this.bgLorongImgEl = lorongImg;
+      this.bgTrainingImgEl = trainingImg;
       this.bgCityTiles = Array.from(cityBand.querySelectorAll('.bg-tile'));
       this.bgRoadTiles = Array.from(roadBand.querySelectorAll('.bg-tile'));
       if (!this.bgPreloaded) {
         this.bgPreloaded = true;
-        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/bg-lorong.jpg', 'assets/bg/poster-hilang.png', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
+        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/bg-lorong.jpg', 'assets/bg/bg-training-arena.jpg', 'assets/bg/poster-hilang.png', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
           const img = new Image();
           img.src = src;
         });
@@ -145,6 +160,9 @@
       const baseZoom = Math.max(0.5, safeH / C.BASE_HEIGHT);
       if (this.inBedroom) {
         return Math.max(baseZoom, safeW / C.BEDROOM_WORLD_W);
+      }
+      if (this.inTrainingArena) {
+        return Math.max(baseZoom, safeW / C.TRAINING_WORLD_W);
       }
       if (this.inLorong) {
         return Math.max(baseZoom, safeW / C.LORONG_WORLD_W);
@@ -160,9 +178,11 @@
       if (!layer) return;
       layer.dataset.location = this.inBedroom
         ? 'bedroom'
-        : this.inLorong
-          ? 'lorong'
-          : this.inKompleks
+        : this.inTrainingArena
+          ? 'training'
+          : this.inLorong
+            ? 'lorong'
+            : this.inKompleks
             ? 'kompleks'
             : (PG.state && PG.state.location) || 'city';
       const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
@@ -229,6 +249,17 @@
         if (PG.devWalkable && PG.devWalkable.syncOverlay) {
           PG.devWalkable.syncOverlay();
         }
+        return;
+      }
+
+      if (this.inTrainingArena && this.bgTrainingImgEl) {
+        const roomW = Math.round(C.TRAINING_WORLD_W * zoom);
+        const roomH = Math.round(C.BASE_HEIGHT * zoom);
+        const left = -worldLeftCss || 0;
+        const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
+        this.bgTrainingImgEl.style.width = `${roomW}px`;
+        this.bgTrainingImgEl.style.height = `${roomH}px`;
+        this.bgTrainingImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
         return;
       }
 
@@ -302,8 +333,12 @@
       const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
       const zoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
       const viewWorldW = safeW / zoom;
-      if (this.inBedroom || this.inLorong) {
-        const roomW = this.inBedroom ? C.BEDROOM_WORLD_W : C.LORONG_WORLD_W;
+      if (this.inBedroom || this.inLorong || this.inTrainingArena) {
+        const roomW = this.inBedroom
+          ? C.BEDROOM_WORLD_W
+          : this.inTrainingArena
+            ? C.TRAINING_WORLD_W
+            : C.LORONG_WORLD_W;
         const isLorongFocus = Boolean(this.inLorong && this.lorongFocusActive);
         const targetFocusZoom = isLorongFocus ? 1.48 : 1;
         if (this.inBedroom || snap || !Number.isFinite(this.lorongFocusZoom)) {

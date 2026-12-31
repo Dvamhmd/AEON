@@ -86,8 +86,9 @@
     }
     const showPistolAmmo = !isKnight && isPistol;
     const showDaggerCharges = !isKnight && isKnife;
-    const isUnlimitedDev = Boolean(appState.devMode && appState.devUnlimitedResources);
     const scene = PG.activeScene;
+    const isTrainingArena = Boolean(scene && scene.inTrainingArena);
+    const isUnlimitedDev = Boolean((appState.devMode && appState.devUnlimitedResources) || isTrainingArena);
     const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
     const daggerCharges = isUnlimitedDev
       ? maxCharges
@@ -229,7 +230,10 @@
             DOM.knightHpBarEl.setAttribute('aria-valuenow', String(displayKnightHp));
           }
         }
-        const isLocked = !(appState.devMode && appState.devMasterTransform) && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP;
+        const isLocked =
+          !(appState.devMode && appState.devMasterTransform) &&
+          !(PG.activeScene && PG.activeScene.inTrainingArena) &&
+          appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP;
         if (isLocked !== lastKnightHpLocked) {
           lastKnightHpLocked = isLocked;
           if (DOM.knightHpEl) {
@@ -282,7 +286,9 @@
       return;
     }
     const nextForm = appState.form === 'knight' ? 'normal' : 'knight';
-    const isMasterTransform = Boolean(appState.devMode && appState.devMasterTransform);
+    const isMasterTransform = Boolean(
+      (appState.devMode && appState.devMasterTransform) || PG.activeScene.inTrainingArena,
+    );
     if (nextForm === 'knight' && PG.activeScene.inBedroom && !isMasterTransform) {
       if (PG.activeScene.showNotice) {
         PG.activeScene.showNotice('Tidak perlu berubah di dalam kamar.');
@@ -377,7 +383,10 @@
       syncHud();
       return;
     }
-    const allWeaponsDev = Boolean(appState.devMode && appState.devUnlockAllWeapons);
+    const allWeaponsDev = Boolean(
+      (appState.devMode && appState.devUnlockAllWeapons) ||
+        (PG.activeScene && PG.activeScene.inTrainingArena),
+    );
     const noPistolHere = !allWeaponsDev && (!appState.pistolUnlocked || Boolean(PG.activeScene && PG.activeScene.inLorong));
     const daggerAway =
       PG.activeScene &&

@@ -78,7 +78,7 @@
 
     startTransform(targetForm, mode = 'lightning') {
       if (!this.player || this.isPlayerDying) return;
-      if (!(appState.devMode && appState.devMasterTransform) && targetForm === 'knight' && this.isKnightTransformBlocked && this.isKnightTransformBlocked()) return;
+      if (!((appState.devMode && appState.devMasterTransform) || this.inTrainingArena) && targetForm === 'knight' && this.isKnightTransformBlocked && this.isKnightTransformBlocked()) return;
       if (!(appState.devMode && appState.devMasterTransform) && targetForm === 'knight' && appState.knightHp < C.KNIGHT_MIN_TRANSFORM_HP) return;
       if (this.isTeleporting) this.resetKnightTeleport();
       this.cancelKnightTeleportAim();
@@ -957,7 +957,7 @@
     tryFireBullet() {
       if (!this.isPlaying || this.fireCooldown > 0) return;
       if (this.humanPistolPhase === 'holstering') return;
-      const isUnlimitedDev = Boolean(appState.devMode && appState.devUnlimitedResources);
+      const isUnlimitedDev = Boolean((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
       if (!isUnlimitedDev && appState.ammo <= 0) {
         this.fireCooldown = C.FIRE_COOLDOWN;
         if (this.showNotice) this.showNotice('Peluru habis!');
@@ -1575,7 +1575,7 @@
 
     triggerHumanTeleportToWeapon() {
       if (!this.humanTeleportWeaponActive || !this.humanTeleportWeapon) return false;
-      const isUnlimitedDev = Boolean(appState.devMode && appState.devUnlimitedResources);
+      const isUnlimitedDev = Boolean((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
       const hasTeleportPermission = this.humanTeleportWeaponDisarmed
         ? !this.isDrinking && Boolean(appState.humanTeleportUnlocked || isUnlimitedDev)
         : this.canUseTeleport();
@@ -1601,7 +1601,7 @@
         }
         return false;
       }
-      if (!(appState.devMode && appState.devUnlimitedResources) && (this.humanTeleportEmptyCooldown || 0) > 0) {
+      if (!((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena) && (this.humanTeleportEmptyCooldown || 0) > 0) {
         if ((this.teleportLockedNoticeTimer || 0) <= 0) {
           this.teleportLockedNoticeTimer = 1.0;
           if (this.showNotice) {
@@ -2062,7 +2062,7 @@
     canUseTeleport() {
       if (appState.form === 'knight') return true;
       if (appState.weapon !== 'knife' || this.isDrinking) return false;
-      return Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources));
+      return Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
     },
 
     isPlayerBusyForTeleportRecharge() {
@@ -2152,7 +2152,7 @@
 
     consumeHumanTeleportCharge() {
       const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
-      if (appState.devMode && appState.devUnlimitedResources) {
+      if ((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena) {
         this.humanTeleportCharges = maxCharges;
         this.humanTeleportChargeTimer = 0;
         this.humanTeleportChargeWaiting = false;
@@ -2836,7 +2836,7 @@
       const ax = toScreenX(this.pistolAimX);
       const ay = toScreenY(this.pistolAimY);
 
-      const hasAmmo = Boolean((appState.devMode && appState.devUnlimitedResources) || appState.ammo > 0);
+      const hasAmmo = Boolean((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena || appState.ammo > 0);
       const baseAlpha = hasAmmo ? 0.95 : 0.42;
       const fireMax = C.FIRE_COOLDOWN || 0.16;
       const recoil = this.fireCooldown > 0 ? Math.min(1, this.fireCooldown / fireMax) : 0;
@@ -3978,7 +3978,7 @@
     },
 
     startKnightTeleport(targetX, targetY, forcedFacing = null, targetZ = 0) {
-      const isUnlimitedDev = Boolean(appState.devMode && appState.devUnlimitedResources);
+      const isUnlimitedDev = Boolean((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
       if (
         !this.isPlaying ||
         this.isPaused ||
@@ -4030,7 +4030,7 @@
       this.teleportToY = toY;
       this.teleportToZ = toZ;
       this.teleportTimer = 0;
-      this.teleportCooldown = (appState.devMode && appState.devUnlimitedResources) ? 0 : C.KNIGHT_TELEPORT_COOLDOWN;
+      this.teleportCooldown = ((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena) ? 0 : C.KNIGHT_TELEPORT_COOLDOWN;
       if (isHuman && this.consumeHumanTeleportCharge) {
         this.consumeHumanTeleportCharge();
       }

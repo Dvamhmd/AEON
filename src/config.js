@@ -213,6 +213,11 @@
     { id: 'city', label: 'JALAN RAYA MALAM', shortLabel: 'JALAN RAYA' },
     { id: 'desert', label: 'GURUN SIANG', shortLabel: 'GURUN' },
   ];
+  const TRAINING_WORLD_W = 427;
+  const TRAINING_MIN_X = 28;
+  const TRAINING_MAX_X = 398;
+  const TRAINING_MIN_Y = 186;
+  const TRAINING_MAX_Y = 234;
   const DAMAGE_TABLE = {
     normal: { unarmed: 1, knife: 5, pistol: 12 },
     knight: { unarmed: 8, sword: 15 },
@@ -393,6 +398,11 @@
     KOMPLEKS_USTAD_TALK_MAX_DX,
     KOMPLEKS_USTAD_TALK_MAX_DY,
     LOCATIONS,
+    TRAINING_WORLD_W,
+    TRAINING_MIN_X,
+    TRAINING_MAX_X,
+    TRAINING_MIN_Y,
+    TRAINING_MAX_Y,
     DAMAGE_TABLE,
     SAVE_KEY,
     DEV_MODE_KEY,
@@ -438,6 +448,7 @@
   const menuLoadView = document.getElementById('menu-load-view');
   const menuSoundBtn = document.getElementById('menu-sound-btn');
   const menuFullscreenBtn = document.getElementById('menu-fullscreen-btn');
+  const menuTrainingBtn = document.getElementById('menu-training-btn');
   const menuDevModeBtn = document.getElementById('menu-dev-mode-btn');
   const saveSlotCard = document.getElementById('save-slot-card');
   const saveSlotEmpty = document.getElementById('save-slot-empty');
@@ -463,6 +474,7 @@
   const pauseLoadBtn = document.getElementById('pause-load-btn');
   const pauseRestartBtn = document.getElementById('pause-restart-btn');
   const pauseTutorialBtn = document.getElementById('pause-tutorial-btn');
+  const pauseTrainingBtn = document.getElementById('pause-training-btn');
   const pauseMenuBtn = document.getElementById('pause-menu-btn');
   const pauseTutorialBackBtn = document.getElementById('pause-tutorial-back-btn');
   const pauseDevMenuBtn = document.getElementById('pause-dev-menu-btn');
@@ -510,6 +522,7 @@
     menuLoadView,
     menuSoundBtn,
     menuFullscreenBtn,
+    menuTrainingBtn,
     menuDevModeBtn,
     saveSlotCard,
     saveSlotEmpty,
@@ -535,6 +548,7 @@
     pauseLoadBtn,
     pauseRestartBtn,
     pauseTutorialBtn,
+    pauseTrainingBtn,
     pauseMenuBtn,
     pauseTutorialBackBtn,
     pauseDevMenuBtn,

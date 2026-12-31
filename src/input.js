@@ -7,6 +7,27 @@
   let lastDashTapLeft = 0;
   let lastDashTapRight = 0;
 
+function clearBlockInput() {
+  appState.keyBlock = false;
+  const keys = PG.activeScene && PG.activeScene.keys;
+  if (keys && keys.blockAlt && keys.blockAlt.reset) {
+    keys.blockAlt.reset();
+  }
+}
+
+function isAltKeyEvent(code, key) {
+  return code === 'AltLeft' || code === 'AltRight' || key === 'alt' || key === 'altgraph';
+}
+
+function syncBlockKeyFromEvent(event, isAltEvent) {
+  if (!isAltEvent && !event.altKey) {
+    const keys = PG.activeScene && PG.activeScene.keys;
+    if (appState.keyBlock || (keys && keys.blockAlt && keys.blockAlt.isDown)) {
+      clearBlockInput();
+    }
+  }
+}
+
 function clearAllInputs() {
   lastDashTapLeft = 0;
   lastDashTapRight = 0;
@@ -17,7 +38,7 @@ function clearAllInputs() {
   appState.keyRun = false;
   appState.keyJump = false;
   appState.keyShoot = false;
-  appState.keyBlock = false;
+  clearBlockInput();
   appState.touchLeft = false;
   appState.touchRight = false;
   appState.touchRun = false;
@@ -44,6 +65,7 @@ function clearAllInputs() {
 window.addEventListener('keydown', (event) => {
   const code = event.code;
   const key = (event.key || '').toLowerCase();
+  syncBlockKeyFromEvent(event, isAltKeyEvent(code, key));
 
   if ((event.ctrlKey || event.metaKey) && (code === 'KeyS' || key === 's')) {
     event.preventDefault();
@@ -429,7 +451,7 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       return;
     }
-    if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+    if (isAltKeyEvent(code, key)) {
       event.preventDefault();
       if (PG.activeScene.isTutorialActionAllowed('block')) {
         appState.keyBlock = true;
@@ -515,7 +537,7 @@ window.addEventListener('keydown', (event) => {
   } else if (code === 'Space' || code === 'KeyK' || key === ' ' || key === 'k') {
     appState.keyJump = true;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
-  } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
+  } else if (isAltKeyEvent(code, key)) {
     appState.keyBlock = true;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (
@@ -672,6 +694,12 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => {
   const code = event.code;
   const key = (event.key || '').toLowerCase();
+  const isAlt = isAltKeyEvent(code, key);
+  if (isAlt) {
+    clearBlockInput();
+  } else {
+    syncBlockKeyFromEvent(event, false);
+  }
 
   if ((code === 'Space' || key === ' ') && PG.skipHold && PG.skipHold.isHolding && PG.skipHold.isHolding()) {
     event.preventDefault();
@@ -693,8 +721,8 @@ window.addEventListener('keyup', (event) => {
     appState.keyDown = false;
   } else if (code === 'Space' || code === 'KeyK' || key === ' ' || key === 'k') {
     appState.keyJump = false;
-  } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
-    appState.keyBlock = false;
+  } else if (isAlt) {
+    clearBlockInput();
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (
     code === 'KeyJ' ||
@@ -709,6 +737,16 @@ window.addEventListener('keyup', (event) => {
 });
 
 window.addEventListener('blur', clearAllInputs);
+window.addEventListener('contextmenu', clearBlockInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearAllInputs();
+});
+window.addEventListener('pointerdown', (event) => {
+  syncBlockKeyFromEvent(event, false);
+});
+window.addEventListener('pointermove', (event) => {
+  syncBlockKeyFromEvent(event, false);
+});
 
 DOM.startBtn.addEventListener('click', () => {
   DOM.startBtn.blur();
@@ -717,6 +755,16 @@ DOM.startBtn.addEventListener('click', () => {
     PG.activeScene.startNewGame();
   }
 });
+
+if (DOM.menuTrainingBtn) {
+  DOM.menuTrainingBtn.addEventListener('click', () => {
+    DOM.menuTrainingBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene && PG.activeScene.enterTrainingArena) {
+      PG.activeScene.enterTrainingArena();
+    }
+  });
+}
 
 if (DOM.overlayLoadBtn) {
   DOM.overlayLoadBtn.addEventListener('click', () => {
@@ -811,6 +859,16 @@ if (DOM.pauseTutorialBtn) {
     DOM.pauseTutorialBtn.blur();
     if (PG.activeScene && PG.activeScene.setPauseView) {
       PG.activeScene.setPauseView('tutorial');
+    }
+  });
+}
+
+if (DOM.pauseTrainingBtn) {
+  DOM.pauseTrainingBtn.addEventListener('click', () => {
+    DOM.pauseTrainingBtn.blur();
+    PG.audio.ensureAudio();
+    if (PG.activeScene && PG.activeScene.enterTrainingArena) {
+      PG.activeScene.enterTrainingArena();
     }
   });
 }

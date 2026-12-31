@@ -71,7 +71,22 @@
       </div>
 
       <div id="game-stage" class="game-stage" tabindex="0"
-        aria-label="Kanvas game pixel laki-laki berbaju hitam dengan pistol"></div>
+        aria-label="Kanvas game pixel laki-laki berbaju hitam dengan pistol">
+        <aside id="training-summon-panel" class="training-summon-panel" aria-label="Daftar Summon Musuh" hidden>
+          <div class="training-summon-panel__title">SUMMON MUSUH</div>
+          <div class="training-summon-panel__list">
+            <button type="button" class="training-summon-btn" data-summon="monster">Monster</button>
+            <button type="button" class="training-summon-btn" data-summon="lorong-monster">Monster Lorong</button>
+            <button type="button" class="training-summon-btn" data-summon="bat">Begal Pentungan</button>
+            <button type="button" class="training-summon-btn" data-summon="celurit">Begal Celurit</button>
+            <button type="button" class="training-summon-btn" data-summon="golok">Begal Golok</button>
+          </div>
+          <div class="training-summon-panel__actions">
+            <button type="button" class="training-summon-btn training-summon-btn--util" data-training-action="clear">Hapus Musuh</button>
+            <button type="button" class="training-summon-btn training-summon-btn--util" data-training-action="heal">Reset HP</button>
+          </div>
+        </aside>
+      </div>
 
       <div id="overlay-screen" class="overlay-card is-main-menu" role="dialog" aria-labelledby="overlay-title">
         <div class="menu-bg" aria-hidden="true"></div>
@@ -98,6 +113,10 @@
                 <span class="menu-btn__arrow" aria-hidden="true">▸</span>
                 <span id="overlay-load-label">LOAD GAME</span>
                 <span id="menu-load-badge" class="menu-btn__badge is-empty">KOSONG</span>
+              </button>
+              <button id="menu-training-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>ARENA LATIHAN</span>
               </button>
             </div>
 
@@ -208,6 +227,10 @@
               <button id="pause-tutorial-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
                 <span class="menu-btn__arrow" aria-hidden="true">▸</span>
                 <span>TUTORIAL</span>
+              </button>
+              <button id="pause-training-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
+                <span class="menu-btn__arrow" aria-hidden="true">▸</span>
+                <span>ARENA LATIHAN</span>
               </button>
               <button id="pause-menu-btn" class="pixel-btn menu-btn menu-btn--secondary" type="button">
                 <span class="menu-btn__arrow" aria-hidden="true">▸</span>

@@ -178,6 +178,9 @@
       this.inBedroom = true;
       this.inKompleks = false;
       this.inLorong = false;
+      this.inTrainingArena = false;
+      this._trainingPrevState = null;
+      this.trainingSummonEl = null;
       this.bedroomIntroPlayed = false;
       this.bedroomIntroTimer = 0;
       this.isExitingBedroom = false;
@@ -1719,6 +1722,64 @@
           attachHumanBlockSprite();
         };
         blockImg.src = S.HUMAN_BLOCK_SHEET_DATA_URI;
+      }
+
+      // Varian guard/block manusia bermasker (masker di belakang kepalan tangan & lengan)
+      this.humanBlockMaskSprite = null;
+      if (S.HUMAN_BLOCK_MASK_SHEET_DATA_URI) {
+        const attachHumanBlockMaskSprite = () => {
+          if (this.humanBlockMaskSprite || !this.textures.exists('human_block_mask')) return;
+          this.humanBlockMaskSprite = this.add.sprite(this.player.x, this.player.y, 'human_block_mask', 0);
+          this.humanBlockMaskSprite.setOrigin(0.5, 1);
+          this.humanBlockMaskSprite.setScale(S.HUMAN_BASE_SCALE);
+          this.humanBlockMaskSprite.setDepth(4);
+          this.humanBlockMaskSprite.setFlipX(this.facing === -1);
+          this.humanBlockMaskSprite.setVisible(false);
+          this.humanBlockMaskSprite.on('animationcomplete', (anim) => {
+            if (anim.key === 'human-block-mask-start' || anim.key === 'human-block-mask-impact') {
+              this.humanBlockMaskSprite.setFrame(this.isBlocking ? 1 : 0);
+            }
+          });
+        };
+        if (this.textures.exists('human_block_mask')) {
+          attachHumanBlockMaskSprite();
+        } else {
+          const blockMaskImg = new Image();
+          blockMaskImg.onload = () => {
+            if (!this.textures.exists('human_block_mask')) {
+              this.textures.addSpriteSheet('human_block_mask', blockMaskImg, {
+                frameWidth: S.HUMAN_BLOCK_FRAME_W,
+                frameHeight: S.HUMAN_BLOCK_FRAME_H,
+              });
+            }
+            if (!this.anims.exists('human-block-mask-start')) {
+              this.anims.create({
+                key: 'human-block-mask-start',
+                frames: [
+                  { key: 'human_block_mask', frame: 0 },
+                  { key: 'human_block_mask', frame: 1 },
+                ],
+                frameRate: 18,
+                repeat: 0,
+              });
+            }
+            if (!this.anims.exists('human-block-mask-impact')) {
+              this.anims.create({
+                key: 'human-block-mask-impact',
+                frames: [
+                  { key: 'human_block_mask', frame: 2 },
+                  { key: 'human_block_mask', frame: 3 },
+                  { key: 'human_block_mask', frame: 2 },
+                  { key: 'human_block_mask', frame: 1 },
+                ],
+                frameRate: 16,
+                repeat: 0,
+              });
+            }
+            attachHumanBlockMaskSprite();
+          };
+          blockMaskImg.src = S.HUMAN_BLOCK_MASK_SHEET_DATA_URI;
+        }
       }
 
       // Sprite sheet mati/tumbang wujud manusia (8 frame seragam hadap kiri)
@@ -4298,7 +4359,7 @@
             if (!this.isDrinking && (this.teleportLockedNoticeTimer || 0) <= 0) {
               this.teleportLockedNoticeTimer = 1.6;
               if (this.showNotice) {
-                const isUnlocked = Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources));
+                const isUnlocked = Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
                 this.showNotice(
                   isUnlocked
                     ? 'Pilih Belati Teleport (tekan 2)'
@@ -4484,6 +4545,10 @@
         this.humanBlockSprite.anims.stop();
         this.humanBlockSprite.setFrame(0);
       }
+      if (this.humanBlockMaskSprite) {
+        this.humanBlockMaskSprite.anims.stop();
+        this.humanBlockMaskSprite.setFrame(0);
+      }
       if (this.knightBlockSprite) {
         this.knightBlockSprite.anims.stop();
         this.knightBlockSprite.setFrame(0);
@@ -4526,6 +4591,10 @@
         if (this.humanBlockSprite) {
           this.humanBlockSprite.anims.stop();
           this.humanBlockSprite.setFrame(0);
+        }
+        if (this.humanBlockMaskSprite) {
+          this.humanBlockMaskSprite.anims.stop();
+          this.humanBlockMaskSprite.setFrame(0);
         }
         if (this.knightBlockSprite) {
           this.knightBlockSprite.anims.stop();
@@ -4703,9 +4772,13 @@
       this.facing = 1;
       this.pointerShootHeld = false;
 
+      if (this.inTrainingArena && this.exitTrainingArena) {
+        this.exitTrainingArena(true);
+      }
       this.inBedroom = true;
       this.inKompleks = false;
       this.inLorong = false;
+      this.inTrainingArena = false;
       this.bedroomIntroPlayed = false;
       this.bedroomIntroTimer = skipIntro ? 0 : 0.35;
       this.isExitingBedroom = false;
@@ -4973,6 +5046,11 @@
         this.humanBlockSprite.clearTint();
         this.humanBlockSprite.anims.stop();
         this.humanBlockSprite.setFrame(0);
+      }
+      if (this.humanBlockMaskSprite) {
+        this.humanBlockMaskSprite.clearTint();
+        this.humanBlockMaskSprite.anims.stop();
+        this.humanBlockMaskSprite.setFrame(0);
       }
       if (this.humanDeathSprite) {
         this.humanDeathSprite.clearTint();
@@ -5361,7 +5439,7 @@
     }
 
     saveGame() {
-      if (!this.isPlaying || this.isPlayerDying) return false;
+      if (!this.isPlaying || this.isPlayerDying || this.inTrainingArena) return false;
       if (PG.cutscene && PG.cutscene.isActive()) return false;
       const snapshotSprite = (sprite) =>
         sprite
@@ -7174,7 +7252,7 @@
     }
 
     updateLorongMonster(dt = 0) {
-      if (!this.inLorong || !this.lorongMonsterSprite || !this.lorongMonsterSprite.visible) return;
+      if ((!this.inLorong && !this.inTrainingArena) || !this.lorongMonsterSprite || !this.lorongMonsterSprite.visible) return;
       if (dt <= 0 && this.isHumanTutorialFreezeActive && this.isHumanTutorialFreezeActive()) return;
       const timeSec = this.time ? this.time.now * 0.001 : 0;
       const girlAlive = Boolean(this.kosGirlSprite && this.kosGirlSprite.visible);
@@ -7188,9 +7266,13 @@
       const playerDy = hasPlayer ? playerGroundY - this.lorongMonsterY : Infinity;
       const absPlayerDx = Math.abs(playerDx);
       const absPlayerDy = Math.abs(playerDy);
+      const lmMinX = (this.inTrainingArena ? C.TRAINING_MIN_X : C.LORONG_MIN_X) + 18;
+      const lmMaxX = (this.inTrainingArena ? C.TRAINING_MAX_X : C.LORONG_MAX_X) - 20;
+      const lmMinY = this.inTrainingArena ? C.TRAINING_MIN_Y : C.LORONG_MIN_Y;
+      const lmMaxY = this.inTrainingArena ? C.TRAINING_MAX_Y : C.LORONG_MAX_Y;
       const moveWithCollision = (nextX, nextY, preferredXDir = 0) => {
-        const clampedX = Phaser.Math.Clamp(nextX, C.LORONG_MIN_X + 18, C.LORONG_MAX_X - 20);
-        const clampedY = Phaser.Math.Clamp(nextY, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+        const clampedX = Phaser.Math.Clamp(nextX, lmMinX, lmMaxX);
+        const clampedY = Phaser.Math.Clamp(nextY, lmMinY, lmMaxY);
         if (this.resolveCharacterCollision) {
           const resolved = this.resolveCharacterCollision(
             clampedX,
@@ -7200,8 +7282,8 @@
             'lorong-monster',
             preferredXDir,
           );
-          this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, C.LORONG_MIN_X + 18, C.LORONG_MAX_X - 20);
-          this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+          this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, lmMinX, lmMaxX);
+          this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, lmMinY, lmMaxY);
         } else {
           this.lorongMonsterX = clampedX;
           this.lorongMonsterY = clampedY;
@@ -7282,7 +7364,7 @@
             this.lorongMonsterSprite.setVisible(false);
             if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
             this.lorongMonsterDeathDustAcc = 0;
-            if (!appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
+            if (!this.inTrainingArena && !appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
               this.lorongOutroPending = true;
               this.lorongOutroDelayTimer = 0.7;
             }
@@ -7296,7 +7378,7 @@
           if (t >= 1) {
             this.lorongMonsterSprite.setVisible(false);
             if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
-            if (!appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
+            if (!this.inTrainingArena && !appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
               this.lorongOutroPending = true;
               this.lorongOutroDelayTimer = 0.7;
             }
@@ -10763,11 +10845,20 @@
             } else {
               this.knightBlockSprite.setFrame(3);
             }
-          } else if (appState.form !== 'knight' && this.humanBlockSprite) {
-            if (this.anims.exists('human-block-start')) {
-              this.humanBlockSprite.play('human-block-start', true);
-            } else {
-              this.humanBlockSprite.setFrame(1);
+          } else if (appState.form !== 'knight' && (this.humanBlockSprite || this.humanBlockMaskSprite)) {
+            if (this.humanBlockSprite) {
+              if (this.anims.exists('human-block-start')) {
+                this.humanBlockSprite.play('human-block-start', true);
+              } else {
+                this.humanBlockSprite.setFrame(1);
+              }
+            }
+            if (this.humanBlockMaskSprite) {
+              if (this.anims.exists('human-block-mask-start')) {
+                this.humanBlockMaskSprite.play('human-block-mask-start', true);
+              } else {
+                this.humanBlockMaskSprite.setFrame(1);
+              }
             }
           }
         }
@@ -13136,6 +13227,7 @@
       if (this.ustadTalkEl) this.ustadTalkEl.hidden = true;
       if (this.ustadBubbleEl) this.ustadBubbleEl.hidden = true;
       if (this.udinBubbleEl) this.udinBubbleEl.hidden = true;
+      if (this.trainingSummonEl) this.trainingSummonEl.hidden = true;
       PG.input.clearAllInputs();
       this.pointerShootHeld = false;
       this.physics.world.pause();
@@ -13143,6 +13235,7 @@
       this.tweens.pauseAll();
       this.syncPauseSaveButton();
       if (PG.hud && PG.hud.syncDevModeButtons) PG.hud.syncDevModeButtons();
+      if (DOM.pauseTrainingBtn) DOM.pauseTrainingBtn.hidden = Boolean(this.inTrainingArena);
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = false;
       this.setPauseView('main');
     }
@@ -13158,11 +13251,367 @@
       this.anims.resumeAll();
       this.tweens.resumeAll();
       if (DOM.pauseScreen) DOM.pauseScreen.hidden = true;
+      if (this.syncTrainingSummonPanel) this.syncTrainingSummonPanel();
       const stageEl = document.getElementById('game-stage');
       if (stageEl) stageEl.focus({ preventScroll: true });
     }
 
+    ensureTrainingSummonPanel() {
+      const el = document.getElementById('training-summon-panel');
+      if (!el) return null;
+      this.trainingSummonEl = el;
+      if (!el.dataset.bound) {
+        el.dataset.bound = '1';
+        ['pointerdown', 'mousedown', 'click', 'contextmenu'].forEach((evtName) => {
+          el.addEventListener(evtName, (event) => {
+            event.stopPropagation();
+          });
+        });
+        el.querySelectorAll('[data-summon]').forEach((btn) => {
+          btn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            btn.blur();
+            PG.audio.ensureAudio();
+            this.summonTrainingEnemy(btn.getAttribute('data-summon'));
+            const stageEl = document.getElementById('game-stage');
+            if (stageEl && stageEl.focus) stageEl.focus({ preventScroll: true });
+          });
+        });
+        el.querySelectorAll('[data-training-action]').forEach((btn) => {
+          btn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            btn.blur();
+            PG.audio.ensureAudio();
+            const action = btn.getAttribute('data-training-action');
+            if (action === 'clear') {
+              this.clearTrainingEnemies();
+              this.showNotice('Semua musuh dihapus.');
+            } else if (action === 'heal') {
+              appState.hp = C.PLAYER_MAX_HP;
+              appState.knightHp = C.KNIGHT_MAX_HP;
+              appState.ammo = C.PISTOL_MAX_AMMO;
+              this.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+              this.humanTeleportEmptyCooldown = 0;
+              this.humanTeleportChargeTimer = 0;
+              this.humanTeleportChargeWaiting = false;
+              PG.hud.syncHud();
+              this.showNotice('HP, Knight & Skill dipulihkan!');
+            }
+            const stageEl = document.getElementById('game-stage');
+            if (stageEl && stageEl.focus) stageEl.focus({ preventScroll: true });
+          });
+        });
+      }
+      return el;
+    }
+
+    syncTrainingSummonPanel() {
+      const el = this.ensureTrainingSummonPanel();
+      if (!el) return;
+      const shouldShow = Boolean(
+        this.inTrainingArena &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()),
+      );
+      el.hidden = !shouldShow;
+    }
+
+    clearTrainingEnemies() {
+      this.monsterActive = false;
+      this.monsterState = 'death';
+      this.monsterHp = 0;
+      this.monsterRespawnTimer = 0;
+      if (this.monsterSprite) this.monsterSprite.setVisible(false);
+      if (this.monsterDarkAura) this.monsterDarkAura.setVisible(false);
+      if (this.monsterShadow) this.monsterShadow.setVisible(false);
+      if (this.monsterHpBg) this.monsterHpBg.setVisible(false);
+      if (this.monsterHpFill) this.monsterHpFill.setVisible(false);
+      if (this.resetExtraMonsters) this.resetExtraMonsters();
+      if (this.resetBegalEnemies) this.resetBegalEnemies();
+      this.begalCombatActive = false;
+      this.lorongMonsterState = 'death';
+      this.lorongMonsterHp = 0;
+      if (this.lorongMonsterSprite) this.lorongMonsterSprite.setVisible(false);
+      if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
+      if (this.lorongMonsterAuraGfx) this.lorongMonsterAuraGfx.clear();
+      if (this.lorongMonsterEyeGfx) this.lorongMonsterEyeGfx.clear();
+      if (this.lorongMonsterRevealGfx) this.lorongMonsterRevealGfx.clear();
+      if (this.lorongMonsterHpBg) this.lorongMonsterHpBg.setVisible(false);
+      if (this.lorongMonsterHpFill) this.lorongMonsterHpFill.setVisible(false);
+    }
+
+    summonTrainingEnemy(kind) {
+      if (!this.inTrainingArena || !this.isPlaying || this.isPaused) return false;
+      let activeCount = this.hasActivePrimaryMonster && this.hasActivePrimaryMonster() ? 1 : 0;
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (m.sprite && m.sprite.visible && m.state !== 'death') activeCount += 1;
+        }
+      }
+      if (this.begalCombatActive && this.begalEnemies) {
+        for (let i = 0; i < this.begalEnemies.length; i += 1) {
+          const e = this.begalEnemies[i];
+          if (e.sprite && e.sprite.visible && e.state !== 'death') activeCount += 1;
+        }
+      }
+
+      if (kind === 'monster') {
+        if (!this.hasActivePrimaryMonster || !this.hasActivePrimaryMonster()) {
+          this.monsterActive = true;
+          this.spawnMonster(true);
+          if (this.monsterSprite && this.monsterSprite.visible) {
+            const spawnX = Phaser.Math.Clamp(
+              this.monsterSprite.x,
+              C.TRAINING_MIN_X + 18,
+              C.TRAINING_MAX_X - 18,
+            );
+            const spawnY = Phaser.Math.Clamp(
+              this.monsterSprite.y,
+              C.TRAINING_MIN_Y,
+              C.TRAINING_MAX_Y,
+            );
+            this.monsterSprite.setPosition(spawnX, spawnY);
+            if (this.monsterShadow) this.monsterShadow.setPosition(spawnX, spawnY + 1);
+            if (this.monsterDarkAura) this.monsterDarkAura.setPosition(spawnX, spawnY);
+          }
+        } else if (this.spawnExtraMonster) {
+          this.spawnExtraMonster(activeCount);
+        }
+        this.showNotice('Monster muncul!');
+        return true;
+      }
+
+      if (kind === 'lorong-monster') {
+        if (!this.lorongMonsterSprite || !this.textures.exists('lorong_monster_walk')) {
+          this.showNotice('Sprite Monster Lorong belum siap!');
+          return false;
+        }
+        const maxHp = C.LORONG_MONSTER_MAX_HP || 135;
+        const spawnRight = (this.player ? this.player.x : C.TRAINING_WORLD_W * 0.5) < C.TRAINING_WORLD_W * 0.52;
+        const rawX = spawnRight ? C.TRAINING_MAX_X - 52 : C.TRAINING_MIN_X + 52;
+        const rawY = Phaser.Math.Clamp(
+          this.playerGroundY + (Math.random() - 0.5) * 14,
+          C.TRAINING_MIN_Y,
+          C.TRAINING_MAX_Y,
+        );
+        const resolved = this.resolveCharacterCollision
+          ? this.resolveCharacterCollision(rawX, rawY, 10.5, 4.5, 'lorong-monster', spawnRight ? 1 : -1)
+          : { x: rawX, y: rawY };
+        this.lorongMonsterX = Phaser.Math.Clamp(resolved.x, C.TRAINING_MIN_X + 18, C.TRAINING_MAX_X - 20);
+        this.lorongMonsterY = Phaser.Math.Clamp(resolved.y, C.TRAINING_MIN_Y, C.TRAINING_MAX_Y);
+        this.lorongMonsterMaxHp = maxHp;
+        this.lorongMonsterHp = maxHp;
+        this.lorongMonsterState = 'chasing';
+        this.lorongMonsterStateTimer = 0;
+        this.lorongMonsterAlpha = 1;
+        this.lorongMonsterRevealed = true;
+        this.lorongMonsterRevealProgress = 1;
+        this.lorongMonsterWalkPos = 0;
+        this.lorongMonsterWalkFrame = 0;
+        this.lorongMonsterAttackFrame = 0;
+        this.lorongMonsterAttackTimer = 0;
+        this.lorongMonsterAttackCooldown = 0.6;
+        this.lorongMonsterAttackHitDealt = false;
+        this.lorongMonsterFlashTimer = 0;
+        this.lorongMonsterHurtTimer = 0;
+        this.lorongMonsterHurtCooldown = 0;
+        this.lorongMonsterDeathTimer = 0;
+        this.lorongMonsterFacing = (this.player ? this.player.x : C.TRAINING_WORLD_W * 0.5) >= this.lorongMonsterX ? 1 : -1;
+        this.lorongMonsterSprite.clearTint();
+        this.lorongMonsterSprite.setAngle(0);
+        this.lorongMonsterSprite.setAlpha(1);
+        this.lorongMonsterSprite.setPosition(this.lorongMonsterX, this.lorongMonsterY);
+        this.lorongMonsterSprite.setFlipX(this.lorongMonsterFacing === -1);
+        this.lorongMonsterSprite.setVisible(true);
+        if (this.lorongMonsterShadow) {
+          this.lorongMonsterShadow.setAlpha(0.78);
+          this.lorongMonsterShadow.setVisible(true);
+        }
+        if (this.lorongMonsterAuraGfx) this.lorongMonsterAuraGfx.clear();
+        if (this.lorongMonsterEyeGfx) this.lorongMonsterEyeGfx.clear();
+        if (this.lorongMonsterRevealGfx) this.lorongMonsterRevealGfx.clear();
+        this.lastLorongMonsterHpPct = -1;
+        this.lastLorongMonsterHpColor = -1;
+        this.showNotice('Monster Lorong muncul!');
+        return true;
+      }
+
+      if (kind === 'bat' || kind === 'celurit' || kind === 'golok') {
+        const begalDefs = this.getBegalTypeDefs();
+        if (!begalDefs[kind] || !this.textures.exists(begalDefs[kind].texKey)) {
+          this.showNotice('Sprite begal belum siap!');
+          return false;
+        }
+        const spawned = this.spawnSummonedBegal(kind, activeCount);
+        if (spawned) {
+          const last = this.begalEnemies && this.begalEnemies[this.begalEnemies.length - 1];
+          if (last && last.sprite) {
+            last.sprite.x = Phaser.Math.Clamp(last.sprite.x, C.TRAINING_MIN_X + 16, C.TRAINING_MAX_X - 16);
+            last.sprite.y = Phaser.Math.Clamp(last.sprite.y, C.TRAINING_MIN_Y, C.TRAINING_MAX_Y);
+            if (last.shadow) last.shadow.setPosition(last.sprite.x, last.sprite.y + 1);
+          }
+          const labels = {
+            bat: 'Begal Pentungan',
+            celurit: 'Begal Celurit',
+            golok: 'Begal Golok',
+          };
+          this.showNotice(`${labels[kind]} muncul!`);
+        }
+        return Boolean(spawned);
+      }
+      return false;
+    }
+
+    enterTrainingArena() {
+      if (!this._trainingPrevState) {
+        this._trainingPrevState = {
+          pistolUnlocked: Boolean(appState.pistolUnlocked),
+          humanTeleportUnlocked: Boolean(appState.humanTeleportUnlocked),
+          ammo: appState.ammo,
+          hp: appState.hp,
+          knightHp: appState.knightHp,
+          form: appState.form,
+          weapon: appState.weapon,
+          knightWeapon: appState.knightWeapon,
+          kills: appState.kills,
+          humanTeleportCharges: this.humanTeleportCharges,
+        };
+      }
+      if (PG.devWalkable && PG.devWalkable.isOpen && PG.devWalkable.isOpen()) {
+        PG.devWalkable.closeEditor(true);
+      }
+      if (PG.dialogue && PG.dialogue.close) PG.dialogue.close();
+      this.bullets.clear(true, true);
+      this.casings.clear(true, true);
+      this.inBedroom = false;
+      this.inKompleks = false;
+      this.inLorong = false;
+      this.inTrainingArena = true;
+      this.isExitingBedroom = false;
+      this.isExitingKompleks = false;
+      this.isExitingLorong = false;
+      this.isExitingCity = false;
+      this.isPaused = false;
+      this.pauseView = 'main';
+      this.isStartingNewGame = false;
+      this.isPlayerDying = false;
+      this.isPlaying = true;
+      this.pointerShootHeld = false;
+      this.stopPlayerMotionAndActions();
+      this.clearTrainingEnemies();
+      if (this.hideKosGirlBubble) this.hideKosGirlBubble();
+      if (this.hideKompleksPosterUi) this.hideKompleksPosterUi();
+      if (this.setCityEntitiesVisible) this.setCityEntitiesVisible(false);
+      if (this.syncVendorVisibility) this.syncVendorVisibility();
+      if (this.syncBaksoCustomerVisibility) this.syncBaksoCustomerVisibility();
+      if (this.syncSatpamVisibility) this.syncSatpamVisibility();
+      if (this.syncBengkelMechanicVisibility) this.syncBengkelMechanicVisibility();
+      if (this.syncUstadVisibility) this.syncUstadVisibility();
+      if (this.syncKosGirlVisibility) this.syncKosGirlVisibility(false);
+      if (this.bedroomRadioArrowGfx) this.bedroomRadioArrowGfx.setVisible(false);
+      if (this.bedroomRadioGlowGfx) this.bedroomRadioGlowGfx.setVisible(false);
+      if (this.bedroomFadeEl) this.bedroomFadeEl.classList.remove('is-active', 'is-cinematic', 'is-cinematic-out');
+      [
+        this.ustadTalkEl,
+        this.ustadBubbleEl,
+        this.udinBubbleEl,
+        this.lorongExitEl,
+        this.bedroomDoorEl,
+        this.bedroomGalonEl,
+        this.bedroomRadioEl,
+        this.kompleksHomeEl,
+        this.kompleksLorongEl,
+        this.kompleksExitEl,
+        this.vendorTalkEl,
+        this.satpamTalkEl,
+        this.bengkelMechanicTalkEl,
+        this.cityReturnEl,
+      ].forEach((el) => {
+        if (el) el.hidden = true;
+      });
+      if (this.bedroomGalonArrowGfx) this.bedroomGalonArrowGfx.setVisible(false);
+      if (this.bedroomGalonGlowGfx) this.bedroomGalonGlowGfx.setVisible(false);
+
+      // Buka semua senjata & skill selama di Arena Latihan
+      appState.pistolUnlocked = true;
+      appState.humanTeleportUnlocked = true;
+      appState.ammo = C.PISTOL_MAX_AMMO;
+      appState.hp = C.PLAYER_MAX_HP;
+      appState.knightHp = C.KNIGHT_MAX_HP;
+      appState.form = 'normal';
+      appState.weapon = 'unarmed';
+      appState.actionLabel = 'LATIHAN';
+      this.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      this.humanTeleportEmptyCooldown = 0;
+      this.humanTeleportChargeTimer = 0;
+      this.humanTeleportChargeWaiting = false;
+      this.teleportCooldown = 0;
+
+      const startX = Math.round(C.TRAINING_WORLD_W * 0.34);
+      const startY = Math.round((C.TRAINING_MIN_Y + C.TRAINING_MAX_Y) * 0.5);
+      this.playerGroundY = startY;
+      this.playerJumpZ = 0;
+      this.playerJumpVz = 0;
+      this.facing = 1;
+      if (this.player) {
+        this.player.setPosition(startX, startY);
+        this.player.setVelocity(0, 0);
+      }
+      this.cameraX = C.TRAINING_WORLD_W * 0.5;
+      if (DOM.overlayScreen) {
+        DOM.overlayScreen.classList.remove('is-main-menu', 'is-gameover', 'is-starting');
+        DOM.overlayScreen.hidden = true;
+      }
+      if (DOM.pauseScreen) DOM.pauseScreen.hidden = true;
+      if (this.applyLocation) this.applyLocation();
+      if (this.applyViewportSize) {
+        const stageEl = document.getElementById('game-stage');
+        const w = stageEl ? stageEl.clientWidth : this.scale.width;
+        const h = stageEl ? stageEl.clientHeight : this.scale.height;
+        this.applyViewportSize(w, h);
+      }
+      if (this.updateCamera) this.updateCamera(0, true);
+      this.physics.world.resume();
+      this.anims.resumeAll();
+      this.tweens.resumeAll();
+      this.syncTrainingSummonPanel();
+      if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+      this.showNotice('Arena Latihan — Semua senjata & skill terbuka!');
+      const stageEl = document.getElementById('game-stage');
+      if (stageEl && stageEl.focus) stageEl.focus({ preventScroll: true });
+    }
+
+    exitTrainingArena(silent = false) {
+      if (!this.inTrainingArena && !this._trainingPrevState) return;
+      this.clearTrainingEnemies();
+      this.inTrainingArena = false;
+      if (this._trainingPrevState) {
+        const prev = this._trainingPrevState;
+        appState.pistolUnlocked = prev.pistolUnlocked;
+        appState.humanTeleportUnlocked = prev.humanTeleportUnlocked;
+        appState.ammo = prev.ammo;
+        appState.hp = prev.hp;
+        appState.knightHp = prev.knightHp;
+        appState.form = prev.form;
+        appState.weapon = prev.weapon;
+        appState.knightWeapon = prev.knightWeapon;
+        appState.kills = prev.kills;
+        if (Number.isFinite(prev.humanTeleportCharges)) {
+          this.humanTeleportCharges = prev.humanTeleportCharges;
+        }
+        this._trainingPrevState = null;
+      }
+      this.syncTrainingSummonPanel();
+      if (!silent && PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+    }
+
     returnToMainMenu() {
+      if (this.inTrainingArena) {
+        this.exitTrainingArena(true);
+      }
       if (PG.devWalkable && PG.devWalkable.isOpen && PG.devWalkable.isOpen()) {
         PG.devWalkable.closeEditor(true);
       }
@@ -13195,6 +13644,7 @@
         this.vendorTalkEl,
         this.satpamTalkEl,
         this.bengkelMechanicTalkEl,
+        this.trainingSummonEl,
       ].forEach((el) => {
         if (el) el.hidden = true;
       });
@@ -14538,8 +14988,13 @@
         this.playerVy = 0;
         this.updateKnightTeleport(dt);
         this.updateCamera(dt);
-        if (this.inBedroom || this.inKompleks || this.inLorong) {
-          if (this.inBedroom) {
+        if (this.inBedroom || this.inKompleks || this.inLorong || this.inTrainingArena) {
+          if (this.inTrainingArena) {
+            this.updateLorongMonster(worldDt);
+            this.updateMonster(worldDt);
+            this.updateBegalEnemies(worldDt, timeSec);
+            this.syncTrainingSummonPanel();
+          } else if (this.inBedroom) {
             this.syncBedroomDoorPrompt();
             this.syncBedroomGalonPrompt();
             this.syncBedroomRadioIndicator();
@@ -14592,8 +15047,7 @@
 
       // Gerakan 8 arah / serong WASD & Panah di sepanjang jalur jalan
       this.blockImpactTimer = Math.max(0, this.blockImpactTimer - dt);
-      const blockHeld =
-        !tutFreeze && Boolean(appState.keyBlock || (this.keys.blockAlt && this.keys.blockAlt.isDown));
+      const blockHeld = !tutFreeze && Boolean(appState.keyBlock);
       const canBlock =
         !this.isDashing &&
         this.transformTimer <= 0 &&
@@ -14618,17 +15072,30 @@
           } else {
             this.knightBlockSprite.setFrame(3);
           }
-        } else if (appState.form !== 'knight' && this.humanBlockSprite) {
-          if (this.anims.exists('human-block-start')) {
-            this.humanBlockSprite.play('human-block-start', true);
-          } else {
-            this.humanBlockSprite.setFrame(1);
+        } else if (appState.form !== 'knight' && (this.humanBlockSprite || this.humanBlockMaskSprite)) {
+          if (this.humanBlockSprite) {
+            if (this.anims.exists('human-block-start')) {
+              this.humanBlockSprite.play('human-block-start', true);
+            } else {
+              this.humanBlockSprite.setFrame(1);
+            }
+          }
+          if (this.humanBlockMaskSprite) {
+            if (this.anims.exists('human-block-mask-start')) {
+              this.humanBlockMaskSprite.play('human-block-mask-start', true);
+            } else {
+              this.humanBlockMaskSprite.setFrame(1);
+            }
           }
         }
       } else if (!this.isBlocking && wasBlocking) {
         if (this.humanBlockSprite) {
           this.humanBlockSprite.anims.stop();
           this.humanBlockSprite.setFrame(0);
+        }
+        if (this.humanBlockMaskSprite) {
+          this.humanBlockMaskSprite.anims.stop();
+          this.humanBlockMaskSprite.setFrame(0);
         }
         if (this.knightBlockSprite) {
           this.knightBlockSprite.anims.stop();
@@ -14812,18 +15279,22 @@
       this.playerVy = vy;
       const walkMinY = this.inBedroom
         ? C.BEDROOM_MIN_Y
-        : this.inLorong
-          ? C.LORONG_MIN_Y
-          : this.inKompleks
-            ? C.KOMPLEKS_MIN_Y
-            : C.ROAD_MIN_Y;
+        : this.inTrainingArena
+          ? C.TRAINING_MIN_Y
+          : this.inLorong
+            ? C.LORONG_MIN_Y
+            : this.inKompleks
+              ? C.KOMPLEKS_MIN_Y
+              : C.ROAD_MIN_Y;
       const walkMaxY = this.inBedroom
         ? C.BEDROOM_MAX_Y
-        : this.inLorong
-          ? C.LORONG_MAX_Y
-          : this.inKompleks
-            ? C.KOMPLEKS_MAX_Y
-            : C.ROAD_MAX_Y;
+        : this.inTrainingArena
+          ? C.TRAINING_MAX_Y
+          : this.inLorong
+            ? C.LORONG_MAX_Y
+            : this.inKompleks
+              ? C.KOMPLEKS_MAX_Y
+              : C.ROAD_MAX_Y;
       const prevX = this.player.x;
       const rawNextX = prevX + vx * dt;
       const prevPlayerGroundY = this.playerGroundY;
@@ -14927,6 +15398,31 @@
         }
         if (nextX !== prevX) {
           this.player.setX(nextX);
+        }
+      } else if (!this.isPlayerDying && this.inTrainingArena) {
+        const resolved = this.resolveCharacterCollision(
+          rawNextX,
+          this.playerGroundY,
+          8.5,
+          4.5,
+          'player',
+          vx > 0 ? 1 : vx < 0 ? -1 : 0,
+        );
+        const nextX = Phaser.Math.Clamp(resolved.x, C.TRAINING_MIN_X, C.TRAINING_MAX_X);
+        this.playerGroundY = Phaser.Math.Clamp(resolved.y, C.TRAINING_MIN_Y, C.TRAINING_MAX_Y);
+        if (
+          (rawNextX <= C.TRAINING_MIN_X && vx < 0) ||
+          (rawNextX >= C.TRAINING_MAX_X && vx > 0)
+        ) {
+          vx = 0;
+        }
+        if (nextX !== prevX) {
+          const dx = nextX - prevX;
+          this.player.setX(nextX);
+          if (this.player.body) {
+            this.player.body.x += dx;
+            this.player.body.prev.x += dx;
+          }
         }
       } else if (!this.isPlayerDying && this.inLorong) {
         const resolved = this.resolveCharacterCollision(
@@ -15413,7 +15909,7 @@
         bullet.setData('prevY', bullet.y);
       }
 
-      if (this.inBedroom || this.inKompleks || this.inLorong) {
+      if (this.inBedroom || this.inKompleks || this.inLorong || this.inTrainingArena) {
         if (this.teleportInvulnTimer > 0) {
           this.teleportInvulnTimer = Math.max(0, this.teleportInvulnTimer - dt);
         }
@@ -15433,7 +15929,12 @@
         ) {
           activeBedroomSprite.setAlpha(1);
         }
-        if (this.inBedroom) {
+        if (this.inTrainingArena) {
+          this.updateLorongMonster(worldDt);
+          this.updateMonster(worldDt);
+          this.updateBegalEnemies(worldDt, timeSec);
+          this.syncTrainingSummonPanel();
+        } else if (this.inBedroom) {
           this.syncBedroomDoorPrompt();
           this.syncBedroomGalonPrompt();
           this.syncBedroomRadioIndicator();
