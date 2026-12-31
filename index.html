@@ -62,6 +62,9 @@
 
         <div id="weapon-indicator" class="weapon-indicator" aria-live="polite" aria-label="Indikator senjata aktif">
           <span id="weapon-icon" class="weapon-indicator__icon" aria-hidden="true"></span>
+          <span id="weapon-cd-overlay" class="weapon-indicator__cd-overlay" hidden aria-hidden="true">
+            <span id="weapon-cd-fill" class="weapon-indicator__cd-fill"></span>
+          </span>
           <strong id="weapon-ammo" class="weapon-indicator__ammo" hidden>12/12</strong>
           <strong id="weapon-indicator-num" class="weapon-indicator__num">1</strong>
         </div>
@@ -247,11 +250,11 @@
               </div>
               <div class="control-row">
                 <dt class="control-label">Lompat</dt>
-                <dd class="control-keys"><kbd>K</kbd></dd>
+                <dd class="control-keys"><kbd>Spasi</kbd></dd>
               </div>
               <div class="control-row">
                 <dt class="control-label">Serang / Tembak</dt>
-                <dd class="control-keys"><kbd>Spasi</kbd> / <kbd>J</kbd> / <kbd>Klik</kbd></dd>
+                <dd class="control-keys"><kbd>J</kbd> / <kbd>Klik</kbd></dd>
               </div>
               <div class="control-row">
                 <dt class="control-label">Tangkis / Guard</dt>
@@ -363,6 +366,7 @@
   <script defer src="assets/sprites/human-throw-sprites.js"></script>
   <script defer src="assets/sprites/human-pickup-sprites.js"></script>
   <script defer src="assets/sprites/human-fall-sprites.js"></script>
+  <script defer src="assets/sprites/human-jump-sprites.js"></script>
   <script defer src="assets/sprites/knight-detransform-sprites.js"></script>
   <script defer src="assets/sprites/knight-sprites.js"></script>
   <script defer src="assets/sprites/monster-sprites.js"></script>

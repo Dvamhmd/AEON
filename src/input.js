@@ -78,7 +78,10 @@ window.addEventListener('keydown', (event) => {
 
   if (PG.dialogue && PG.dialogue.isActive()) {
     if (event.repeat) return;
-    if (
+    if (code === 'Escape' || key === 'escape') {
+      event.preventDefault();
+      PG.dialogue.close();
+    } else if (
       code === 'Space' ||
       code === 'Enter' ||
       code === 'KeyJ' ||
@@ -189,6 +192,15 @@ window.addEventListener('keydown', (event) => {
       PG.activeScene.closeKompleksPosterPopup();
       return;
     }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isHumanTeleportInfoPopupOpen &&
+      PG.activeScene.isHumanTeleportInfoPopupOpen()
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeHumanTeleportInfoPopup();
+      return;
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) {
       event.preventDefault();
       if (
@@ -212,6 +224,27 @@ window.addEventListener('keydown', (event) => {
       } else {
         PG.activeScene.resumeGame();
       }
+    }
+    return;
+  }
+
+  // Nonaktifkan semua tombol gerak & aksi player saat pop-up info mekanisme belati terbuka
+  if (
+    PG.activeScene &&
+    PG.activeScene.isHumanTeleportInfoPopupOpen &&
+    PG.activeScene.isHumanTeleportInfoPopupOpen()
+  ) {
+    if (!event.repeat && (code === 'ArrowLeft' || code === 'KeyA' || key === 'a')) {
+      event.preventDefault();
+      PG.activeScene.stepHumanTeleportInfoPopup(-1);
+    } else if (!event.repeat && (code === 'ArrowRight' || code === 'KeyD' || key === 'd')) {
+      event.preventDefault();
+      PG.activeScene.stepHumanTeleportInfoPopup(1);
+    } else if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
+      event.preventDefault();
+      PG.activeScene.stepHumanTeleportInfoPopup(1);
+    } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
     }
     return;
   }
@@ -317,18 +350,16 @@ window.addEventListener('keydown', (event) => {
   } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's' || key === 'arrowdown') {
     appState.keyDown = true;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
-  } else if (code === 'KeyK' || key === 'k') {
+  } else if (code === 'Space' || code === 'KeyK' || key === ' ' || key === 'k') {
     appState.keyJump = true;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
     appState.keyBlock = true;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (
-    code === 'Space' ||
     code === 'KeyJ' ||
     code === 'KeyF' ||
     code === 'KeyZ' ||
-    key === ' ' ||
     key === 'j' ||
     key === 'f' ||
     key === 'z'
@@ -429,6 +460,12 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
     } else if (
       PG.activeScene.inLorong &&
+      PG.activeScene.tryOpenKosGirlDialogue &&
+      PG.activeScene.tryOpenKosGirlDialogue()
+    ) {
+      event.preventDefault();
+    } else if (
+      PG.activeScene.inLorong &&
       PG.activeScene.tryExitLorong &&
       PG.activeScene.tryExitLorong()
     ) {
@@ -471,6 +508,7 @@ window.addEventListener('keyup', (event) => {
   if ((code === 'Space' || key === ' ') && PG.skipHold && PG.skipHold.isHolding && PG.skipHold.isHolding()) {
     event.preventDefault();
     PG.skipHold.onKeyUp();
+    appState.keyJump = false;
     appState.keyShoot = false;
     return;
   }
@@ -485,17 +523,15 @@ window.addEventListener('keyup', (event) => {
     appState.keyUp = false;
   } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's' || key === 'arrowdown') {
     appState.keyDown = false;
-  } else if (code === 'KeyK' || key === 'k') {
+  } else if (code === 'Space' || code === 'KeyK' || key === ' ' || key === 'k') {
     appState.keyJump = false;
   } else if (code === 'AltLeft' || code === 'AltRight' || key === 'alt') {
     appState.keyBlock = false;
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (
-    code === 'Space' ||
     code === 'KeyJ' ||
     code === 'KeyF' ||
     code === 'KeyZ' ||
-    key === ' ' ||
     key === 'j' ||
     key === 'f' ||
     key === 'z'

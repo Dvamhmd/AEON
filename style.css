@@ -673,6 +673,64 @@ body {
   display: block;
 }
 
+.weapon-indicator.is-cooldown .weapon-indicator__icon img {
+  filter: grayscale(0.75) brightness(0.55);
+}
+
+.weapon-indicator__cd-overlay[hidden] {
+  display: none;
+}
+
+.weapon-indicator__cd-overlay {
+  --cd-angle: 360deg;
+  --cd-hand: 0deg;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 1px solid rgb(255 91 110 / 0.45);
+  pointer-events: none;
+}
+
+.weapon-indicator__cd-overlay.is-recharging {
+  border-color: rgb(56 189 248 / 0.45);
+}
+
+.weapon-indicator__cd-fill {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg var(--cd-angle),
+    rgb(225 29 72 / 0.34) var(--cd-angle) 360deg
+  );
+}
+
+.weapon-indicator__cd-overlay.is-recharging .weapon-indicator__cd-fill {
+  background: conic-gradient(
+    from 0deg,
+    rgb(14 165 233 / 0.28) 0deg var(--cd-angle),
+    transparent var(--cd-angle) 360deg
+  );
+}
+
+.weapon-indicator__cd-fill::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  inline-size: 2px;
+  block-size: 50%;
+  background: rgb(255 241 242 / 0.75);
+  box-shadow: 0 0 6px rgb(255 91 110 / 0.6);
+  transform-origin: center bottom;
+  transform: translateX(-50%) rotate(var(--cd-hand));
+}
+
+.weapon-indicator__cd-overlay.is-recharging .weapon-indicator__cd-fill::after {
+  background: rgb(224 242 254 / 0.72);
+  box-shadow: 0 0 6px rgb(56 189 248 / 0.6);
+}
+
 .weapon-indicator__ammo {
   position: absolute;
   inset-block-start: 0.25rem;
@@ -2118,6 +2176,20 @@ kbd {
   cursor: pointer;
   pointer-events: auto;
   filter: drop-shadow(0 0 6px rgb(250 204 21 / 0.95)) drop-shadow(0 0 14px rgb(234 179 8 / 0.75)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+}
+
+.talk-indicator.is-near:not(.is-done) {
+  animation: talkBubbleBob 1.3s ease-in-out infinite, talkIndicatorGlow 1.15s ease-in-out infinite;
+}
+
+@keyframes talkIndicatorGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 6px rgb(250 204 21 / 0.85)) drop-shadow(0 0 12px rgb(234 179 8 / 0.6)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+  }
+
+  50% {
+    filter: drop-shadow(0 0 10px rgb(254 240 138 / 1)) drop-shadow(0 0 22px rgb(250 204 21 / 0.92)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+  }
 }
 
 .talk-indicator.is-near:hover,
@@ -3740,5 +3812,336 @@ html.is-dev-autoload #overlay-screen {
 
   50% {
     opacity: 0.35;
+  }
+}
+
+.teleport-info-popup[hidden] {
+  display: none;
+}
+
+.teleport-info-popup {
+  position: absolute;
+  inset: 0;
+  z-index: 48;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(4 7 14 / 0.72);
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+}
+
+.teleport-info-popup__card {
+  width: min(470px, 92vw);
+  padding: 20px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: linear-gradient(180deg, #161f33 0%, #0d1322 100%);
+  border: 2px solid #facc15;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.16),
+    inset 0 -3px 0 rgb(0 0 0 / 0.55),
+    0 0 0 3px #05080f,
+    0 0 26px rgb(250 204 21 / 0.24),
+    0 8px 0 2px rgb(5 8 15 / 0.85);
+  color: #e2e8f0;
+  animation: teleportInfoPop 180ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.teleport-info-popup__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.teleport-info-popup__badge {
+  padding: 3px 10px;
+  font-size: clamp(11px, 1.65vh, 12.5px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #3f1d06;
+  background: #facc15;
+  border: 2px solid #fef08a;
+  box-shadow: inset 0 -2px 0 #ca8a04;
+}
+
+.teleport-info-popup__counter {
+  font-size: clamp(12px, 1.85vh, 14px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  text-shadow: 0 2px 0 #05080f;
+}
+
+.teleport-info-popup__slides {
+  min-height: clamp(150px, 24vh, 195px);
+  display: grid;
+  align-items: center;
+}
+
+.teleport-info-popup__slide[hidden] {
+  display: none;
+}
+
+.teleport-info-popup__slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px 10px;
+  animation: teleportInfoSlideIn 160ms ease-out;
+}
+
+.teleport-info-popup__icon {
+  width: clamp(46px, 7.6vh, 58px);
+  height: clamp(46px, 7.6vh, 58px);
+  display: grid;
+  place-items: center;
+  padding: 9px;
+  background: rgb(7 11 20 / 0.82);
+  border: 2px solid currentColor;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.12),
+    0 4px 0 #05080f;
+}
+
+.teleport-info-popup__icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.teleport-info-popup__icon.is-gold {
+  color: #facc15;
+}
+
+.teleport-info-popup__icon.is-red {
+  color: #ff6b81;
+}
+
+.teleport-info-popup__icon.is-cyan {
+  color: #7dd3fc;
+}
+
+.teleport-info-popup__icon.is-green {
+  color: #4ade80;
+}
+
+.teleport-info-popup__title {
+  margin: 0;
+  font-size: clamp(19px, 3.2vh, 25px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 #05080f;
+}
+
+.teleport-info-popup__title.is-gold {
+  color: #fef08a;
+}
+
+.teleport-info-popup__title.is-red {
+  color: #ff8fa3;
+}
+
+.teleport-info-popup__title.is-cyan {
+  color: #bae6fd;
+}
+
+.teleport-info-popup__title.is-green {
+  color: #86efac;
+}
+
+.teleport-info-popup__desc {
+  margin: 0;
+  max-width: 36ch;
+  font-size: clamp(14.5px, 2.35vh, 17.5px);
+  font-weight: 500;
+  line-height: 1.45;
+  color: #f1f5f9;
+  text-shadow: 0 1px 0 #05080f;
+}
+
+.teleport-info-popup__desc .txt-red {
+  color: #ff8fa3;
+  font-weight: 700;
+}
+
+.teleport-info-popup__desc .txt-blue {
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.teleport-info-popup__desc code {
+  padding: 0 5px;
+  background: rgb(250 204 21 / 0.18);
+  border: 1px solid rgb(250 204 21 / 0.55);
+  color: #fef08a;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.teleport-info-popup__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.teleport-info-popup__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.teleport-info-popup__dot {
+  width: 9px;
+  height: 9px;
+  background: rgb(148 163 184 / 0.35);
+  border: 1px solid #05080f;
+  transition: width 150ms ease, background 150ms ease;
+}
+
+.teleport-info-popup__dot.is-active {
+  width: 24px;
+  background: #facc15;
+  box-shadow: 0 0 8px rgb(250 204 21 / 0.55);
+}
+
+.teleport-info-popup__icon-btn[hidden] {
+  display: none;
+}
+
+.teleport-info-popup__icon-btn {
+  width: clamp(40px, 6.2vh, 46px);
+  height: clamp(40px, 6.2vh, 46px);
+  padding: 9px;
+  display: grid;
+  place-items: center;
+  color: #3f1d06;
+  background: #facc15;
+  border: 2px solid #fef08a;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -3px 0 #ca8a04,
+    0 3px 0 #05080f;
+  cursor: pointer;
+}
+
+.teleport-info-popup__icon-btn.is-done {
+  color: #052e16;
+  background: #4ade80;
+  border-color: #bbf7d0;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -3px 0 #15803d,
+    0 3px 0 #05080f;
+}
+
+.teleport-info-popup__icon-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.teleport-info-popup__icon-btn:hover:not(:disabled),
+.teleport-info-popup__icon-btn:focus-visible:not(:disabled) {
+  filter: brightness(1.08);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.teleport-info-popup__icon-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.teleport-info-popup__icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@keyframes teleportInfoSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes teleportInfoPop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Efek tulisan komik SFX kunci pintu "CEKREK!" di lorong kos */
+.door-sfx-popup {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  font-family: "Pixelify Sans", "Courier New", monospace;
+  font-size: clamp(13px, 2.3vh, 19px);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #fff6d6;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform-origin: center center;
+  text-shadow:
+    -1.5px -1.5px 0 #1b1210,
+    1.5px -1.5px 0 #1b1210,
+    -1.5px 1.5px 0 #1b1210,
+    1.5px 1.5px 0 #1b1210,
+    0 2.5px 0 #120b09,
+    0 0 8px rgb(255 214 112 / 0.45);
+  animation: doorSfxPop 1.45s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+.door-sfx-popup[hidden] {
+  display: none;
+}
+
+@keyframes doorSfxPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) rotate(-9deg) scale(0.55);
+  }
+
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -56%) rotate(-6deg) scale(1.18);
+  }
+
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -58%) rotate(-8deg) scale(0.96);
+  }
+
+  26% {
+    opacity: 1;
+    transform: translate(-50%, -62%) rotate(-6deg) scale(1.03);
+  }
+
+  68% {
+    opacity: 1;
+    transform: translate(-50%, -74%) rotate(-6deg) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -94%) rotate(-5deg) scale(0.94);
   }
 }

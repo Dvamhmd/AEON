@@ -65,6 +65,9 @@
       if (this.humanFallSprite && this.humanFallSprite.visible) {
         return this.humanFallSprite;
       }
+      if (this.humanJumpSprite && this.humanJumpSprite.visible) {
+        return this.humanJumpSprite;
+      }
       if (this.humanTransformRunSprite && this.humanTransformRunSprite.visible) {
         return this.humanTransformRunSprite;
       }
@@ -314,6 +317,21 @@
         !this.isBlocking &&
         Boolean(this.humanFallSprite) &&
         Boolean(this.humanFallActive || this.humanFallLandingTimer > 0);
+      const useHumanJumpSheet =
+        !isKnight &&
+        !useHumanDeathSheet &&
+        !useHumanTransformSheet &&
+        !useHumanDrinkSheet &&
+        !useHumanPickupSheet &&
+        !useHumanThrowSheet &&
+        !useHumanFallSheet &&
+        !this.isDashing &&
+        !this.isBlocking &&
+        !this.isPunching &&
+        !(this.shootAnimTimer > 0) &&
+        !this.isPistolAiming &&
+        Boolean(this.humanJumpSprite) &&
+        Boolean(this.humanJumpActive || this.humanJumpLandingTimer > 0);
       const useHumanDashSheet =
         !isKnight &&
         !useHumanDeathSheet &&
@@ -513,7 +531,9 @@
                   ? this.humanThrowSprite
                 : useHumanFallSheet
                   ? this.humanFallSprite
-                : useHumanDashSheet
+                  : useHumanJumpSheet
+                    ? this.humanJumpSprite
+                  : useHumanDashSheet
             ? this.humanDashSprite
             : useHumanBlockSheet
               ? this.humanBlockSprite
@@ -580,6 +600,7 @@
         if (this.humanPickupSprite) this.humanPickupSprite.setVisible(false);
         if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
         if (this.humanFallSprite) this.humanFallSprite.setVisible(false);
+        if (this.humanJumpSprite) this.humanJumpSprite.setVisible(false);
         if (this.hideHumanThrowHeldDagger) this.hideHumanThrowHeldDagger();
         if (this.humanDeathSprite) this.humanDeathSprite.setVisible(false);
         if (hidePlayerInLorongFocus && this.playerShadow) this.playerShadow.setVisible(false);
@@ -648,6 +669,7 @@
       if (this.humanPickupSprite) this.humanPickupSprite.setVisible(activeSprite === this.humanPickupSprite);
       if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
       if (this.humanFallSprite) this.humanFallSprite.setVisible(activeSprite === this.humanFallSprite);
+      if (this.humanJumpSprite) this.humanJumpSprite.setVisible(activeSprite === this.humanJumpSprite);
       if (this.humanDeathSprite) this.humanDeathSprite.setVisible(activeSprite === this.humanDeathSprite);
       this.player.setVisible(!activeSprite);
 
@@ -677,6 +699,7 @@
         activeSprite === this.humanDrinkSprite ||
         activeSprite === this.humanPickupSprite ||
         activeSprite === this.humanFallSprite ||
+        activeSprite === this.humanJumpSprite ||
         activeSprite === this.humanDeathSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
@@ -797,6 +820,47 @@
             }
           }
           activeSprite.setFrame(fallFrame);
+        } else if (useHumanJumpSheet) {
+          this.humanRunPhase = 'idle';
+          if (this.humanRunSprite) {
+            this.humanRunSprite.anims.stop();
+            this.humanRunSprite.setFrame(0);
+          }
+          if (this.humanSprite) {
+            this.humanSprite.anims.stop();
+            this.humanSprite.setFrame(1);
+          }
+          let jumpFrame = 0;
+          if (this.humanJumpActive) {
+            const elapsed = this.humanJumpElapsed || 0;
+            const vz = this.playerJumpVz || 0;
+            if (elapsed < 0.055) {
+              jumpFrame = 1;
+              const squash = 1 - elapsed / 0.055;
+              scaleX = baseScale * (1 + 0.03 * squash);
+              scaleY = baseScale * (1 - 0.04 * squash);
+            } else if (vz > 140) {
+              jumpFrame = 2;
+            } else if (vz > 25) {
+              jumpFrame = 3;
+            } else if (vz >= -90) {
+              jumpFrame = 4;
+            } else {
+              jumpFrame = 5;
+            }
+          } else {
+            const dur = Math.max(0.01, this.humanJumpLandingDuration || 0.24);
+            const p = Phaser.Math.Clamp((this.humanJumpLandingElapsed || 0) / dur, 0, 1);
+            if (p < 0.56) {
+              jumpFrame = 6;
+              const impact = 1 - p / 0.56;
+              scaleX = baseScale * (1 + 0.035 * impact);
+              scaleY = baseScale * (1 - 0.045 * impact);
+            } else {
+              jumpFrame = 7;
+            }
+          }
+          activeSprite.setFrame(jumpFrame);
         } else if (useHumanThrowSheet) {
           activeSprite.anims.timeScale = 1;
           this.humanRunPhase = 'idle';

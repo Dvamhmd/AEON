@@ -37,6 +37,12 @@
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
+      this.humanJumpActive = false;
+      this.humanJumpElapsed = 0;
+      this.humanJumpDir = 0;
+      this.humanJumpTakeoffSpeed = 0;
+      this.humanJumpLandingTimer = 0;
+      this.humanJumpLandingElapsed = 0;
       this.playerVy = 0;
       this.facing = 1;
       this.pointerShootHeld = false;
@@ -73,6 +79,10 @@
       this.teleportTimer = 0;
       this.teleportDuration = 0.36;
       this.teleportCooldown = 0;
+      this.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      this.humanTeleportChargeTimer = 0;
+      this.humanTeleportChargeWaiting = false;
+      this.humanTeleportEmptyCooldown = 0;
       this.teleportArrived = false;
       this.teleportFromX = 0;
       this.teleportFromY = C.GROUND_Y;
@@ -171,6 +181,13 @@
       this.humanFallLandingTimer = 0;
       this.humanFallLandingElapsed = 0;
       this.humanFallLandingDuration = 0.42;
+      this.humanJumpActive = false;
+      this.humanJumpElapsed = 0;
+      this.humanJumpDir = 0;
+      this.humanJumpTakeoffSpeed = 0;
+      this.humanJumpLandingTimer = 0;
+      this.humanJumpLandingElapsed = 0;
+      this.humanJumpLandingDuration = 0.24;
       this.humanTeleportTutorialActive = false;
       this.humanTeleportTutorialStep = null;
       this.humanTeleportTutorialTimer = 0;
@@ -193,6 +210,17 @@
       this.kosGirlWalkFrame = 0;
       this.kosGirlArrived = false;
       this.kosGirlState = 'walking';
+      this.kosGirlEnterPhase = 'walk_to_door';
+      this.kosGirlEnterTimer = 0;
+      this.lorongDoorOpenAmount = 0;
+      this.lorongDoorGfx = null;
+      this.lorongDoorSpillGfx = null;
+      this.lorongDoorSpillSprite = null;
+      this.lorongDoorInteriorSprite = null;
+      this.lorongDoorLeafSprite = null;
+      this.lorongDoorSfxEl = null;
+      this.lorongDoorSfxTimer = 0;
+      this.lorongDoorOpenSfxPlayed = false;
       this.kosGirlFallTimer = 0;
       this.kosGirlFallFrame = 0;
       this.kosGirlFallDir = 1;
@@ -207,6 +235,10 @@
       this.lorongCutscenePlayed = false;
       this.lorongCutsceneDelayTimer = 0;
       this.lorongEventTriggered = false;
+      this.lorongOutroPending = false;
+      this.lorongOutroDelayTimer = 0;
+      this.lorongOutroStarted = false;
+      if (this.kosGirlTalkEl) this.kosGirlTalkEl.hidden = true;
       this.lorongFocusActive = false;
       this.lorongFocusZoom = 1;
       this.lorongMonsterSprite = null;
@@ -735,6 +767,36 @@
             attachHumanFall();
           };
           fallImg.src = S.HUMAN_FALL_SHEET_DATA_URI;
+        }
+      }
+
+      // Sprite sheet lompat human (8 frame 80x100, transparan asli, hadap default kiri, kaki terkunci y=98)
+      this.humanJumpSprite = null;
+      if (S.HUMAN_JUMP_SHEET_DATA_URI) {
+        const attachHumanJump = () => {
+          if (this.humanJumpSprite || !this.textures.exists('human_jump')) return;
+          const spr = this.add.sprite(this.player.x, this.player.y, 'human_jump', 0);
+          spr.setOrigin(0.5, S.HUMAN_JUMP_ORIGIN_Y || 1);
+          spr.setScale(S.HUMAN_BASE_SCALE);
+          spr.setDepth(4);
+          spr.setFlipX(this.facing === 1);
+          spr.setVisible(false);
+          this.humanJumpSprite = spr;
+        };
+        if (this.textures.exists('human_jump')) {
+          attachHumanJump();
+        } else {
+          const jumpImg = new Image();
+          jumpImg.onload = () => {
+            if (!this.textures.exists('human_jump')) {
+              this.textures.addSpriteSheet('human_jump', jumpImg, {
+                frameWidth: S.HUMAN_JUMP_FRAME_W,
+                frameHeight: S.HUMAN_JUMP_FRAME_H,
+              });
+            }
+            attachHumanJump();
+          };
+          jumpImg.src = S.HUMAN_JUMP_SHEET_DATA_URI;
         }
       }
 
@@ -3428,6 +3490,115 @@
         };
         kosGirlFallImg.src = S.KOS_GIRL_FALL_SHEET_DATA_URI;
       }
+      if (!this.textures.exists('kos_girl_enter_sheet') && S.KOS_GIRL_ENTER_SHEET_DATA_URI) {
+        const kosGirlEnterImg = new Image();
+        kosGirlEnterImg.onload = () => {
+          if (!this.textures.exists('kos_girl_enter_sheet')) {
+            this.textures.addSpriteSheet('kos_girl_enter_sheet', kosGirlEnterImg, {
+              frameWidth: S.KOS_GIRL_ENTER_FRAME_W,
+              frameHeight: S.KOS_GIRL_ENTER_FRAME_H,
+            });
+          }
+        };
+        kosGirlEnterImg.src = S.KOS_GIRL_ENTER_SHEET_DATA_URI;
+      }
+      // Overlay pintu kos tengah (lampu paling terang) yang terbuka ke dalam dengan lukisan kamar kos asli
+      this.lorongDoorGfx = this.add.graphics().setDepth(2.19).setVisible(false);
+      this.lorongDoorSpillGfx = null;
+      if (!this.textures.exists('lorong_door_light_spill')) {
+        const sw = 192;
+        const sh = 96;
+        const spillCanvas = document.createElement('canvas');
+        spillCanvas.width = sw;
+        spillCanvas.height = sh;
+        const sctx = spillCanvas.getContext('2d');
+        const imgData = sctx.createImageData(sw, sh);
+        const px = imgData.data;
+        const cx = sw * 0.5;
+        const topHalfW = sw * 0.165; // cocok dengan lebar kusen pintu
+        const bottomHalfW = sw * 0.445; // melebar natural secara perspektif ke trotoar
+        for (let y = 0; y < sh; y += 1) {
+          const v = y / (sh - 1);
+          const halfW = topHalfW + (bottomHalfW - topHalfW) * Math.pow(v, 0.92);
+          const edgeSoft = 8 + v * 28;
+          // Jarak jatuh cahaya halus inverse-square + peredaman tepi bawah agar tak memotong kotak
+          const distFalloff = Math.pow(1 - v, 1.85);
+          // Pantulan halus di bibir undakan beton depan pintu
+          const stepRim = v > 0.04 && v < 0.22 ? Math.sin(((v - 0.04) / 0.18) * Math.PI) * 0.22 : 0;
+          // Dithering halus anti-banding
+          for (let x = 0; x < sw; x += 1) {
+            const d = Math.abs(x - cx);
+            const rawEdge = 1 - Math.max(0, Math.min(1, (d - (halfW - edgeSoft * 0.65)) / edgeSoft));
+            const horiz = rawEdge * rawEdge * (3 - 2 * rawEdge);
+            // Bias hangat natural di bagian atas dekat ambang, memudar lembut ke luar
+            const centerBias = 0.82 + 0.18 * (1 - Math.min(1, d / (halfW + 1)));
+            let alpha = (distFalloff * 0.52 + stepRim * distFalloff) * horiz * centerBias;
+            // Pudar sangat halus di tepi paling atas (transisi bibir kusen)
+            if (v < 0.03) alpha *= v / 0.03;
+            const aByte = Math.max(0, Math.min(255, Math.round(alpha * 255)));
+            const idx = (y * sw + x) * 4;
+            px[idx] = Math.round(255 - v * 16);
+            px[idx + 1] = Math.round(234 - v * 46);
+            px[idx + 2] = Math.round(182 - v * 68);
+            px[idx + 3] = aByte;
+          }
+        }
+        sctx.putImageData(imgData, 0, 0);
+        this.textures.addCanvas('lorong_door_light_spill', spillCanvas);
+      }
+      this.lorongDoorSpillSprite = this.add
+        .image(C.LORONG_DOOR_CENTER_X, C.LORONG_DOOR_BOTTOM - 0.2, 'lorong_door_light_spill')
+        .setOrigin(0.5, 0)
+        .setDisplaySize(70, 32)
+        .setDepth(2.22)
+        .setBlendMode(Phaser.BlendModes.SCREEN)
+        .setVisible(false);
+      const attachLorongDoorInterior = () => {
+        if (this.lorongDoorInteriorSprite || !this.textures.exists('lorong_door_interior')) return;
+        const doorW = C.LORONG_DOOR_RIGHT - C.LORONG_DOOR_LEFT;
+        const doorH = C.LORONG_DOOR_BOTTOM - C.LORONG_DOOR_TOP;
+        this.lorongDoorInteriorSprite = this.add
+          .image(C.LORONG_DOOR_LEFT, C.LORONG_DOOR_TOP, 'lorong_door_interior')
+          .setOrigin(0, 0)
+          .setDisplaySize(doorW, doorH)
+          .setDepth(2.16)
+          .setVisible(false);
+      };
+      if (this.textures.exists('lorong_door_interior')) {
+        attachLorongDoorInterior();
+      } else if (S.LORONG_DOOR_INTERIOR_DATA_URI) {
+        const doorInteriorImg = new Image();
+        doorInteriorImg.onload = () => {
+          if (!this.textures.exists('lorong_door_interior')) {
+            this.textures.addImage('lorong_door_interior', doorInteriorImg);
+          }
+          attachLorongDoorInterior();
+        };
+        doorInteriorImg.src = S.LORONG_DOOR_INTERIOR_DATA_URI;
+      }
+      const attachLorongDoorLeaf = () => {
+        if (this.lorongDoorLeafSprite || !this.textures.exists('lorong_door_leaf')) return;
+        const doorW = C.LORONG_DOOR_RIGHT - C.LORONG_DOOR_LEFT;
+        const doorH = C.LORONG_DOOR_BOTTOM - C.LORONG_DOOR_TOP;
+        this.lorongDoorLeafSprite = this.add
+          .image(C.LORONG_DOOR_LEFT, C.LORONG_DOOR_TOP, 'lorong_door_leaf')
+          .setOrigin(0, 0)
+          .setDisplaySize(doorW, doorH)
+          .setDepth(2.28)
+          .setVisible(false);
+      };
+      if (this.textures.exists('lorong_door_leaf')) {
+        attachLorongDoorLeaf();
+      } else if (S.LORONG_DOOR_LEAF_DATA_URI) {
+        const doorLeafImg = new Image();
+        doorLeafImg.onload = () => {
+          if (!this.textures.exists('lorong_door_leaf')) {
+            this.textures.addImage('lorong_door_leaf', doorLeafImg);
+          }
+          attachLorongDoorLeaf();
+        };
+        doorLeafImg.src = S.LORONG_DOOR_LEAF_DATA_URI;
+      }
 
       // Sosok monster pengintai di lorong kosan (hadap default kiri; flipX = true hadap kanan)
       const lorongMonsterDepthOffset = (C.LORONG_MONSTER_Y - C.ROAD_MIN_Y) * 0.01;
@@ -3507,6 +3678,18 @@
           }
         };
         lorongAttackImg.src = S.LORONG_MONSTER_ATTACK_SHEET_DATA_URI;
+      }
+      if (!this.textures.exists('lorong_monster_death') && S.LORONG_MONSTER_DEATH_SHEET_DATA_URI) {
+        const lorongDeathImg = new Image();
+        lorongDeathImg.onload = () => {
+          if (!this.textures.exists('lorong_monster_death')) {
+            this.textures.addSpriteSheet('lorong_monster_death', lorongDeathImg, {
+              frameWidth: S.LORONG_MONSTER_DEATH_FRAME_W,
+              frameHeight: S.LORONG_MONSTER_DEATH_FRAME_H,
+            });
+          }
+        };
+        lorongDeathImg.src = S.LORONG_MONSTER_DEATH_SHEET_DATA_URI;
       }
 
       // Preload tekstur belati teleport Human agar langsung muncul tanpa jeda saat dilempar
@@ -3839,6 +4022,7 @@
         (PG.cutscene && PG.cutscene.isActive()) ||
           (PG.dialogue && PG.dialogue.isActive()) ||
           this.kompleksPosterPopupOpen ||
+          this.humanTeleportInfoPopupOpen ||
           this.begalCutscenePending ||
           this.isExitingBedroom ||
           this.isExitingLorong ||
@@ -4045,6 +4229,12 @@
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
+      this.humanJumpActive = false;
+      this.humanJumpElapsed = 0;
+      this.humanJumpDir = 0;
+      this.humanJumpTakeoffSpeed = 0;
+      this.humanJumpLandingTimer = 0;
+      this.humanJumpLandingElapsed = 0;
       this.playerVy = 0;
       this.facing = 1;
       this.pointerShootHeld = false;
@@ -4108,6 +4298,8 @@
       appState.knightWeapon = 'unarmed';
       appState.humanTeleportUnlocked = false;
       appState.humanTeleportTutorialDone = false;
+      appState.humanMeleeTutorialDone = false;
+      appState.lorongOutroDone = false;
       this.stopHumanTeleportTutorial();
       this.playerGroundY = C.BEDROOM_START_Y;
       this.player.setPosition(C.BEDROOM_START_X, this.playerGroundY);
@@ -4394,6 +4586,11 @@
       this.transformDetransformProgress = 0;
       this.transformSwapped = false;
       this.teleportCooldown = 0;
+      this.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      this.humanTeleportChargeTimer = 0;
+      this.humanTeleportChargeWaiting = false;
+      this.humanTeleportEmptyCooldown = 0;
+      this.teleportArrived = false;
       this.resetKnightTeleport();
       if (this.cancelHumanThrow) this.cancelHumanThrow();
       if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
@@ -4701,6 +4898,8 @@
           ammo: appState.ammo,
           humanTeleportUnlocked: Boolean(appState.humanTeleportUnlocked),
           humanTeleportTutorialDone: Boolean(appState.humanTeleportTutorialDone),
+          humanMeleeTutorialDone: Boolean(appState.humanMeleeTutorialDone),
+          lorongOutroDone: Boolean(appState.lorongOutroDone),
           masterControl: Boolean(appState.masterControl),
           location: appState.location,
         },
@@ -4727,6 +4926,30 @@
           vendorDialogueDone: Boolean(this.vendorDialogueDone),
           satpamDialogueDone: Boolean(this.satpamDialogueDone),
           ustadDialogueDone: Boolean(this.ustadDialogueDone),
+          lorongEventTriggered: Boolean(this.lorongEventTriggered),
+          lorongCutscenePlayed: Boolean(this.lorongCutscenePlayed),
+          lorongOutroPending: Boolean(this.lorongOutroPending),
+          lorongOutroStarted: Boolean(this.lorongOutroStarted),
+          lorongMonster: {
+            state: this.lorongMonsterState || 'lurking',
+            hp: Number.isFinite(this.lorongMonsterHp) ? this.lorongMonsterHp : (this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 135),
+            maxHp: this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 135,
+            x: Number.isFinite(this.lorongMonsterX) ? this.lorongMonsterX : C.LORONG_MONSTER_X,
+            y: Number.isFinite(this.lorongMonsterY) ? this.lorongMonsterY : C.LORONG_MONSTER_Y,
+            facing: this.lorongMonsterFacing === -1 ? -1 : 1,
+            revealed: Boolean(this.lorongMonsterRevealed),
+            alpha: Number.isFinite(this.lorongMonsterAlpha) ? this.lorongMonsterAlpha : 1,
+            revealProgress: Number.isFinite(this.lorongMonsterRevealProgress) ? this.lorongMonsterRevealProgress : 0,
+          },
+          kosGirl: {
+            state: this.kosGirlState || 'walking',
+            x: Number.isFinite(this.kosGirlX) ? this.kosGirlX : C.LORONG_GIRL_START_X,
+            y: Number.isFinite(this.kosGirlY) ? this.kosGirlY : C.LORONG_GIRL_Y,
+            arrived: Boolean(this.kosGirlArrived),
+            fallFrame: Number.isFinite(this.kosGirlFallFrame) ? this.kosGirlFallFrame : 0,
+            fallDir: this.kosGirlFallDir === -1 ? -1 : 1,
+            flipX: this.kosGirlSprite ? Boolean(this.kosGirlSprite.flipX) : false,
+          },
           monsterActive: Boolean(this.monsterActive),
           monster:
             this.monsterActive &&
@@ -5108,6 +5331,8 @@
         : C.PISTOL_MAX_AMMO;
       appState.humanTeleportUnlocked = Boolean(app.humanTeleportUnlocked);
       appState.humanTeleportTutorialDone = Boolean(app.humanTeleportTutorialDone);
+      appState.humanMeleeTutorialDone = Boolean(app.humanMeleeTutorialDone);
+      appState.lorongOutroDone = Boolean(app.lorongOutroDone);
       appState.masterControl = Boolean(appState.devMode);
       appState.location = app.location === 'desert' ? 'desert' : 'city';
 
@@ -5192,7 +5417,86 @@
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
-      this.syncKosGirlVisibility(this.inLorong);
+      this.lorongEventTriggered = Boolean(w.lorongEventTriggered);
+      this.lorongCutscenePlayed = Boolean(w.lorongCutscenePlayed);
+      this.lorongOutroStarted = Boolean(w.lorongOutroStarted || appState.lorongOutroDone);
+      this.lorongOutroPending = Boolean(w.lorongOutroPending && !appState.lorongOutroDone);
+      this.lorongOutroDelayTimer = 0;
+      this.lorongFocusActive = false;
+      this.lorongFocusZoom = 1;
+      this.lorongCutsceneDelayTimer = 0;
+      if (this.kosGirlTalkEl) this.kosGirlTalkEl.hidden = true;
+      if (w.lorongMonster) {
+        const lm = w.lorongMonster;
+        this.lorongMonsterState = lm.state || 'lurking';
+        this.lorongMonsterStateTimer = 0;
+        this.lorongMonsterMaxHp = Number.isFinite(lm.maxHp) ? lm.maxHp : (C.LORONG_MONSTER_MAX_HP || 135);
+        this.lorongMonsterHp = Number.isFinite(lm.hp) ? Phaser.Math.Clamp(lm.hp, 0, this.lorongMonsterMaxHp) : this.lorongMonsterMaxHp;
+        if (Number.isFinite(lm.x)) this.lorongMonsterX = lm.x;
+        if (Number.isFinite(lm.y)) this.lorongMonsterY = lm.y;
+        this.lorongMonsterFacing = lm.facing === -1 ? -1 : 1;
+        this.lorongMonsterRevealed = Boolean(lm.revealed);
+        this.lorongMonsterAlpha = Number.isFinite(lm.alpha) ? lm.alpha : 1;
+        this.lorongMonsterRevealProgress = Number.isFinite(lm.revealProgress) ? lm.revealProgress : (this.lorongMonsterRevealed ? 1 : 0);
+        if (this.lorongMonsterState === 'death' || this.lorongMonsterHp <= 0) {
+          this.lorongMonsterState = 'death';
+          this.lorongMonsterDeathTimer = 99;
+          this.lorongMonsterDeathDustAcc = 0;
+          if (this.lorongMonsterSprite) this.lorongMonsterSprite.setVisible(false);
+          if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
+          if (this.lorongMonsterAuraGfx) this.lorongMonsterAuraGfx.clear();
+          if (this.lorongMonsterEyeGfx) this.lorongMonsterEyeGfx.clear();
+          if (this.lorongMonsterRevealGfx) this.lorongMonsterRevealGfx.clear();
+          if (this.lorongMonsterHpBg) this.lorongMonsterHpBg.setVisible(false);
+          if (this.lorongMonsterHpFill) this.lorongMonsterHpFill.setVisible(false);
+          if (!appState.lorongOutroDone) {
+            this.lorongOutroPending = true;
+            this.lorongOutroStarted = false;
+          }
+        }
+      } else if (appState.lorongOutroDone || appState.humanTeleportTutorialDone) {
+        // Kompatibilitas save lama: jangan ulang cutscene jika tutorial teleport sudah selesai
+        this.lorongCutscenePlayed = true;
+        this.lorongEventTriggered = true;
+      }
+      if (w.kosGirl) {
+        const kg = w.kosGirl;
+        this.kosGirlState = kg.state || (appState.lorongOutroDone ? 'entered' : 'walking');
+        if (this.kosGirlState === 'standing' || this.kosGirlState === 'escort' || this.kosGirlState === 'enter_door') {
+          this.kosGirlState = 'entered';
+        }
+        if (Number.isFinite(kg.x)) this.kosGirlX = kg.x;
+        if (Number.isFinite(kg.y)) this.kosGirlY = kg.y;
+        this.kosGirlArrived = Boolean(kg.arrived);
+        this.kosGirlFallFrame = Number.isFinite(kg.fallFrame) ? kg.fallFrame : 0;
+        this.kosGirlFallDir = kg.fallDir === -1 ? -1 : 1;
+        const restoredFlipX =
+          this.kosGirlState === 'fallen' && (this.lorongCutscenePlayed || this.lorongOutroPending)
+            ? true
+            : typeof kg.flipX === 'boolean'
+              ? kg.flipX
+              : this.player ? this.player.x > this.kosGirlX : false;
+        this.kosGirlEscortVx = 0;
+        this.kosGirlEscortVy = 0;
+        this.kosGirlEscortMoving = false;
+        this.kosGirlEnterPhase = 'walk_to_door';
+        this.kosGirlEnterTimer = 0;
+        this.lorongDoorOpenAmount = 0;
+        if (this.kosGirlSprite) {
+          this.kosGirlSprite.setFlipX(restoredFlipX);
+          this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+          this.kosGirlSprite.setAlpha(this.kosGirlState === 'entered' ? 0 : 1);
+          this.kosGirlSprite.clearTint();
+          if (this.kosGirlState === 'fallen' && this.textures.exists('kos_girl_fall')) {
+            this.kosGirlSprite.setTexture('kos_girl_fall', 14);
+            this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+          } else if (this.kosGirlState === 'escort' && this.textures.exists('kos_girl_idle')) {
+            this.kosGirlSprite.setTexture('kos_girl_idle');
+            this.kosGirlSprite.setOrigin(0.5, 1);
+          }
+        }
+      }
+      this.syncKosGirlVisibility(false);
       this.syncLocationButtonLabel();
       if (this.applyLocation) this.applyLocation();
       const moto = w.motorcycle || {};
@@ -6032,6 +6336,12 @@
       this.kosGirlWalkFrame = 0;
       this.kosGirlArrived = false;
       this.kosGirlState = 'walking';
+      this.kosGirlEnterPhase = 'walk_to_door';
+      this.kosGirlEnterTimer = 0;
+      this.lorongDoorOpenAmount = 0;
+      this.lorongDoorOpenSfxPlayed = false;
+      if (this.hideLorongDoorLockSfx) this.hideLorongDoorLockSfx();
+      if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
       this.kosGirlFallTimer = 0;
       this.kosGirlFallFrame = 0;
       this.kosGirlFallDir = 1;
@@ -6042,6 +6352,10 @@
       this.lorongCutscenePlayed = false;
       this.lorongCutsceneDelayTimer = 0;
       this.lorongEventTriggered = false;
+      this.lorongOutroPending = false;
+      this.lorongOutroDelayTimer = 0;
+      this.lorongOutroStarted = false;
+      if (this.kosGirlTalkEl) this.kosGirlTalkEl.hidden = true;
       this.lorongFocusActive = false;
       this.lorongFocusZoom = 1;
       const depthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
@@ -6056,6 +6370,8 @@
         this.kosGirlSprite.setFlipX(false);
         this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
         this.kosGirlSprite.setAngle(0);
+        this.kosGirlSprite.setAlpha(1);
+        this.kosGirlSprite.clearTint();
         this.kosGirlSprite.setDepth(4 + depthOffset);
       }
       if (this.kosGirlShadow) {
@@ -6068,10 +6384,20 @@
 
     syncKosGirlVisibility(resetWalk = false) {
       const show = Boolean(this.inLorong);
-      const showGirl = Boolean(show && (this.lorongEventTriggered || this.lorongCutscenePlayed));
+      const showGirl = Boolean(
+        show &&
+          this.kosGirlState !== 'entered' &&
+          (this.lorongEventTriggered || this.lorongCutscenePlayed),
+      );
       if (resetWalk || !show) {
         this.resetKosGirlWalk();
         this.resetLorongMonster();
+      }
+      if (!show && this.drawLorongDoor) {
+        this.drawLorongDoor(0, 0);
+      }
+      if (!show && this.hideLorongDoorLockSfx) {
+        this.hideLorongDoorLockSfx();
       }
       if (this.kosGirlSprite) this.kosGirlSprite.setVisible(showGirl);
       if (this.kosGirlShadow) this.kosGirlShadow.setVisible(showGirl);
@@ -6350,19 +6676,84 @@
 
       if (this.lorongMonsterState === 'death') {
         this.lorongMonsterDeathTimer = (this.lorongMonsterDeathTimer || 0) + dt;
-        const t = Phaser.Math.Clamp(this.lorongMonsterDeathTimer / 0.65, 0, 1);
-        const fade = 1 - t;
-        this.lorongMonsterSprite.setAlpha(fade);
-        this.lorongMonsterSprite.setAngle(this.lorongMonsterFacing * -t * 14);
-        if (this.lorongMonsterShadow) this.lorongMonsterShadow.setAlpha(fade * 0.78);
+        const hasDeathSheet = this.textures.exists('lorong_monster_death');
         if (this.lorongMonsterAuraGfx) this.lorongMonsterAuraGfx.clear();
         if (this.lorongMonsterEyeGfx) this.lorongMonsterEyeGfx.clear();
         if (this.lorongMonsterRevealGfx) this.lorongMonsterRevealGfx.clear();
         if (this.lorongMonsterHpBg) this.lorongMonsterHpBg.setVisible(false);
         if (this.lorongMonsterHpFill) this.lorongMonsterHpFill.setVisible(false);
-        if (t >= 1) {
-          this.lorongMonsterSprite.setVisible(false);
-          if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
+        if ((this.lorongMonsterFlashTimer || 0) <= 0 && this.lorongMonsterSprite) {
+          this.lorongMonsterSprite.clearTint();
+        }
+        const depthOffset = (this.lorongMonsterY - C.ROAD_MIN_Y) * 0.01;
+        this.lorongMonsterSprite.setDepth(4 + depthOffset);
+        if (this.lorongMonsterShadow) {
+          this.lorongMonsterShadow.setDepth(3 + depthOffset);
+          this.lorongMonsterShadow.setPosition(this.lorongMonsterX, this.lorongMonsterY + 0.5);
+        }
+        if (hasDeathSheet) {
+          // 0..3 jatuh rebah (~0.68d), 4..7 retak & melebur jadi debu (~1.22d)
+          const deathDur = 1.9;
+          const totalFrames = S.LORONG_MONSTER_DEATH_FRAME_COUNT || 8;
+          const t = Phaser.Math.Clamp(this.lorongMonsterDeathTimer / deathDur, 0, 1);
+          const frameTimings = [0, 0.09, 0.19, 0.29, 0.42, 0.58, 0.75, 0.89, 1.01];
+          let frameIdx = 0;
+          for (let i = 0; i < totalFrames; i += 1) {
+            if (t >= frameTimings[i]) frameIdx = i;
+          }
+          if (this.lorongMonsterSprite.texture.key !== 'lorong_monster_death') {
+            this.lorongMonsterSprite.setTexture('lorong_monster_death', frameIdx);
+          } else {
+            this.lorongMonsterSprite.setFrame(frameIdx);
+          }
+          this.lorongMonsterSprite.setOrigin(0.5, S.LORONG_MONSTER_DEATH_ORIGIN_Y);
+          this.lorongMonsterSprite.setScale(S.LORONG_MONSTER_SCALE);
+          this.lorongMonsterSprite.setFlipX(this.lorongMonsterFacing === 1);
+          this.lorongMonsterSprite.setAngle(0);
+          this.lorongMonsterSprite.setPosition(this.lorongMonsterX, this.lorongMonsterY);
+          const endFade = t >= 0.86 ? 1 - Phaser.Math.Clamp((t - 0.86) / 0.14, 0, 1) : 1;
+          this.lorongMonsterSprite.setAlpha(endFade);
+          if (this.lorongMonsterShadow) {
+            const shadowFade = t >= 0.45 ? 1 - Phaser.Math.Clamp((t - 0.45) / 0.48, 0, 1) : 1;
+            this.lorongMonsterShadow.setAlpha(shadowFade * 0.78);
+          }
+          // Taburkan debu abu halus saat monster mulai retak & terurai (frame 4..7)
+          if (dt > 0 && frameIdx >= 4 && t < 0.94 && this.spawnLorongMantraDust) {
+            this.lorongMonsterDeathDustAcc = (this.lorongMonsterDeathDustAcc || 0) + dt;
+            while (this.lorongMonsterDeathDustAcc >= 0.075) {
+              this.lorongMonsterDeathDustAcc -= 0.075;
+              this.spawnLorongMantraDust(
+                this.lorongMonsterX + (Math.random() - 0.5) * 18,
+                this.lorongMonsterY - 4,
+                3,
+                Math.random() < 0.5 ? -1 : 1,
+                0.55,
+              );
+            }
+          }
+          if (t >= 1) {
+            this.lorongMonsterSprite.setVisible(false);
+            if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
+            this.lorongMonsterDeathDustAcc = 0;
+            if (!appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
+              this.lorongOutroPending = true;
+              this.lorongOutroDelayTimer = 0.7;
+            }
+          }
+        } else {
+          const t = Phaser.Math.Clamp(this.lorongMonsterDeathTimer / 0.65, 0, 1);
+          const fade = 1 - t;
+          this.lorongMonsterSprite.setAlpha(fade);
+          this.lorongMonsterSprite.setAngle(this.lorongMonsterFacing * -t * 14);
+          if (this.lorongMonsterShadow) this.lorongMonsterShadow.setAlpha(fade * 0.78);
+          if (t >= 1) {
+            this.lorongMonsterSprite.setVisible(false);
+            if (this.lorongMonsterShadow) this.lorongMonsterShadow.setVisible(false);
+            if (!appState.lorongOutroDone && !this.lorongOutroStarted && !this.lorongOutroPending) {
+              this.lorongOutroPending = true;
+              this.lorongOutroDelayTimer = 0.7;
+            }
+          }
         }
         return;
       }
@@ -6469,15 +6860,11 @@
         if (this.lorongFocusActive) {
           this.lorongMonsterFacing = girlX >= this.lorongMonsterX ? 1 : -1;
         } else if (hasPlayer) {
-          if (absPlayerDx <= C.LORONG_MONSTER_AGGRO_DX) {
-            this.lorongMonsterFacing = playerDx >= 0 ? 1 : -1;
-            this.lorongMonsterState = 'chasing';
-            this.lorongMonsterStateTimer = 0;
-            this.lorongMonsterWalkPos = 0;
-            this.lorongMonsterWalkFrame = 0;
-          } else {
-            this.lorongMonsterFacing = girlX >= this.lorongMonsterX ? 1 : -1;
-          }
+          this.lorongMonsterFacing = playerDx >= 0 ? 1 : -1;
+          this.lorongMonsterState = 'chasing';
+          this.lorongMonsterStateTimer = 0;
+          this.lorongMonsterWalkPos = 0;
+          this.lorongMonsterWalkFrame = 0;
         }
       } else if (this.lorongMonsterState === 'chasing') {
         this.lorongMonsterStateTimer += dt;
@@ -6500,9 +6887,6 @@
             this.lorongMonsterAttackTimer = 0;
             this.lorongMonsterAttackFrame = 0;
             this.lorongMonsterAttackHitDealt = false;
-          } else if (absPlayerDx > C.LORONG_MONSTER_AGGRO_DX + 72) {
-            this.lorongMonsterState = 'looming';
-            this.lorongMonsterStateTimer = 0;
           } else if (dt > 0) {
             // Bergerak mendekati player secara organik (2.5D X + Y) sambil memutar siklus jalan 8 frame
             const stopDistX = Math.max(20, C.LORONG_MONSTER_ATTACK_RANGE_X - 6);
@@ -6798,24 +7182,110 @@
               : isAlertPlayer
                 ? 0.82
                 : 0.58;
-        ag.fillStyle(0x0b0509, 0.38 * auraPower);
-        ag.fillEllipse(this.lorongMonsterX, this.lorongMonsterY - 2, 34, 8);
+        // Kabut gelap berlapis di permukaan lantai (gradasi halus dari luar ke inti)
+        ag.fillStyle(0x16070f, 0.14 * auraPower);
+        ag.fillEllipse(this.lorongMonsterX, this.lorongMonsterY - 1, 46, 12);
+        ag.fillStyle(0x0b0509, 0.28 * auraPower);
+        ag.fillEllipse(this.lorongMonsterX, this.lorongMonsterY - 2, 32, 8);
+        ag.fillStyle(0x050204, 0.34 * auraPower);
+        ag.fillEllipse(this.lorongMonsterX, this.lorongMonsterY - 1.5, 20, 5);
+
+        // Sulur asap gelap organik naik & meliuk dari tubuh monster (tanpa bentuk bulat polos)
+        const tendrilCount = 7;
+        for (let k = 0; k < tendrilCount; k += 1) {
+          const frac = k / (tendrilCount - 1);
+          const baseOffsetX = (frac - 0.5) * 24;
+          const baseY = drawY - 4 - (k % 3) * 8;
+          const height = (28 + (k % 3) * 11) * (0.85 + auraPower * 0.28);
+          const phase = k * 1.37 + timeSec * (1.7 + (k % 3) * 0.35);
+          const drift = Math.sin(phase) * (4.5 + frac * 1.5);
+          const tipDrift = Math.sin(phase + 1.45) * 8.5;
+          const midX = drawX + baseOffsetX + drift;
+          const midY = baseY - height * 0.52;
+          const tipX = drawX + baseOffsetX + tipDrift;
+          const tipY = baseY - height;
+          const segs = 6;
+          for (let s = 0; s < segs; s += 1) {
+            const t0 = s / segs;
+            const t1 = (s + 1) / segs;
+            const qx = (t) => (1 - t) * (1 - t) * (drawX + baseOffsetX) + 2 * (1 - t) * t * midX + t * t * tipX;
+            const qy = (t) => (1 - t) * (1 - t) * baseY + 2 * (1 - t) * t * midY + t * t * tipY;
+            const x0 = qx(t0);
+            const y0 = qy(t0);
+            const x1 = qx(t1);
+            const y1 = qy(t1);
+            const taper = Math.sin((1 - t0 * 0.85) * Math.PI * 0.5) * (1 - t0 * 0.72);
+            const segAlpha = (1 - t0 * 0.78) * auraPower;
+            // Lapisan kabut luar gelap-merah tipis
+            ag.lineStyle(5.8 * taper, k % 2 === 0 ? 0x260914 : 0x130d19, 0.14 * segAlpha);
+            ag.beginPath();
+            ag.moveTo(x0, y0);
+            ag.lineTo(x1, y1);
+            ag.strokePath();
+            // Lapisan asap tengah pekat
+            ag.lineStyle(2.8 * taper, 0x0b060d, 0.28 * segAlpha);
+            ag.beginPath();
+            ag.moveTo(x0, y0);
+            ag.lineTo(x1, y1);
+            ag.strokePath();
+            // Ujung asap ungu-abu tipis halus
+            if (s >= 2) {
+              ag.lineStyle(1.1 * taper, 0x4b1d32, 0.16 * segAlpha);
+              ag.beginPath();
+              ag.moveTo(x0 + 0.5, y0);
+              ag.lineTo(x1 - 0.5, y1);
+              ag.strokePath();
+            }
+          }
+        }
+
+        // Kepulan asap pipih bertumpuk & melayang mengikuti angin (menggantikan bulatan fillCircle)
         for (let i = 0; i < this.lorongMonsterSmoke.length; i += 1) {
           const p = this.lorongMonsterSmoke[i];
           if (dt > 0) {
-            p.life += dt * (this.lorongMonsterState === 'looming' ? 0.95 : 0.65);
-            p.oy -= p.vy * dt;
-            p.ox += (p.vx + Math.sin(timeSec * 2 + i) * 3) * dt;
+            p.life += dt * (this.lorongMonsterState === 'looming' ? 0.88 : 0.6);
+            p.oy -= p.vy * dt * (0.85 + p.life * 0.35);
+            p.ox += (p.vx + Math.sin(timeSec * 1.9 + i * 1.2) * 5.2) * dt;
             if (p.life >= 1) {
               p.life = 0;
-              p.ox = (Math.random() - 0.5) * 26;
+              p.ox = (Math.random() - 0.5) * 24;
               p.oy = -2 - Math.random() * 14;
-              p.r = 2.2 + Math.random() * 3.4;
+              p.r = 2.0 + Math.random() * 3.0;
             }
           }
           const fade = Math.sin(p.life * Math.PI);
-          ag.fillStyle(i % 3 === 0 ? 0x2a0912 : 0x121016, fade * 0.42 * auraPower);
-          ag.fillCircle(drawX + p.ox, drawY + p.oy, p.r * (0.7 + p.life * 0.7));
+          const wx = drawX + p.ox;
+          const wy = drawY + p.oy;
+          const stretch = 1.65 + p.life * 1.15;
+          const wBase = p.r * stretch;
+          const hBase = p.r * (0.72 + p.life * 0.22);
+          const swayX = Math.sin(timeSec * 2.4 + i) * 2.2;
+          const colOuter = i % 3 === 0 ? 0x2b0a17 : 0x150f19;
+          const colCore = i % 3 === 0 ? 0x14040a : 0x09070c;
+          // Lapisan luar melebar lembut
+          ag.fillStyle(colOuter, fade * 0.16 * auraPower);
+          ag.fillEllipse(wx + swayX * 0.5, wy, wBase * 1.55, hBase * 1.35);
+          // Ekor asap tipis tertarik naik miring
+          ag.fillStyle(colOuter, fade * 0.22 * auraPower);
+          ag.fillEllipse(wx + swayX, wy - hBase * 0.9, wBase * 0.95, hBase * 1.85);
+          // Inti kepulan asap gelap
+          ag.fillStyle(colCore, fade * 0.28 * auraPower);
+          ag.fillEllipse(wx - swayX * 0.35, wy + hBase * 0.15, wBase * 1.05, hBase * 0.85);
+
+          // Serpihan abu / bara tipis berbentuk belah ketupat (diamond wisp)
+          if (i % 4 === 0 && fade > 0.35) {
+            const dx = wx + swayX * 1.1;
+            const dy = wy - hBase * 1.2;
+            const ds = 1.1 + p.life * 0.5;
+            ag.fillStyle(0x6b2038, fade * 0.32 * auraPower);
+            ag.beginPath();
+            ag.moveTo(dx, dy - ds * 1.6);
+            ag.lineTo(dx + ds * 0.7, dy);
+            ag.lineTo(dx, dy + ds * 1.6);
+            ag.lineTo(dx - ds * 0.7, dy);
+            ag.closePath();
+            ag.fillPath();
+          }
         }
 
         // Kabut gelap tipis diam di belakang tubuh monster saat wujudnya perlahan muncul
@@ -7067,8 +7537,14 @@
         }
         // Buka skill & wujud Belati Teleport saat adegan penyelamatan cewek di kosan
         appState.humanTeleportUnlocked = true;
+        if (!appState.humanTeleportTutorialDone) {
+          this.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+          this.humanTeleportChargeTimer = 0;
+          this.humanTeleportEmptyCooldown = 0;
+        }
         if (appState.form !== 'knight') {
           appState.weapon = appState.humanTeleportTutorialDone ? 'knife' : 'unarmed';
+          if (appState.weapon === 'pistol') appState.weapon = 'unarmed';
           this.humanKnifePhase = 'ready';
           if (this.humanPistolSprite) this.humanPistolPhase = 'idle';
           this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, 0);
@@ -7200,7 +7676,11 @@
     }
 
     updateKosGirl(dt = 0) {
-      if (!this.inLorong || !this.kosGirlSprite || !this.kosGirlSprite.visible) {
+      if (
+        !this.inLorong ||
+        !this.kosGirlSprite ||
+        (!this.kosGirlSprite.visible && this.kosGirlState !== 'enter_door')
+      ) {
         this.hideKosGirlBubble();
         return;
       }
@@ -7213,6 +7693,10 @@
         !this.lorongMonsterSprite &&
         this.kosGirlState !== 'falling' &&
         this.kosGirlState !== 'fallen' &&
+        this.kosGirlState !== 'standing' &&
+        this.kosGirlState !== 'enter_door' &&
+        this.kosGirlState !== 'entered' &&
+        this.kosGirlState !== 'escort' &&
         this.player &&
         !this.isPlayerDying &&
         this.textures.exists('kos_girl_fall')
@@ -7222,6 +7706,373 @@
         if (dx <= C.LORONG_GIRL_SCARE_DX && dy <= C.LORONG_GIRL_SCARE_DY) {
           this.startKosGirlFall();
         }
+      }
+
+      // Transisi bangkit berdiri secara halus setelah dialog penutup Adegan 5
+      if (this.kosGirlState === 'standing') {
+        this.kosGirlStandTimer = (this.kosGirlStandTimer || 0) + dt;
+        const t = this.kosGirlStandTimer;
+        const standDepthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+        let sx = S.KOS_GIRL_SCALE;
+        let sy = S.KOS_GIRL_SCALE;
+        let rotDeg = 0;
+
+        if (t < 0.66 && this.textures.exists('kos_girl_fall')) {
+          // 14 -> 12 -> 10 -> 9 (tenangkan napas lalu menumpu untuk bangun)
+          let frameIdx = 14;
+          if (t < 0.14) frameIdx = 14;
+          else if (t < 0.28) frameIdx = 13;
+          else if (t < 0.40) frameIdx = 12;
+          else if (t < 0.50) frameIdx = 11;
+          else if (t < 0.59) frameIdx = 10;
+          else frameIdx = 9;
+          if (
+            this.kosGirlSprite.texture.key !== 'kos_girl_fall' ||
+            String(this.kosGirlSprite.frame.name) !== String(frameIdx)
+          ) {
+            this.kosGirlSprite.setTexture('kos_girl_fall', frameIdx);
+            this.kosGirlSprite.setOrigin(0.5, S.KOS_GIRL_FALL_ORIGIN_Y);
+          }
+          if (t >= 0.48) {
+            // Antisipasi menumpu sebelum bangkit
+            const prep = Math.sin(Phaser.Math.Clamp((t - 0.48) / 0.18, 0, 1) * Math.PI);
+            sx = S.KOS_GIRL_SCALE * (1 + prep * 0.032);
+            sy = S.KOS_GIRL_SCALE * (1 - prep * 0.045);
+            rotDeg = (this.kosGirlFallDir || 1) * prep * 1.4;
+          }
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale(28 / 48, 0.4);
+            this.kosGirlShadow.setAlpha(0.76);
+            this.kosGirlShadow.setDepth(3 + standDepthOffset);
+          }
+        } else {
+          // Fase naik halus ke pose berdiri penuh (kos_girl_idle)
+          const riseT = Phaser.Math.Clamp((t - 0.66) / 0.26, 0, 1);
+          const easeOut = 1 - Math.pow(1 - riseT, 3);
+          const settle = Math.sin(riseT * Math.PI) * 0.028 * (1 - riseT * 0.4);
+          if (this.textures.exists('kos_girl_idle') && this.kosGirlSprite.texture.key !== 'kos_girl_idle') {
+            this.kosGirlSprite.setTexture('kos_girl_idle');
+            this.kosGirlSprite.setOrigin(0.5, 1);
+            const lookDir = this.player ? (this.player.x >= this.kosGirlX ? 1 : -1) : 1;
+            this.kosGirlSprite.setFlipX(lookDir > 0);
+          }
+          sx = S.KOS_GIRL_SCALE * Phaser.Math.Linear(1.07, 1.0, easeOut);
+          sy = S.KOS_GIRL_SCALE * (Phaser.Math.Linear(0.74, 1.0, easeOut) + settle);
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale(Phaser.Math.Linear(26 / 48, 18 / 48, easeOut), Phaser.Math.Linear(0.39, 0.34, easeOut));
+            this.kosGirlShadow.setAlpha(Phaser.Math.Linear(0.74, 0.68, easeOut));
+            this.kosGirlShadow.setDepth(3 + standDepthOffset);
+          }
+        }
+
+        this.kosGirlSprite.setScale(sx, sy);
+        this.kosGirlSprite.setAngle(rotDeg);
+        this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+        this.kosGirlSprite.setDepth(4 + standDepthOffset);
+        this.hideKosGirlBubble();
+
+        if (t >= 0.92) {
+          this.kosGirlState = 'enter_door';
+          this.kosGirlEnterPhase = 'walk_to_door';
+          this.kosGirlEnterTimer = 0;
+          this.lorongDoorOpenAmount = 0;
+          this.kosGirlStandTimer = 0;
+          this.kosGirlWalkPos = 0;
+          this.kosGirlWalkFrame = 0;
+          this.kosGirlEscortVx = 0;
+          this.kosGirlEscortVy = 0;
+          this.kosGirlEscortMoving = false;
+        }
+        return;
+      }
+
+      // Sudah aman masuk ke kamar kos tengah (pintu berlampu paling terang)
+      if (this.kosGirlState === 'entered') {
+        if (this.kosGirlSprite) this.kosGirlSprite.setVisible(false);
+        if (this.kosGirlShadow) this.kosGirlShadow.setVisible(false);
+        if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+        this.hideKosGirlBubble();
+        return;
+      }
+
+      // Adegan perempuan kos berjalan menjauh menuju pintu tengah, membuka pintu, masuk, lalu menutup pintu
+      if (this.kosGirlState === 'enter_door') {
+        this.hideKosGirlBubble();
+        const doorX = C.LORONG_DOOR_CENTER_X;
+        const doorStopY = C.LORONG_DOOR_STOP_Y;
+        const hasEnterSheet = this.textures.exists('kos_girl_enter_sheet');
+
+        if (this.kosGirlEnterPhase === 'walk_to_door') {
+          const dx = doorX - this.kosGirlX;
+          const dy = doorStopY - this.kosGirlY;
+          const dist = Math.hypot(dx, dy);
+          if (dt > 0 && dist > 0.6) {
+            const walkSpeed = 14.5;
+            const step = Math.min(dist, walkSpeed * dt);
+            this.kosGirlX += (dx / dist) * step;
+            this.kosGirlY += (dy / dist) * step;
+            this.kosGirlWalkPos = ((this.kosGirlWalkPos || 0) + dt * 4.4) % 4;
+            this.kosGirlWalkFrame = Math.floor(this.kosGirlWalkPos);
+          }
+          if (hasEnterSheet) {
+            if (
+              this.kosGirlSprite.texture.key !== 'kos_girl_enter_sheet' ||
+              String(this.kosGirlSprite.frame.name) !== String(this.kosGirlWalkFrame % 4)
+            ) {
+              this.kosGirlSprite.setTexture('kos_girl_enter_sheet', this.kosGirlWalkFrame % 4);
+            }
+          }
+          this.kosGirlSprite.setOrigin(0.5, 1);
+          this.kosGirlSprite.setFlipX(false);
+          // Skala perspektif halus saat melangkah naik menuju ambang pintu kos
+          const depthT = Phaser.Math.Clamp((C.LORONG_GIRL_Y - this.kosGirlY) / Math.max(1, C.LORONG_GIRL_Y - doorStopY), 0, 1);
+          const sc = S.KOS_GIRL_SCALE * Phaser.Math.Linear(1.0, 0.90, depthT);
+          this.kosGirlSprite.setScale(sc);
+          this.kosGirlSprite.setAngle(0);
+          this.kosGirlSprite.setAlpha(1);
+          this.kosGirlSprite.clearTint();
+          this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+          const enterDepthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+          this.kosGirlSprite.setDepth(4 + enterDepthOffset);
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setVisible(true);
+            this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+            this.kosGirlShadow.setScale((18 / 48) * Phaser.Math.Linear(1.0, 0.88, depthT), 0.34);
+            this.kosGirlShadow.setAlpha(0.68);
+            this.kosGirlShadow.setDepth(3 + enterDepthOffset);
+          }
+          if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+
+          if (Math.hypot(doorX - this.kosGirlX, doorStopY - this.kosGirlY) <= 0.8) {
+            this.kosGirlX = doorX;
+            this.kosGirlY = doorStopY;
+            this.kosGirlEnterPhase = 'reach_handle';
+            this.kosGirlEnterTimer = 0;
+          }
+          return;
+        }
+
+        if (this.kosGirlEnterPhase === 'reach_handle') {
+          this.kosGirlEnterTimer = (this.kosGirlEnterTimer || 0) + dt;
+          const t = this.kosGirlEnterTimer;
+          const frameIdx = t < 0.22 ? 4 : 5;
+          if (hasEnterSheet) {
+            if (
+              this.kosGirlSprite.texture.key !== 'kos_girl_enter_sheet' ||
+              String(this.kosGirlSprite.frame.name) !== String(frameIdx)
+            ) {
+              this.kosGirlSprite.setTexture('kos_girl_enter_sheet', frameIdx);
+            }
+          }
+          this.kosGirlSprite.setOrigin(0.5, 1);
+          this.kosGirlSprite.setFlipX(false);
+          this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE * 0.90);
+          this.kosGirlSprite.setAngle(0);
+          this.kosGirlSprite.setAlpha(1);
+          this.kosGirlSprite.clearTint();
+          this.kosGirlSprite.setPosition(doorX, doorStopY);
+          const enterDepthOffset = (doorStopY - C.ROAD_MIN_Y) * 0.01;
+          this.kosGirlSprite.setDepth(4 + enterDepthOffset);
+          if (this.kosGirlShadow) {
+            this.kosGirlShadow.setVisible(true);
+            this.kosGirlShadow.setPosition(doorX, doorStopY + 0.5);
+            this.kosGirlShadow.setScale((18 / 48) * 0.88, 0.34);
+            this.kosGirlShadow.setAlpha(0.68);
+            this.kosGirlShadow.setDepth(3 + enterDepthOffset);
+          }
+          // Celah pintu mulai membuka pelan di penghujung jangkauan gagang
+          const crack = t > 0.44 ? Phaser.Math.Clamp((t - 0.44) / 0.14, 0, 1) * 0.12 : 0;
+          this.lorongDoorOpenAmount = crack;
+          if (this.drawLorongDoor) this.drawLorongDoor(crack, timeSec);
+          if (t >= 0.58) {
+            this.kosGirlEnterPhase = 'open_and_enter';
+            this.kosGirlEnterTimer = 0;
+          }
+          return;
+        }
+
+        if (this.kosGirlEnterPhase === 'open_and_enter') {
+          this.kosGirlEnterTimer = (this.kosGirlEnterTimer || 0) + dt;
+          const t = this.kosGirlEnterTimer;
+          if (!this.lorongDoorOpenSfxPlayed && t >= 0.02) {
+            this.lorongDoorOpenSfxPlayed = true;
+            if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('door');
+          }
+          // Buka pintu (0..0.46), perempuan masuk (0.16..1.04), jeda terbuka 1 detik (1.04..2.04), tutup (2.04..2.52)
+          let openAmount = 1;
+          if (t < 0.46) {
+            const p = Phaser.Math.Clamp(t / 0.46, 0, 1);
+            openAmount = 0.12 + 0.88 * (1 - Math.pow(1 - p, 3));
+          } else if (t > 2.04) {
+            const p = Phaser.Math.Clamp((t - 2.04) / 0.48, 0, 1);
+            openAmount = 1 - (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+          }
+          this.lorongDoorOpenAmount = openAmount;
+          if (this.drawLorongDoor) this.drawLorongDoor(openAmount, timeSec);
+
+          // Perempuan mendorong pintu (frame 6) lalu melangkah masuk ke dalam kamar kos (frame 7)
+          if (t < 1.06) {
+            const frameIdx = t < 0.52 ? 6 : 7;
+            if (hasEnterSheet) {
+              if (
+                this.kosGirlSprite.texture.key !== 'kos_girl_enter_sheet' ||
+                String(this.kosGirlSprite.frame.name) !== String(frameIdx)
+              ) {
+                this.kosGirlSprite.setTexture('kos_girl_enter_sheet', frameIdx);
+              }
+            }
+            const stepT = Phaser.Math.Clamp((t - 0.16) / 0.86, 0, 1);
+            const easeStep = stepT * stepT * (3 - 2 * stepT);
+            const curY = Phaser.Math.Linear(doorStopY, C.LORONG_DOOR_BOTTOM - 0.4, easeStep);
+            const curSc = S.KOS_GIRL_SCALE * Phaser.Math.Linear(0.90, 0.80, easeStep);
+            const fadeT = Phaser.Math.Clamp((t - 0.58) / 0.42, 0, 1);
+            const curAlpha = 1 - fadeT * fadeT;
+            this.kosGirlX = doorX;
+            this.kosGirlY = curY;
+            this.kosGirlSprite.setOrigin(0.5, 1);
+            this.kosGirlSprite.setFlipX(false);
+            this.kosGirlSprite.setScale(curSc);
+            this.kosGirlSprite.setAngle(0);
+            this.kosGirlSprite.setAlpha(curAlpha);
+            this.kosGirlSprite.setPosition(doorX, curY);
+            const enterDepthOffset = (curY - C.ROAD_MIN_Y) * 0.01;
+            this.kosGirlSprite.setDepth(4 + enterDepthOffset);
+            if (t > 0.22) {
+              this.kosGirlSprite.setTint(0xfff1d6);
+            } else {
+              this.kosGirlSprite.clearTint();
+            }
+            if (this.kosGirlShadow) {
+              this.kosGirlShadow.setVisible(curAlpha > 0.05);
+              this.kosGirlShadow.setPosition(doorX, curY + 0.5);
+              this.kosGirlShadow.setScale((18 / 48) * Phaser.Math.Linear(0.88, 0.72, easeStep), 0.34);
+              this.kosGirlShadow.setAlpha(0.68 * curAlpha);
+              this.kosGirlShadow.setDepth(3 + enterDepthOffset);
+            }
+          } else {
+            this.kosGirlSprite.setVisible(false);
+            if (this.kosGirlShadow) this.kosGirlShadow.setVisible(false);
+          }
+
+          if (t >= 2.52) {
+            this.kosGirlState = 'entered';
+            this.kosGirlEnterTimer = 0;
+            this.lorongDoorOpenAmount = 0;
+            this.kosGirlSprite.setVisible(false);
+            this.kosGirlSprite.setAlpha(1);
+            this.kosGirlSprite.clearTint();
+            if (this.kosGirlShadow) this.kosGirlShadow.setVisible(false);
+            if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+            if (this.showLorongDoorLockSfx) this.showLorongDoorLockSfx();
+          }
+          return;
+        }
+      }
+
+      // Setelah bangkit (Penutup Adegan 5): berjalan natural tersinkronisasi langkah mengikuti player keluar lorong
+      if (this.kosGirlState === 'escort') {
+        const hasPlayer = Boolean(this.player && !this.isPlayerDying);
+        const px = hasPlayer ? this.player.x : this.kosGirlX;
+        const py = hasPlayer ? this.playerGroundY : this.kosGirlY;
+        const dx = px - this.kosGirlX;
+        const dy = py - this.kosGirlY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        // Histeresis jarak agar tidak jitter start/stop
+        const shouldFollow = this.kosGirlEscortMoving
+          ? absDx > 26 || absDy > 5
+          : absDx > 36 || absDy > 8;
+        this.kosGirlEscortMoving = Boolean(hasPlayer && shouldFollow);
+
+        // Biarkan tetap berjalan lambat sesuai ritme asli kos-girl (tanpa dipercepat)
+        const strideWeights = [1.05, 0.58, 0.92, 1.12, 1.05, 0.54, 0.9, 1.1];
+        const curWf = (this.kosGirlWalkFrame || 0) % 8;
+        const strideWeight = strideWeights[curWf] || 1.0;
+        const maxSpeed = C.LORONG_GIRL_SPEED || 11.5;
+
+        let targetVx = 0;
+        let targetVy = 0;
+        if (this.kosGirlEscortMoving) {
+          const dirX = dx >= 0 ? 1 : -1;
+          const distYScale = Phaser.Math.Clamp((absDy - 2) / 14, 0, 1);
+          if (absDx > 24) {
+            targetVx = dirX * maxSpeed * strideWeight;
+          }
+          if (absDy > 3) {
+            targetVy = Math.sign(dy) * maxSpeed * 0.65 * distYScale;
+          }
+        }
+
+        const accel = 70;
+        const decel = 90;
+        let vx = this.kosGirlEscortVx || 0;
+        let vy = this.kosGirlEscortVy || 0;
+        if (dt > 0) {
+          const rateX = Math.abs(targetVx) > Math.abs(vx) ? accel : decel;
+          const rateY = Math.abs(targetVy) > Math.abs(vy) ? accel : decel;
+          vx = Math.abs(targetVx - vx) <= rateX * dt ? targetVx : vx + Math.sign(targetVx - vx) * rateX * dt;
+          vy = Math.abs(targetVy - vy) <= rateY * dt ? targetVy : vy + Math.sign(targetVy - vy) * rateY * dt;
+          const prevX = this.kosGirlX;
+          const prevY = this.kosGirlY;
+          this.kosGirlX = Phaser.Math.Clamp(prevX + vx * dt, C.LORONG_MIN_X + 12, C.LORONG_MAX_X - 12);
+          this.kosGirlY = Phaser.Math.Clamp(prevY + vy * dt, C.LORONG_MIN_Y, C.LORONG_MAX_Y);
+          const moved = Math.hypot(this.kosGirlX - prevX, this.kosGirlY - prevY);
+          this.kosGirlEscortVx = vx;
+          this.kosGirlEscortVy = vy;
+
+          const movingNow = moved > 0.01 && Math.hypot(vx, vy) > 1.5;
+          if (movingNow) {
+            if (this.textures.exists('kos_girl_sheet') && this.kosGirlSprite.texture.key !== 'kos_girl_sheet') {
+              this.kosGirlSprite.setTexture('kos_girl_sheet', curWf);
+            }
+            this.kosGirlSprite.setOrigin(0.5, 1);
+            if (Math.abs(vx) > 1.5) {
+              this.kosGirlSprite.setFlipX(vx > 0);
+            }
+            // Sinkronisasi frame 1:1 dengan kecepatan lambat asli (11.5 px/s / 3.8 fps ≈ 3.0 px/frame)
+            const pxPerFrame = 3.0;
+            this.kosGirlWalkPos = ((this.kosGirlWalkPos || 0) + moved / pxPerFrame) % S.KOS_GIRL_FRAME_COUNT;
+            const nextFrame = Math.floor(this.kosGirlWalkPos);
+            if (nextFrame !== this.kosGirlWalkFrame) {
+              this.kosGirlWalkFrame = nextFrame;
+              this.kosGirlSprite.setFrame(nextFrame);
+            }
+            this.kosGirlSprite.setScale(S.KOS_GIRL_SCALE);
+            this.kosGirlSprite.setAngle(0);
+          } else {
+            this.kosGirlWalkPos = 0;
+            this.kosGirlWalkFrame = 0;
+            if (this.textures.exists('kos_girl_idle') && this.kosGirlSprite.texture.key !== 'kos_girl_idle') {
+              this.kosGirlSprite.setTexture('kos_girl_idle');
+            }
+            this.kosGirlSprite.setOrigin(0.5, 1);
+            if (hasPlayer && Math.abs(dx) > 6) {
+              this.kosGirlSprite.setFlipX(dx > 0);
+            }
+            const raw = Math.sin(timeSec * 3.1 + 2.1) * 0.5 + 0.5;
+            const breath = Math.pow(raw, 1.6);
+            this.kosGirlSprite.setScale(
+              S.KOS_GIRL_SCALE * (1 - breath * 0.006),
+              S.KOS_GIRL_SCALE * (1 + breath * 0.022),
+            );
+            this.kosGirlSprite.setAngle(0);
+          }
+        }
+
+        const escortDepthOffset = (this.kosGirlY - C.ROAD_MIN_Y) * 0.01;
+        this.kosGirlSprite.setPosition(this.kosGirlX, this.kosGirlY);
+        this.kosGirlSprite.setDepth(4 + escortDepthOffset);
+        if (this.kosGirlShadow) {
+          this.kosGirlShadow.setPosition(this.kosGirlX, this.kosGirlY + 0.5);
+          this.kosGirlShadow.setScale(18 / 48, 0.34);
+          this.kosGirlShadow.setAlpha(0.68);
+          this.kosGirlShadow.setDepth(3 + escortDepthOffset);
+        }
+        this.hideKosGirlBubble();
+        return;
       }
 
       if (this.kosGirlState === 'falling' || this.kosGirlState === 'fallen') {
@@ -7396,6 +8247,10 @@
           S.KOS_GIRL_SCALE * (1 - pant * 0.008),
           S.KOS_GIRL_SCALE * (1 + pant * 0.02),
         );
+        if (this.lorongCutscenePlayed || this.lorongOutroPending) {
+          const lookRight = this.player ? this.player.x >= this.kosGirlX - 4 : true;
+          this.kosGirlSprite.setFlipX(lookRight);
+        }
         this.kosGirlSprite.setAngle(0);
         this.kosGirlSprite.setPosition(this.kosGirlX + shiverX, this.kosGirlY);
         this.kosGirlSprite.setDepth(4 + depthOffset);
@@ -7702,9 +8557,295 @@
       return true;
     }
 
+    drawLorongDoor(openAmount = 0, timeSec = 0) {
+      const gfx = this.lorongDoorGfx;
+      const spillSprite = this.lorongDoorSpillSprite;
+      const interior = this.lorongDoorInteriorSprite;
+      const leaf = this.lorongDoorLeafSprite;
+      const amt = Phaser.Math.Clamp(Number(openAmount) || 0, 0, 1);
+      if (amt <= 0.004 || !this.inLorong) {
+        if (gfx) {
+          gfx.clear();
+          gfx.setVisible(false);
+        }
+        if (spillSprite) spillSprite.setVisible(false);
+        if (interior) interior.setVisible(false);
+        if (leaf) leaf.setVisible(false);
+        return;
+      }
+      const left = C.LORONG_DOOR_LEFT;
+      const right = C.LORONG_DOOR_RIGHT;
+      const top = C.LORONG_DOOR_TOP;
+      const bottom = C.LORONG_DOOR_BOTTOM;
+      const w = right - left;
+      const h = bottom - top;
+      const flicker = 0.97 + Math.sin(timeSec * 6.4) * 0.018 + Math.sin(timeSec * 15.1) * 0.012;
+
+      // Isi lukisan kamar kos asli di balik kusen pintu
+      if (interior) {
+        interior.setVisible(true);
+        interior.setPosition(left, top);
+        interior.setDisplaySize(w, h);
+        const lit = Math.round(Phaser.Math.Linear(155, 255, Phaser.Math.Clamp(amt * 1.35, 0, 1)) * flicker);
+        const clampLit = Math.min(255, lit);
+        interior.setTint(Phaser.Display.Color.GetColor(clampLit, Math.round(clampLit * 0.98), Math.round(clampLit * 0.93)));
+      }
+
+      // Bayangan cekung kusen tipis di tepi atas, kiri, dan kanan agar ruangan terasa masuk ke dalam
+      if (gfx) {
+        gfx.setVisible(true);
+        gfx.clear();
+        if (!interior) {
+          gfx.fillStyle(0x2a2420, 1);
+          gfx.fillRect(left, top, w, h);
+        }
+        // Vignette bayangan kusen atas (depth shadow lintel)
+        for (let i = 0; i < 4; i += 1) {
+          const a = (0.34 - i * 0.08) * Math.min(1, amt * 1.8);
+          gfx.fillStyle(0x0c0a09, a);
+          gfx.fillRect(left, top + i * 1.4, w, 1.5);
+        }
+        // Vignette bayangan kusen kiri & kanan (depth shadow jamb)
+        for (let i = 0; i < 3; i += 1) {
+          const a = (0.30 - i * 0.09) * Math.min(1, amt * 1.8);
+          gfx.fillStyle(0x0c0a09, a);
+          gfx.fillRect(left + i * 1.1, top, 1.2, h);
+          gfx.fillRect(right - (i + 1) * 1.1, top, 1.2, h);
+        }
+      }
+
+      // Daun pintu kayu asli berengsel di kiri, berayun masuk ke dalam kamar
+      const swingScaleX = Math.max(0.11, 1 - amt * 0.89);
+      const leafW = w * swingScaleX;
+      if (leaf) {
+        leaf.setVisible(true);
+        leaf.setPosition(left, top);
+        leaf.setDisplaySize(leafW, h);
+        const shade = Math.round(Phaser.Math.Linear(255, 112, amt));
+        leaf.setTint(Phaser.Display.Color.GetColor(shade, Math.round(shade * 0.93), Math.round(shade * 0.84)));
+      }
+
+      // Pancaran cahaya trapesium lembut bertepi feather natural di undakan & trotoar
+      if (spillSprite) {
+        const gapLeft = left + leafW * 0.65;
+        const gapW = Math.max(2, right - gapLeft);
+        const gapCx = gapLeft + gapW * 0.5;
+        spillSprite.setVisible(true);
+        spillSprite.setPosition(gapCx, bottom - 0.1);
+        spillSprite.setDisplaySize(gapW * 2.95, 29 * (0.45 + amt * 0.55));
+        spillSprite.setAlpha(Math.min(1, Math.pow(amt, 0.78) * 0.68 * flicker));
+      }
+    }
+
+    ensureLorongDoorSfxEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.lorongDoorSfxEl && this.lorongDoorSfxEl.parentNode === stageEl) {
+        return this.lorongDoorSfxEl;
+      }
+      const el = document.createElement('div');
+      el.className = 'door-sfx-popup';
+      el.setAttribute('aria-hidden', 'true');
+      el.textContent = 'CEKREK!';
+      el.hidden = true;
+      stageEl.appendChild(el);
+      this.lorongDoorSfxEl = el;
+      return el;
+    }
+
+    hideLorongDoorLockSfx() {
+      this.lorongDoorSfxTimer = 0;
+      if (this.lorongDoorSfxEl) {
+        this.lorongDoorSfxEl.hidden = true;
+      }
+    }
+
+    showLorongDoorLockSfx() {
+      const el = this.ensureLorongDoorSfxEl();
+      if (!el) return;
+      el.textContent = 'CEKREK!';
+      el.hidden = false;
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      this.lorongDoorSfxTimer = 1.45;
+      this.syncLorongDoorLockSfx(0);
+      if (PG.audio && PG.audio.playSfx) {
+        PG.audio.playSfx('door-lock');
+      }
+    }
+
+    syncLorongDoorLockSfx(dt = 0) {
+      if (this.lorongDoorSfxTimer > 0) {
+        this.lorongDoorSfxTimer = Math.max(0, this.lorongDoorSfxTimer - dt);
+        if (this.lorongDoorSfxTimer <= 0 || !this.inLorong || this.isExitingLorong) {
+          this.hideLorongDoorLockSfx();
+          return;
+        }
+      }
+      const el = this.lorongDoorSfxEl;
+      if (!el || el.hidden || !this.cameras || !this.cameras.main) return;
+      const cam = this.cameras.main;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const zoom = cam.zoom || this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const worldX = C.LORONG_DOOR_RIGHT + 2.5;
+      const worldY = C.LORONG_DOOR_TOP + (C.LORONG_DOOR_BOTTOM - C.LORONG_DOOR_TOP) * 0.56;
+      const screenX = (worldX - cam.worldView.x) * zoom;
+      const screenY = (worldY - cam.worldView.y) * zoom;
+      if (screenX < -60 || screenX > safeW + 60 || screenY < -40 || screenY > safeH + 40) {
+        el.style.visibility = 'hidden';
+        return;
+      }
+      el.style.visibility = 'visible';
+      el.style.left = `${screenX.toFixed(1)}px`;
+      el.style.top = `${screenY.toFixed(1)}px`;
+    }
+
+    ensureKosGirlTalkEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.kosGirlTalkEl && this.kosGirlTalkEl.parentNode === stageEl) {
+        return this.kosGirlTalkEl;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'talk-indicator';
+      btn.setAttribute('aria-label', 'Bicara dengan perempuan anak kos');
+      btn.innerHTML =
+        '<img class="talk-indicator__img" src="assets/ui/talk-indicator.png" alt="" draggable="false">';
+      btn.hidden = true;
+      const handleInteract = (event) => {
+        if (!this.canTalkToKosGirl() || !this.isNearKosGirl()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.startLorongOutroDialogue();
+      };
+      btn.addEventListener('pointerdown', handleInteract);
+      btn.addEventListener('click', handleInteract);
+      stageEl.appendChild(btn);
+      this.kosGirlTalkEl = btn;
+      return btn;
+    }
+
+    canTalkToKosGirl() {
+      return Boolean(
+        this.inLorong &&
+          this.lorongOutroPending &&
+          !appState.lorongOutroDone &&
+          !this.lorongOutroStarted &&
+          this.isPlaying &&
+          !this.isPaused &&
+          !this.isPlayerDying &&
+          !this.isExitingLorong &&
+          !(PG.cutscene && PG.cutscene.isActive()) &&
+          !(PG.dialogue && PG.dialogue.isActive()) &&
+          this.kosGirlSprite &&
+          this.kosGirlSprite.visible &&
+          this.kosGirlState === 'fallen',
+      );
+    }
+
+    isNearKosGirl() {
+      if (!this.player || !this.kosGirlSprite || !this.inLorong) return false;
+      const maxDist = C.LORONG_GIRL_TALK_DISTANCE || C.PIXELS_PER_METER || 24;
+      const dist = Math.hypot(this.player.x - this.kosGirlX, this.playerGroundY - this.kosGirlY);
+      return dist <= maxDist;
+    }
+
+    tryOpenKosGirlDialogue() {
+      if (!this.canTalkToKosGirl() || !this.isNearKosGirl()) return false;
+      return this.startLorongOutroDialogue();
+    }
+
+    syncKosGirlTalkIndicator() {
+      if (!this.canTalkToKosGirl()) {
+        if (this.kosGirlTalkEl && !this.kosGirlTalkEl.hidden) {
+          this.kosGirlTalkEl.hidden = true;
+        }
+        return;
+      }
+      const el = this.ensureKosGirlTalkEl();
+      if (!el) return;
+      const headY = this.kosGirlY - 26;
+      const safeW = Math.max(1, this.viewWidthPx || this.scale.width || 320);
+      const safeH = Math.max(1, this.viewHeightPx || this.scale.height || C.BASE_HEIGHT);
+      const baseZoom = this.cameraZoom || Math.max(0.5, safeH / C.BASE_HEIGHT);
+      const effZoom =
+        baseZoom * (this.inLorong && Number.isFinite(this.lorongFocusZoom) ? this.lorongFocusZoom : 1);
+      const camX = Number.isFinite(this.cameraX) ? this.cameraX : safeW * 0.5;
+      const camY = Number.isFinite(this.cameraY) ? this.cameraY : C.BASE_HEIGHT * 0.5;
+      const screenX = (this.kosGirlX - camX) * effZoom + safeW * 0.5;
+      const screenY = (headY - camY) * effZoom + safeH * 0.5 - 6;
+      if (screenX < -120 || screenX > safeW + 120) {
+        el.hidden = true;
+        return;
+      }
+      const near = this.isNearKosGirl();
+      el.style.left = `${Math.round(screenX)}px`;
+      el.style.top = `${Math.round(screenY)}px`;
+      el.classList.toggle('is-near', near);
+      el.setAttribute('aria-disabled', near ? 'false' : 'true');
+      if (el.hidden) {
+        el.hidden = false;
+      }
+    }
+
+    startLorongOutroDialogue() {
+      if (
+        !this.inLorong ||
+        appState.lorongOutroDone ||
+        this.lorongOutroStarted ||
+        !PG.dialogue ||
+        !PG.dialogue.KOS_GIRL_DIALOGUE_LINES
+      ) {
+        return false;
+      }
+      this.lorongOutroPending = false;
+      this.lorongOutroStarted = true;
+      if (this.kosGirlTalkEl) this.kosGirlTalkEl.hidden = true;
+      this.stopPlayerMotionAndActions();
+      if (this.cancelKnightTeleportAim) this.cancelKnightTeleportAim();
+      if (this.stopHumanTeleportTutorial) this.stopHumanTeleportTutorial();
+      if (this.stopHumanMeleeTutorial) this.stopHumanMeleeTutorial();
+      this.hideKosGirlBubble();
+      if (this.kosGirlSprite && this.player) {
+        this.facing = this.kosGirlX < this.player.x ? -1 : 1;
+      }
+      if (appState.form !== 'knight' && appState.weapon === 'knife' && !this.humanTeleportWeaponActive) {
+        appState.weapon = 'unarmed';
+        this.humanKnifePhase = 'idle';
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+      }
+      PG.dialogue.open(PG.dialogue.KOS_GIRL_DIALOGUE_LINES, {
+        isKnight: appState.form === 'knight',
+        onComplete: () => {
+          appState.lorongOutroDone = true;
+          this.kosGirlState = 'standing';
+          this.kosGirlStandTimer = 0;
+          this.kosGirlWalkPos = 0;
+          this.kosGirlWalkFrame = 0;
+          this.kosGirlEscortVx = 0;
+          this.kosGirlEscortVy = 0;
+          this.kosGirlEscortMoving = false;
+          if (this.showNotice) {
+            this.showNotice('Keluar ke Perumahan [E]');
+          }
+          const stageEl = document.getElementById('game-stage');
+          if (stageEl && stageEl.focus) {
+            stageEl.focus({ preventScroll: true });
+          }
+        },
+      });
+      return true;
+    }
+
     exitLorongToKompleks() {
       if (!this.inLorong || this.isExitingLorong) return;
       this.isExitingLorong = true;
+      this.lorongOutroPending = false;
+      this.lorongOutroDelayTimer = 0;
+      if (this.kosGirlTalkEl) this.kosGirlTalkEl.hidden = true;
       if (this.lorongExitEl) this.lorongExitEl.hidden = true;
       this.hideKosGirlBubble();
       this.stopPlayerMotionAndActions();
@@ -8011,6 +9152,356 @@
       if (this.humanTeleportTutorialEl) {
         this.humanTeleportTutorialEl.hidden = true;
         this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+      }
+      if (this.humanMeleeTutorialActive && this.stopHumanMeleeTutorial) {
+        this.stopHumanMeleeTutorial();
+      }
+    }
+
+    onHumanTeleportDepleted() {
+      if (
+        !this.inLorong ||
+        appState.humanMeleeTutorialDone ||
+        this.humanMeleeTutorialActive ||
+        this.humanTeleportInfoPopupOpen ||
+        this.pendingHumanTeleportInfoPopup
+      ) {
+        return;
+      }
+      if (this.humanTeleportTutorialActive) {
+        this.humanTeleportTutorialActive = false;
+        this.humanTeleportTutorialStep = null;
+        this.humanTeleportTutorialTimer = 0;
+        this.lorongPreTutorialFreeze = false;
+        if (this.humanTutorialDimEl) {
+          this.humanTutorialDimEl.classList.remove('is-active');
+          this.humanTutorialDimEl.hidden = true;
+        }
+      }
+      if (this.humanTeleportTutorialEl) {
+        this.humanTeleportTutorialEl.hidden = true;
+      }
+      // Tunggu animasi teleport terakhir mendarat agar pop-up muncul rapi saat game freeze
+      if (this.isTeleporting) {
+        this.pendingHumanTeleportInfoPopup = true;
+      } else {
+        this.openHumanTeleportInfoPopup();
+      }
+    }
+
+    ensureHumanTeleportInfoPopupEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.humanTeleportInfoPopupEl && this.humanTeleportInfoPopupEl.parentNode === stageEl) {
+        return this.humanTeleportInfoPopupEl;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'teleport-info-popup';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.setAttribute('aria-labelledby', 'teleport-info-title');
+      wrap.hidden = true;
+      wrap.innerHTML = [
+        '<div class="teleport-info-popup__card">',
+        '  <div class="teleport-info-popup__header">',
+        '    <span class="teleport-info-popup__badge">INFO MEKANISME</span>',
+        '    <span class="teleport-info-popup__counter">1 / 4</span>',
+        '  </div>',
+        '  <div class="teleport-info-popup__slides">',
+        '    <div class="teleport-info-popup__slide is-active" data-slide="0">',
+        '      <div class="teleport-info-popup__icon is-gold" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">',
+        '          <path d="M19 5L9 15"/>',
+        '          <path d="M15 5h4v4"/>',
+        '          <path d="M5 19l4-4"/>',
+        '          <path d="M6 12l6 6"/>',
+        '          <path d="M11 4l1 2-2 1"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 id="teleport-info-title" class="teleport-info-popup__title is-gold">Charge Teleport (6/6)</h2>',
+        '      <p class="teleport-info-popup__desc">Klik kanan untuk melempar &amp; teleport. Charge hanya berkurang saat <b>berhasil teleport</b> — belati tetap bisa dilempar saat cooldown.</p>',
+        '    </div>',
+        '    <div class="teleport-info-popup__slide" data-slide="1" hidden>',
+        '      <div class="teleport-info-popup__icon is-red" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">',
+        '          <circle cx="12" cy="12" r="9" stroke="#ff6b81"/>',
+        '          <path d="M12 12V6" stroke="#fff1f2"/>',
+        '          <path d="M12 12l4 3" stroke="#7dd3fc"/>',
+        '          <path d="M12 3a9 9 0 0 1 9 9" stroke="#38bdf8" stroke-width="2.5"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 class="teleport-info-popup__title is-red">Cooldown Jam (15d &amp; 3d)</h2>',
+        '      <p class="teleport-info-popup__desc">Habis total (0/6) butuh <b>15 detik</b> (<span class="txt-red">merah</span>) untuk bar pertama. Berikutnya <b>3 detik/bar</b> (<span class="txt-blue">biru</span>) — <b>harus diam</b>, batal jika bergerak/menyerang.</p>',
+        '    </div>',
+        '    <div class="teleport-info-popup__slide" data-slide="2" hidden>',
+        '      <div class="teleport-info-popup__icon is-cyan" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">',
+        '          <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/>',
+        '          <path d="M8 8l8 8" stroke="#ff6b81"/>',
+        '          <path d="M16 8l-8 8" stroke="#ff6b81"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 class="teleport-info-popup__title is-cyan">Monster Kebal Tangan Kosong</h2>',
+        '      <p class="teleport-info-popup__desc">Pukulan manusia tidak mengurangi HP monster. Ganti ke <b>Belati</b> (<code>2</code> / <code>TAB</code>), lalu serang dengan <b><code>F</code> / Klik Kiri</b>.</p>',
+        '    </div>',
+        '    <div class="teleport-info-popup__slide" data-slide="3" hidden>',
+        '      <div class="teleport-info-popup__icon is-green" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">',
+        '          <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/>',
+        '          <path d="M8 12.5l3 3 5-6"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 class="teleport-info-popup__title is-green">Tangkis Serangan (Alt)</h2>',
+        '      <p class="teleport-info-popup__desc">Tahan <b><code>Alt</code></b> saat monster menyerang untuk menangkis &amp; mendorongnya mundur tanpa terkena damage.</p>',
+        '    </div>',
+        '  </div>',
+        '  <div class="teleport-info-popup__nav">',
+        '    <button type="button" class="teleport-info-popup__icon-btn is-prev" aria-label="Sebelumnya">',
+        '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg>',
+        '    </button>',
+        '    <div class="teleport-info-popup__dots" aria-hidden="true">',
+        '      <span class="teleport-info-popup__dot is-active"></span>',
+        '      <span class="teleport-info-popup__dot"></span>',
+        '      <span class="teleport-info-popup__dot"></span>',
+        '      <span class="teleport-info-popup__dot"></span>',
+        '    </div>',
+        '    <button type="button" class="teleport-info-popup__icon-btn is-next" aria-label="Berikutnya">',
+        '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M9 5l7 7-7 7"/></svg>',
+        '    </button>',
+        '    <button type="button" class="teleport-info-popup__icon-btn is-done" aria-label="Mengerti" hidden>',
+        '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M5 13l4 4L19 7"/></svg>',
+        '    </button>',
+        '  </div>',
+        '</div>',
+      ].join('');
+      const prevBtn = wrap.querySelector('.is-prev');
+      const nextBtn = wrap.querySelector('.is-next');
+      const doneBtn = wrap.querySelector('.is-done');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.stepHumanTeleportInfoPopup(-1);
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.stepHumanTeleportInfoPopup(1);
+        });
+      }
+      if (doneBtn) {
+        doneBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeHumanTeleportInfoPopup();
+        });
+      }
+      stageEl.appendChild(wrap);
+      this.humanTeleportInfoPopupEl = wrap;
+      return wrap;
+    }
+
+    renderHumanTeleportInfoSlide(index) {
+      const el = this.humanTeleportInfoPopupEl;
+      if (!el) return;
+      const total = 4;
+      const clamped = Math.max(0, Math.min(total - 1, index));
+      this.humanTeleportInfoSlide = clamped;
+      const slides = el.querySelectorAll('.teleport-info-popup__slide');
+      slides.forEach((s, i) => {
+        const active = i === clamped;
+        s.hidden = !active;
+        s.classList.toggle('is-active', active);
+      });
+      const dots = el.querySelectorAll('.teleport-info-popup__dot');
+      dots.forEach((d, i) => d.classList.toggle('is-active', i === clamped));
+      const counter = el.querySelector('.teleport-info-popup__counter');
+      if (counter) counter.textContent = `${clamped + 1} / ${total}`;
+      const prevBtn = el.querySelector('.is-prev');
+      const nextBtn = el.querySelector('.is-next');
+      const doneBtn = el.querySelector('.is-done');
+      if (prevBtn) prevBtn.disabled = clamped === 0;
+      const isLast = clamped === total - 1;
+      if (nextBtn) nextBtn.hidden = isLast;
+      if (doneBtn) doneBtn.hidden = !isLast;
+      const activeBtn = isLast ? doneBtn : nextBtn;
+      if (activeBtn && activeBtn.focus) activeBtn.focus({ preventScroll: true });
+    }
+
+    stepHumanTeleportInfoPopup(delta) {
+      if (!this.humanTeleportInfoPopupOpen) return;
+      const cur = this.humanTeleportInfoSlide || 0;
+      if (delta > 0 && cur >= 3) {
+        this.closeHumanTeleportInfoPopup();
+        return;
+      }
+      this.renderHumanTeleportInfoSlide(cur + delta);
+    }
+
+    isHumanTeleportInfoPopupOpen() {
+      return Boolean(this.humanTeleportInfoPopupOpen);
+    }
+
+    openHumanTeleportInfoPopup() {
+      if (appState.humanMeleeTutorialDone || !this.inLorong) return;
+      const el = this.ensureHumanTeleportInfoPopupEl();
+      if (!el) {
+        this.startHumanMeleeTutorial();
+        return;
+      }
+      this.pendingHumanTeleportInfoPopup = false;
+      this.humanTeleportInfoPopupOpen = true;
+      this.stopPlayerMotionAndActions();
+      if (this.cancelKnightTeleportAim) this.cancelKnightTeleportAim();
+      if (this.humanTeleportTutorialEl) {
+        this.humanTeleportTutorialEl.hidden = true;
+      }
+      el.hidden = false;
+      this.renderHumanTeleportInfoSlide(0);
+    }
+
+    closeHumanTeleportInfoPopup() {
+      if (!this.humanTeleportInfoPopupOpen) return;
+      this.humanTeleportInfoPopupOpen = false;
+      if (this.humanTeleportInfoPopupEl) {
+        this.humanTeleportInfoPopupEl.hidden = true;
+      }
+      const stageEl = document.getElementById('game-stage');
+      if (stageEl && stageEl.focus) {
+        stageEl.focus({ preventScroll: true });
+      }
+      if (this.inLorong && !appState.humanMeleeTutorialDone && !this.humanMeleeTutorialActive) {
+        this.startHumanMeleeTutorial();
+      }
+    }
+
+    startHumanMeleeTutorial() {
+      if (appState.humanMeleeTutorialDone) return;
+      this.humanMeleeTutorialActive = true;
+      const startStep = appState.form !== 'knight' && appState.weapon !== 'knife'
+        ? 'melee-switch'
+        : 'melee-attack';
+      this.humanMeleeTutorialStep = startStep;
+      this.humanMeleeTutorialTimer = 0;
+      this.renderHumanMeleeTutorial(startStep);
+    }
+
+    stopHumanMeleeTutorial() {
+      this.humanMeleeTutorialActive = false;
+      this.humanMeleeTutorialStep = null;
+      this.humanMeleeTutorialTimer = 0;
+      this.pendingHumanTeleportInfoPopup = false;
+      this.humanTeleportInfoPopupOpen = false;
+      if (this.humanTeleportInfoPopupEl) {
+        this.humanTeleportInfoPopupEl.hidden = true;
+      }
+      if (!this.humanTeleportTutorialActive && this.humanTeleportTutorialEl) {
+        this.humanTeleportTutorialEl.hidden = true;
+        this.humanTeleportTutorialEl.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+      }
+    }
+
+    renderHumanMeleeTutorial(step, overrideDesc = '') {
+      const el = this.ensureHumanTeleportTutorialEl();
+      if (!el) return;
+      const keyEl = el.querySelector('.teleport-tutorial__key');
+      const tagEl = el.querySelector('.teleport-tutorial__tag');
+      const descEl = el.querySelector('.teleport-tutorial__desc');
+      el.classList.remove('is-equip', 'is-boost', 'is-attack', 'is-urgent', 'is-done', 'is-fading');
+      if (step === 'melee-switch') {
+        el.classList.add('is-equip');
+        if (keyEl) keyEl.textContent = '1 / 2 / TAB';
+        if (tagEl) tagEl.textContent = '1/3 GANTI SENJATA';
+        if (descEl) {
+          descEl.textContent =
+            overrideDesc || 'Teleport habis! Pilih Belati [2] untuk menyerang';
+        }
+      } else if (step === 'melee-attack') {
+        el.classList.add('is-attack');
+        if (keyEl) keyEl.textContent = 'F / KLIK KIRI';
+        if (tagEl) tagEl.textContent = '2/3 SERANG BELATI';
+        if (descEl) {
+          descEl.textContent =
+            overrideDesc || 'Serang monster dengan Belati! (Ganti senjata: 1/2/TAB)';
+        }
+      } else if (step === 'melee-done') {
+        el.classList.add('is-done');
+        if (keyEl) keyEl.textContent = 'BERHASIL!';
+        if (tagEl) tagEl.textContent = '3/3 SELESAI';
+        if (descEl) {
+          descEl.textContent =
+            overrideDesc || 'Pukulan biasa tak mempan — pakai Belati saat Teleport habis!';
+        }
+      }
+      el.hidden = false;
+    }
+
+    onLorongPunchBlocked() {
+      if (!this.humanMeleeTutorialActive || this.humanMeleeTutorialStep === 'melee-done') {
+        return;
+      }
+      this.humanMeleeTutorialStep = 'melee-switch';
+      this.renderHumanMeleeTutorial(
+        'melee-switch',
+        'Pukulan manusia tak mempan! Tekan 2 / TAB ke Belati',
+      );
+    }
+
+    onLorongDaggerHit() {
+      if (!this.humanMeleeTutorialActive || this.humanMeleeTutorialStep === 'melee-done') {
+        return;
+      }
+      appState.humanMeleeTutorialDone = true;
+      this.humanMeleeTutorialStep = 'melee-done';
+      this.humanMeleeTutorialTimer = 3.0;
+      this.renderHumanMeleeTutorial('melee-done');
+    }
+
+    updateHumanMeleeTutorial(dt) {
+      if (!this.humanMeleeTutorialActive) return;
+      const el = this.humanTeleportTutorialEl;
+      if (this.humanMeleeTutorialStep === 'melee-done') {
+        this.humanMeleeTutorialTimer -= dt;
+        if (el && this.humanMeleeTutorialTimer <= 0.35) {
+          el.classList.add('is-fading');
+        }
+        if (this.humanMeleeTutorialTimer <= 0) {
+          this.stopHumanMeleeTutorial();
+        }
+        return;
+      }
+      const locked =
+        !this.isPlaying ||
+        this.isPaused ||
+        this.isPlayerDying ||
+        this.isExitingLorong ||
+        !this.inLorong ||
+        (this.isPlayerControlLocked && this.isPlayerControlLocked());
+      if (locked) {
+        if (el) el.hidden = true;
+        return;
+      }
+      if (
+        this.humanMeleeTutorialStep === 'melee-switch' &&
+        (appState.weapon === 'knife' || appState.form === 'knight')
+      ) {
+        this.humanMeleeTutorialStep = 'melee-attack';
+        this.renderHumanMeleeTutorial('melee-attack');
+        return;
+      }
+      if (
+        this.humanMeleeTutorialStep === 'melee-attack' &&
+        appState.form !== 'knight' &&
+        appState.weapon === 'unarmed'
+      ) {
+        this.humanMeleeTutorialStep = 'melee-switch';
+        this.renderHumanMeleeTutorial('melee-switch');
+        return;
+      }
+      if (el && el.hidden) {
+        this.renderHumanMeleeTutorial(this.humanMeleeTutorialStep);
       }
     }
 
@@ -11475,6 +12966,9 @@
 
       this.fireCooldown = Math.max(0, this.fireCooldown - dt);
       this.teleportCooldown = Math.max(0, this.teleportCooldown - dt);
+      if (this.updateHumanTeleportCharges) {
+        this.updateHumanTeleportCharges(dt);
+      }
       this.dashCooldown = Math.max(0, this.dashCooldown - dt);
       if (this.isHumanThrowing) {
         const throwDur = this.humanThrowDuration || 0.338;
@@ -11682,7 +13176,6 @@
         this.transformTimer <= 0 &&
         ((!tutFreeze &&
           (appState.keyShoot ||
-            this.keys.space.isDown ||
             this.keys.shootJ.isDown ||
             this.keys.shootF.isDown ||
             this.keys.shootZ.isDown ||
@@ -11755,7 +13248,32 @@
         vx = 0;
         vy = 0;
       } else {
-        if (Math.abs(targetVx - vx) <= rate) {
+        if (this.humanJumpActive && this.playerJumpZ > 0.5 && appState.form !== 'knight') {
+          if (moveX !== 0) {
+            const steerDir = moveX < 0 ? -1 : 1;
+            const airSpeed = Math.max(isRunning ? 175 : 132, this.humanJumpTakeoffSpeed || 0);
+            this.humanJumpDir = steerDir;
+            this.humanJumpTakeoffSpeed = airSpeed;
+            const airTargetVx = steerDir * airSpeed;
+            const airAccel = 1650 * dt;
+            if (Math.abs(airTargetVx - vx) <= airAccel) {
+              vx = airTargetVx;
+            } else {
+              vx += Math.sign(airTargetVx - vx) * airAccel;
+            }
+          } else if (this.humanJumpDir !== 0) {
+            const airDrag = 240 * dt;
+            if (Math.abs(vx) <= airDrag) {
+              vx = 0;
+            } else {
+              vx -= Math.sign(vx) * airDrag;
+            }
+          } else if (Math.abs(targetVx - vx) <= rate) {
+            vx = targetVx;
+          } else {
+            vx += Math.sign(targetVx - vx) * rate;
+          }
+        } else if (Math.abs(targetVx - vx) <= rate) {
           vx = targetVx;
         } else {
           vx += Math.sign(targetVx - vx) * rate;
@@ -12019,7 +13537,10 @@
         !tutFreeze &&
           !this.isBlocking &&
           !this.isDashing &&
-          (appState.keyJump || (this.keys.jumpK && this.keys.jumpK.isDown) || appState.touchJump),
+          (appState.keyJump ||
+            (this.keys.space && this.keys.space.isDown) ||
+            (this.keys.jumpK && this.keys.jumpK.isDown) ||
+            appState.touchJump),
       );
       const jumpJustPressed = jumpDown && !this.prevJumpDown;
       this.prevJumpDown = jumpDown;
@@ -12034,12 +13555,51 @@
         this.playerJumpVz = -C.JUMP_VELOCITY;
         this.jumpBufferTimer = 0;
         this.coyoteTimer = 0;
+        const jumpDir = leftHeld && !rightHeld ? -1 : rightHeld && !leftHeld ? 1 : 0;
+        if (appState.form !== 'knight') {
+          this.humanJumpActive = true;
+          this.humanJumpElapsed = 0;
+          this.humanJumpDir = jumpDir;
+          this.humanJumpTakeoffSpeed = jumpDir !== 0 ? (isRunning ? 175 : 132) : 0;
+          this.humanJumpLandingTimer = 0;
+          this.humanJumpLandingElapsed = 0;
+          this.humanFallActive = false;
+          this.humanFallLandingTimer = 0;
+          this.humanFallLandingElapsed = 0;
+          this.humanFallPeakZ = 0;
+          if (jumpDir !== 0) {
+            this.facing = jumpDir;
+            this.player.setVelocityX(jumpDir * this.humanJumpTakeoffSpeed);
+          }
+        }
         PG.audio.playSfx('jump');
       } else if (!jumpDown && this.playerJumpVz > 105) {
         // Lompat pendek jika tombol dilepas cepat
         this.playerJumpVz *= 0.65;
       }
 
+      if (this.humanJumpLandingTimer > 0) {
+        this.humanJumpLandingElapsed = (this.humanJumpLandingElapsed || 0) + dt;
+        this.humanJumpLandingTimer = Math.max(0, this.humanJumpLandingTimer - dt);
+        if (
+          appState.form === 'knight' ||
+          this.isDashing ||
+          this.isBlocking ||
+          this.isDrinking ||
+          this.isHumanPickingUp ||
+          this.isHumanThrowing ||
+          (this.humanJumpLandingElapsed >= 0.1 &&
+            (this.isMoveInputHeld || this.isPunching || this.shootAnimTimer > 0))
+        ) {
+          this.humanJumpLandingTimer = 0;
+          this.humanJumpLandingElapsed = 0;
+        }
+      }
+      if (this.humanJumpActive && (appState.form === 'knight' || this.isDashing || this.isBlocking)) {
+        this.humanJumpActive = false;
+        this.humanJumpDir = 0;
+        this.humanJumpTakeoffSpeed = 0;
+      }
       if (this.humanFallLandingTimer > 0) {
         this.humanFallLandingElapsed = (this.humanFallLandingElapsed || 0) + dt;
         this.humanFallLandingTimer = Math.max(0, this.humanFallLandingTimer - dt);
@@ -12068,9 +13628,16 @@
         }
         this.playerJumpVz -= jumpGrav * dt;
         this.playerJumpZ += this.playerJumpVz * dt;
+        if (this.humanJumpActive) {
+          this.humanJumpElapsed = (this.humanJumpElapsed || 0) + dt;
+        }
         if (this.playerJumpZ > 0.5) {
           this.humanFallPeakZ = Math.max(this.humanFallPeakZ || 0, this.playerJumpZ);
-          if (appState.form !== 'knight' && (this.playerJumpVz < 0 || this.humanFallActive)) {
+          if (
+            appState.form !== 'knight' &&
+            !this.humanJumpActive &&
+            (this.playerJumpVz < 0 || this.humanFallActive)
+          ) {
             this.humanFallActive = true;
             this.humanFallLandingTimer = 0;
             this.humanFallLandingElapsed = 0;
@@ -12080,7 +13647,18 @@
           this.playerJumpZ = 0;
           this.playerJumpVz = 0;
           this.humanTeleportHangTimer = 0;
-          if (appState.form !== 'knight' && this.humanFallActive && (this.humanFallPeakZ || 0) >= 24) {
+          if (appState.form !== 'knight' && this.humanJumpActive) {
+            this.humanJumpLandingDuration = 0.24;
+            this.humanJumpLandingTimer = this.humanJumpLandingDuration;
+            this.humanJumpLandingElapsed = 0;
+            this.humanJumpActive = false;
+            this.humanJumpDir = 0;
+            this.humanJumpTakeoffSpeed = 0;
+          } else if (
+            appState.form !== 'knight' &&
+            this.humanFallActive &&
+            (this.humanFallPeakZ || 0) >= 24
+          ) {
             this.humanFallLandingDuration = 0.42;
             this.humanFallLandingTimer = this.humanFallLandingDuration;
             this.humanFallLandingElapsed = 0;
@@ -12088,6 +13666,13 @@
           this.humanFallActive = false;
           this.humanFallPeakZ = 0;
         }
+      } else if (this.humanJumpActive && this.playerJumpZ <= 0.5) {
+        this.humanJumpActive = false;
+        this.humanJumpDir = 0;
+        this.humanJumpTakeoffSpeed = 0;
+        this.humanJumpLandingDuration = 0.24;
+        this.humanJumpLandingTimer = this.humanJumpLandingDuration;
+        this.humanJumpLandingElapsed = 0;
       } else if (this.humanFallActive && this.playerJumpZ <= 0.5) {
         this.humanTeleportHangTimer = 0;
         if (appState.form !== 'knight' && (this.humanFallPeakZ || 0) >= 24) {
@@ -12105,7 +13690,7 @@
       // Menembak / menyerang
       const freshShootTap = shootHeld && !this.prevShootHeld;
       this.prevShootHeld = shootHeld;
-      if (this.inBedroom || this.inKompleks || this.inLorong) {
+      if (this.inBedroom || this.inKompleks) {
         this.knightPunchBuffered = false;
       } else if (this.isDashing) {
         this.knightPunchBuffered = false;
@@ -12211,7 +13796,22 @@
       if (this.teleportLockedNoticeTimer > 0) {
         this.teleportLockedNoticeTimer = Math.max(0, this.teleportLockedNoticeTimer - rawDt);
       }
+      if (this.lorongPunchWarnTimer > 0) {
+        this.lorongPunchWarnTimer = Math.max(0, this.lorongPunchWarnTimer - rawDt);
+      }
+      if (this.pendingHumanTeleportInfoPopup && !this.isTeleporting) {
+        this.openHumanTeleportInfoPopup();
+      }
+      if (this.lorongOutroPending && !appState.lorongOutroDone && !this.isPlayerDying && !this.isExitingLorong) {
+        this.syncKosGirlTalkIndicator();
+      } else if (this.kosGirlTalkEl && !this.kosGirlTalkEl.hidden) {
+        this.kosGirlTalkEl.hidden = true;
+      }
+      if (this.syncLorongDoorLockSfx) {
+        this.syncLorongDoorLockSfx(rawDt);
+      }
       this.updateHumanTeleportTutorial(rawDt);
+      this.updateHumanMeleeTutorial(rawDt);
       this.syncHumanTutorialDim();
       if (this.isPistolAiming) {
         this.updatePistolAim(timeSec);

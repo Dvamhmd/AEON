@@ -28,6 +28,9 @@
   const KNIGHT_MIN_TRANSFORM_HP = 100;
   const KNIGHT_TRANSFORM_MAX_HUMAN_HP = 30;
   const KNIGHT_TELEPORT_COOLDOWN = 0.35;
+  const HUMAN_TELEPORT_MAX_CHARGES = 6;
+  const HUMAN_TELEPORT_CHARGE_COOLDOWN = 3.0;
+  const HUMAN_TELEPORT_EMPTY_COOLDOWN = 15.0;
   const DASH_DOUBLE_TAP_MS = 260;
   const DASH_DURATION = 0.34;
   const DASH_SPEED = 245;
@@ -120,7 +123,14 @@
   const LORONG_GIRL_START_X = 408;
   const LORONG_GIRL_TARGET_X = 207;
   const LORONG_GIRL_Y = 200;
+  const LORONG_DOOR_LEFT = 194.7;
+  const LORONG_DOOR_RIGHT = 218.3;
+  const LORONG_DOOR_TOP = 128.3;
+  const LORONG_DOOR_BOTTOM = 178.7;
+  const LORONG_DOOR_CENTER_X = 206.5;
+  const LORONG_DOOR_STOP_Y = 181.5;
   const LORONG_GIRL_SPEED = 11.5;
+  const LORONG_GIRL_TALK_DISTANCE = Math.round(PIXELS_PER_METER * 1.75); // ~1.75 meter (42px)
   const LORONG_GIRL_SCARE_DX = 34;
   const LORONG_GIRL_SCARE_DY = 14;
   const LORONG_MONSTER_START_X = 188;
@@ -137,7 +147,7 @@
   const LORONG_MONSTER_WALK_FPS = 10;
   const LORONG_MONSTER_ATTACK_FPS = 11.5;
   const LORONG_MONSTER_ATTACK_DAMAGE = 12;
-  const LORONG_MONSTER_MAX_HP = 45;
+  const LORONG_MONSTER_MAX_HP = 135; // 3x HP semula (45 * 3)
   const KOMPLEKS_VENDOR_X = 646;
   const KOMPLEKS_VENDOR_Y = 201;
   const KOMPLEKS_VENDOR_TALK_MAX_DX = 34;
@@ -197,6 +207,9 @@
     KNIGHT_MIN_TRANSFORM_HP,
     KNIGHT_TRANSFORM_MAX_HUMAN_HP,
     KNIGHT_TELEPORT_COOLDOWN,
+    HUMAN_TELEPORT_MAX_CHARGES,
+    HUMAN_TELEPORT_CHARGE_COOLDOWN,
+    HUMAN_TELEPORT_EMPTY_COOLDOWN,
     DASH_DOUBLE_TAP_MS,
     DASH_DURATION,
     DASH_SPEED,
@@ -285,7 +298,14 @@
     LORONG_GIRL_START_X,
     LORONG_GIRL_TARGET_X,
     LORONG_GIRL_Y,
+    LORONG_DOOR_LEFT,
+    LORONG_DOOR_RIGHT,
+    LORONG_DOOR_TOP,
+    LORONG_DOOR_BOTTOM,
+    LORONG_DOOR_CENTER_X,
+    LORONG_DOOR_STOP_Y,
     LORONG_GIRL_SPEED,
+    LORONG_GIRL_TALK_DISTANCE,
     LORONG_GIRL_SCARE_DX,
     LORONG_GIRL_SCARE_DY,
     LORONG_MONSTER_START_X,
@@ -334,6 +354,8 @@
   const weaponEl = document.getElementById('weapon-value');
   const weaponIndicatorEl = document.getElementById('weapon-indicator');
   const weaponIconEl = document.getElementById('weapon-icon');
+  const weaponCdOverlayEl = document.getElementById('weapon-cd-overlay');
+  const weaponCdFillEl = document.getElementById('weapon-cd-fill');
   const weaponAmmoEl = document.getElementById('weapon-ammo');
   const weaponIndicatorNumEl = document.getElementById('weapon-indicator-num');
   const hpEl = document.getElementById('hp-value');
@@ -398,6 +420,8 @@
     weaponEl,
     weaponIndicatorEl,
     weaponIconEl,
+    weaponCdOverlayEl,
+    weaponCdFillEl,
     weaponAmmoEl,
     weaponIndicatorNumEl,
     hpEl,
@@ -478,6 +502,8 @@
     ammo: PISTOL_MAX_AMMO,
     humanTeleportUnlocked: false,
     humanTeleportTutorialDone: false,
+    humanMeleeTutorialDone: false,
+    lorongOutroDone: false,
     soundEnabled: true,
     devMode: savedDevMode,
     masterControl: savedDevMode,

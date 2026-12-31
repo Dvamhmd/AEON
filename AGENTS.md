@@ -170,6 +170,38 @@ Use this exact mapping whenever referencing areas/scenes in prompts or edits (do
 
 - **Intro komik awal (`playKosanCutscene`)** adalah cutscene teks + komik dari Main Menu sebelum masuk ke **Rumah (`inBedroom`)** — berbeda dari transisi fade masuk ke **Kos Kosan (`inLorong`)**.
 
+## 16. Tutorial Prompt Trigger (`--tutorial`)
+- When the user prompt includes `--tutorial`, implement the tutorial prompt by reusing the exact existing `.teleport-tutorial` + `.teleport-tutorial-dim` template in `src/scene/main-scene.js` and `style.css` — do NOT create duplicate custom modal/banner styles:
+- **Card markup (DOM inside `#game-stage`, created via `ensureHumanTeleportTutorialEl()`)**:
+  ```html
+  <div class="teleport-tutorial" role="status" aria-live="polite" hidden>
+    <svg class="teleport-tutorial__mouse" viewBox="0 0 24 30" aria-hidden="true">
+      <rect x="2" y="2" width="20" height="26" rx="10" fill="#111827" stroke="#e2e8f0" stroke-width="2"/>
+      <line x1="12" y1="2" x2="12" y2="14" stroke="#e2e8f0" stroke-width="1.5"/>
+      <line x1="2" y1="14" x2="22" y2="14" stroke="#e2e8f0" stroke-width="1.5"/>
+      <path class="teleport-tutorial__lmb" d="M11.25 3 H11 C6.4 3 3 6.3 3 10.8 V13.25 H11.25 Z"/>
+      <path class="teleport-tutorial__rmb" d="M12.75 3 H13 C17.6 3 21 6.3 21 10.8 V13.25 H12.75 Z"/>
+    </svg>
+    <div class="teleport-tutorial__body">
+      <div class="teleport-tutorial__step"><span class="teleport-tutorial__key"></span><span class="teleport-tutorial__tag"></span></div>
+      <div class="teleport-tutorial__desc"></div>
+    </div>
+  </div>
+  ```
+- **State modifier classes (`style.css`)**:
+  - Default (RMB prompt): highlights `.teleport-tutorial__rmb` in yellow (`#facc15`).
+  - `.is-equip`: keyboard/weapon-switch step (dims mouse icon to `opacity: 0.4`).
+  - `.is-boost`: modifier/hold key step (dims mouse icon to `opacity: 0.4`).
+  - `.is-attack`: LMB/attack prompt (highlights `.teleport-tutorial__lmb` in pulsing yellow).
+  - `.is-urgent`: red pulsing urgent action prompt (`#ff4d6d`, `teleportTutUrgent`).
+  - `.is-done`: green completion state (`#4ade80`, hold `~2.6s–3.0s`, then add `.is-fading` in the final `0.35s` before hiding).
+- **Behavior & lifecycle (`src/scene/main-scene.js`)**:
+  - Use `Pixelify Sans`-consistent crisp pixel bevel card (never rounded glass pills).
+  - Track `<name>TutorialActive`, `<name>TutorialStep`, `<name>TutorialTimer`, and persist completion flag in `PG.state` (`appState.<name>TutorialDone`).
+  - Only use `.teleport-tutorial-dim` spotlight + `isHumanTutorialFreezeActive()` when the step explicitly requires freezing gameplay; keep live combat tutorials non-blocking so the player can move/attack/switch weapons freely.
+  - Hide the card when locked (pause, cutscene, dialogue, player death, leaving the area) and clean up in reset/exit handlers.
+  - Always reuse `ensureHumanTeleportTutorialEl()` so only one tutorial card can ever appear at a time.
+
 
 
 

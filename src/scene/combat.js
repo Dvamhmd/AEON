@@ -662,6 +662,14 @@
 
     tryAttack() {
       if (this.transformTimer > 0 || this.isBlocking || this.isHumanPickingUp) return;
+      if (
+        (this.humanTeleportEmptyCooldown || 0) <= 0 &&
+        Number.isFinite(this.humanTeleportCharges) &&
+        this.humanTeleportCharges < (C.HUMAN_TELEPORT_MAX_CHARGES || 6)
+      ) {
+        this.humanTeleportChargeTimer = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3.0;
+        this.humanTeleportChargeWaiting = true;
+      }
       if (this.onHumanTeleportTutorialEvent) {
         this.onHumanTeleportTutorialEvent('attacked');
       }
@@ -718,7 +726,7 @@
 
       // Efek pukulan sederhana di titik benturan
       this.spawnPunchImpact(hitX, hitY, this.facing);
-      this.checkMeleeHitMonster(44, C.DAMAGE_TABLE.normal.unarmed, false);
+      this.checkMeleeHitMonster(44, C.DAMAGE_TABLE.normal.unarmed, false, true);
 
       PG.audio.playSfx('punch');
     },
@@ -1307,12 +1315,22 @@
       } else {
         this.humanPickupAlign = null;
       }
-      if (this.player) this.player.setVelocity(0, 0);
+      if (this.player) {
+        this.player.setVelocity(0, 0);
+        const depthOffset = (this.playerGroundY - C.ROAD_MIN_Y) * 0.01;
+        this.humanPickupSprite.setPosition(this.player.x, this.player.y);
+        this.humanPickupSprite.setDepth(4 + depthOffset);
+        this.humanPickupSprite.setScale((PG.sprites && PG.sprites.HUMAN_BASE_SCALE) || 0.4);
+      }
       this.playerVy = 0;
       this.humanPickupSprite.setFlipX(this.facing === 1);
-      this.humanPickupSprite.setVisible(true);
       this.humanPickupSprite.setFrame(0);
       this.humanPickupSprite.play('human-pickup', true);
+      if (this.syncActiveFormSprite) {
+        this.syncActiveFormSprite(this.time.now / 1000, this.playerJumpZ <= 0.5, 0, false);
+      } else {
+        this.humanPickupSprite.setVisible(true);
+      }
       appState.actionLabel = 'AMBIL';
       if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
       return true;
@@ -1343,6 +1361,9 @@
       const startX = origin.x + ux * 4;
       const startY = Math.min(origin.y + uy * 4, startGroundY - 2);
       const heightOffset = Math.max(0, startGroundY - startY);
+      const targetDist = Math.max(4, Math.hypot(clamped.x - startX, clamped.y - startY));
+      const distNorm = Phaser.Math.Clamp((targetDist - 24) / 240, 0, 1);
+      const throwSpeed = Math.round(Phaser.Math.Linear(155, 430, distNorm));
       const minRoadY = this.getWalkMinY ? this.getWalkMinY() : C.ROAD_MIN_Y;
       const targetGroundY =
         clamped.y > startGroundY
@@ -1356,6 +1377,8 @@
       this.humanTeleportWeapon = {
         x: startX,
         y: startY,
+        targetX: clamped.x,
+        targetY: clamped.y,
         groundY: startGroundY,
         startGroundY,
         targetGroundY,
@@ -1370,8 +1393,10 @@
         dropAge: 0,
         throwDir,
         ang: Math.atan2(uy, ux),
-        speed: 380,
-        maxDist: 420,
+        speed: throwSpeed,
+        distNorm,
+        targetDist,
+        maxDist: targetDist,
         distTraveled: 0,
         heightOffset,
         sparkAcc: 0,
@@ -1474,6 +1499,17 @@
       ) {
         return false;
       }
+      if ((this.humanTeleportEmptyCooldown || 0) > 0) {
+        if ((this.teleportLockedNoticeTimer || 0) <= 0) {
+          this.teleportLockedNoticeTimer = 1.0;
+          if (this.showNotice) {
+            this.showNotice(
+              `Teleport cooldown (${Math.ceil(this.humanTeleportEmptyCooldown)}d)`,
+            );
+          }
+        }
+        return false;
+      }
       const w = this.humanTeleportWeapon;
       const tx = w.x;
       const ty = w.groundY;
@@ -1520,22 +1556,62 @@
       const camCenterX = Number.isFinite(this.cameraX) ? this.cameraX : this.worldWidth / 2;
       const viewLeft = camCenterX - this.worldWidth / 2;
       const viewRight = camCenterX + this.worldWidth / 2;
-      const edgeMargin = 14;
-      const dropEdgeDist = 64;
+      const edgeMargin = 10;
       if (!w.phase) w.phase = 'flying';
+      if (w.edgeBounceCd > 0) w.edgeBounceCd = Math.max(0, w.edgeBounceCd - dt);
 
       const boostHeld = Boolean(appState.keyRun || appState.touchRun);
       const boostTarget = boostHeld && w.phase === 'flying' ? 1 : 0;
       const prevBoost = w.boostBlend || 0;
       w.boostBlend = prevBoost + (boostTarget - prevBoost) * Math.min(1, dt * (boostHeld ? 12 : 10));
 
+      const triggerEdgeBounce = (axis, bounceY) => {
+        if ((w.edgeBounceCd || 0) > 0) return;
+        w.edgeBounceCd = 0.08;
+        const wasFlying = w.phase === 'flying';
+        const curFlightSpeed = w.speed * (1 + w.boostBlend * 1.25);
+        const bx = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
+        const by = Math.max(10, Math.min(w.groundY, bounceY));
+        this.spawnTeleportSparks(bx, by, 14);
+        PG.audio.playSfx('switch-knife');
+        if (axis === 'x') {
+          const hitSpeed = wasFlying
+            ? curFlightSpeed * Math.max(0.4, Math.abs(w.ux))
+            : Math.abs(w.vx);
+          const dirSign = w.x <= viewLeft + edgeMargin ? 1 : -1;
+          w.x =
+            w.x <= viewLeft + edgeMargin
+              ? viewLeft + edgeMargin + 1
+              : viewRight - edgeMargin - 1;
+          w.phase = 'falling';
+          w.bounced = false;
+          w.vx = dirSign * Math.max(58, Math.min(220, hitSpeed * 0.48));
+          w.vy = 0;
+          w.vz = Math.max(46, Math.min(108, hitSpeed * 0.24));
+          w.ux = dirSign;
+          w.throwDir = dirSign;
+          w.ang = Math.atan2(-w.vz, w.vx);
+        } else {
+          const baseSpeed = wasFlying ? curFlightSpeed : Math.hypot(w.vx, w.vz);
+          w.y = 14;
+          w.heightOffset = Math.max(0, w.groundY - w.y);
+          w.phase = 'falling';
+          w.bounced = false;
+          w.vx = (w.ux || w.throwDir || 1) * Math.max(42, Math.min(185, baseSpeed * 0.46));
+          w.vy = 0;
+          w.vz = -Math.max(30, Math.min(82, baseSpeed * 0.2));
+          w.ang = Math.atan2(-w.vz, w.vx);
+        }
+      };
+
       const beginFall = () => {
         if (w.phase !== 'flying') return;
-        const curSpeed = w.speed * (1 + w.boostBlend * 1.15);
+        const curSpeed = w.speed * (1 + w.boostBlend * 1.25);
         w.phase = 'falling';
-        w.vx = w.ux * Math.min(curSpeed, 140);
-        w.vy = w.uy * Math.min(curSpeed, 70);
-        w.vz = 18;
+        // Pertahankan momentum terbang agar kurva jatuh melengkung natural (tidak tiba-tiba menukik)
+        w.vx = w.ux * curSpeed * 0.88;
+        w.vy = w.uy * Math.min(curSpeed * 0.25, 45);
+        w.vz = Math.max(-24, -w.uy * curSpeed * 0.55) + 12;
         w.bounced = false;
       };
 
@@ -1548,56 +1624,60 @@
             w.distTraveled >= 65,
         );
         if (!holdForBoostTutorial) {
-          const speedMult = 1 + w.boostBlend * 1.15;
-          const step = w.speed * speedMult * dt;
-          w.x += w.ux * step;
+          const speedMult = 1 + w.boostBlend * 1.25;
+          const targetDist = Number.isFinite(w.targetDist) ? w.targetDist : Infinity;
+          const rawStep = w.speed * speedMult * dt;
+          const step = boostHeld
+            ? rawStep
+            : Math.min(rawStep, Math.max(0, targetDist - w.distTraveled));
+          const effUy = w.uy > 0 ? w.uy * (1 - w.boostBlend * 0.92) : w.uy;
+          const effNorm = Math.hypot(w.ux, effUy) || 1;
+          const moveUx = w.ux / effNorm;
+          const moveUy = effUy / effNorm;
+          w.x += moveUx * step;
           if (!Number.isFinite(w.y)) w.y = w.groundY - (w.heightOffset || 0);
-          w.y += w.uy * step;
+          w.y += moveUy * step;
           w.distTraveled += step;
-          w.ang = Math.atan2(w.uy, w.ux);
+          w.ang = Math.atan2(moveUy, moveUx);
 
-          if (Number.isFinite(w.distToRoad) && w.uy > 0.01) {
+          if (Number.isFinite(w.distToRoad) && moveUy > 0.01) {
             const roadProg = Phaser.Math.Clamp(w.distTraveled / Math.max(1, w.distToRoad), 0, 1);
             const baseG = Number.isFinite(w.startGroundY) ? w.startGroundY : w.groundY;
             const targetG = Number.isFinite(w.targetGroundY) ? w.targetGroundY : baseG;
             w.groundY = Phaser.Math.Clamp(baseG + (targetG - baseG) * roadProg, minRoadY, C.ROAD_MAX_Y);
           }
 
-          w.heightOffset = w.groundY - w.y;
+          w.heightOffset = Math.max(0, w.groundY - w.y);
 
-          // Sentuh permukaan jalan -> memantul kecil lalu jatuh rebah di jalan
-          if (w.uy > 0.01 && w.heightOffset <= 0) {
+          const hitLeftEdge = w.ux < -0.05 && w.x <= viewLeft + edgeMargin;
+          const hitRightEdge = w.ux > 0.05 && w.x >= viewRight - edgeMargin;
+          const hitTopEdge = moveUy < -0.05 && w.y <= 14;
+
+          if (hitLeftEdge || hitRightEdge) {
+            triggerEdgeBounce('x', w.y);
+          } else if (hitTopEdge) {
+            triggerEdgeBounce('y', 14);
+          } else if (moveUy > 0.01 && w.groundY - w.y <= 0) {
+            // Sentuh permukaan jalan -> memantul kecil lalu jatuh rebah di jalan
             w.y = w.groundY;
             w.heightOffset = 0;
             w.phase = 'falling';
             w.bounced = true;
-            w.vx = w.ux * Math.min(w.speed * 0.35, 95);
+            const distNorm = Number.isFinite(w.distNorm) ? w.distNorm : 0.6;
+            w.vx = w.ux * Math.min(w.speed * 0.45, Phaser.Math.Linear(24, 130, distNorm));
             w.vy = 0;
-            w.vz = Math.min(72, Math.max(26, w.uy * 145));
+            w.vz = Math.min(72, Math.max(22, moveUy * Phaser.Math.Linear(75, 145, distNorm)));
             this.spawnTeleportSparks(w.x, w.groundY, 5);
-          } else {
-            const distToEdge =
-              w.ux > 0.05
-                ? viewRight - w.x
-                : w.ux < -0.05
-                  ? w.x - viewLeft
-                  : Infinity;
-            const hitTopEdge = w.uy < -0.05 && w.y <= 14;
-            if (w.phase === 'flying' && (distToEdge <= dropEdgeDist || hitTopEdge)) {
-              if (hitTopEdge) {
-                w.y = 14;
-                w.heightOffset = Math.max(0, w.groundY - w.y);
-              }
-              beginFall();
-            }
+          } else if (!boostHeld && w.distTraveled >= targetDist - 0.5) {
+            // Saat tidak menahan Shift, lepas ke lintasan parabola mulus dari jarak crosshair
+            beginFall();
           }
-          w.x = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
         }
       } else if (w.phase === 'falling') {
-        const gravity = 260;
+        const gravity = 165;
         w.vz -= gravity * dt;
         w.heightOffset += w.vz * dt;
-        const drag = Math.pow(0.25, dt);
+        const drag = Math.pow(0.58, dt);
         w.vx *= drag;
         w.vy *= drag;
         w.x += w.vx * dt;
@@ -1607,9 +1687,13 @@
           w.groundY = w.groundY < minRoadY ? minRoadY : C.ROAD_MAX_Y;
           w.vy = 0;
         }
-        if (w.x < viewLeft + edgeMargin || w.x > viewRight - edgeMargin) {
-          w.x = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
-          w.vx = 0;
+        if (w.x <= viewLeft + edgeMargin || w.x >= viewRight - edgeMargin) {
+          if (Math.abs(w.vx) > 22) {
+            triggerEdgeBounce('x', w.groundY - Math.max(0, w.heightOffset));
+          } else {
+            w.x = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
+            w.vx = 0;
+          }
         }
 
         const dir = w.throwDir || (w.ux < -0.05 ? -1 : 1);
@@ -1620,14 +1704,14 @@
               ? Math.PI - 0.55
               : 0.55;
         const angDiff = Math.atan2(Math.sin(targetAng - w.ang), Math.cos(targetAng - w.ang));
-        w.ang += angDiff * Math.min(1, dt * 10);
+        w.ang += angDiff * Math.min(1, dt * 7.5);
 
         if (w.heightOffset <= 0) {
           w.heightOffset = 0;
           if (!w.bounced && Math.abs(w.vz) > 55) {
             w.bounced = true;
-            w.vz = Math.abs(w.vz) * 0.24;
-            w.vx *= 0.45;
+            w.vz = Math.abs(w.vz) * 0.28;
+            w.vx *= 0.58;
             w.vy *= 0.45;
             this.spawnTeleportSparks(w.x, w.groundY, 4);
           } else {
@@ -1667,7 +1751,9 @@
       // Belati yang mengenai musuh memberi damage saat masih di udara (1x per musuh per lemparan)
       if (!isDropped && (w.phase === 'flying' || w.heightOffset > 4)) {
         if (!w.hitSet) w.hitSet = new Set();
-        const daggerDmg = w.isKnife ? C.DAMAGE_TABLE.normal.knife : C.DAMAGE_TABLE.normal.unarmed;
+        const baseDaggerDmg = w.isKnife ? C.DAMAGE_TABLE.normal.knife : C.DAMAGE_TABLE.normal.unarmed;
+        const isBoostedHit = Boolean(boostHeld || (w.boostBlend || 0) > 0.25);
+        const daggerDmg = isBoostedHit ? baseDaggerDmg * 2 : baseDaggerDmg;
         const daggerDir = (w.throwDir || w.ux) < 0 ? -1 : 1;
         const checkDaggerHit = (hitKey, ex, ey, halfW, height, onHit) => {
           if (w.hitSet.has(hitKey)) return;
@@ -1678,7 +1764,7 @@
             by <= ey + 6
           ) {
             w.hitSet.add(hitKey);
-            this.spawnTeleportSparks(bx, by, 7);
+            this.spawnTeleportSparks(bx, by, isBoostedHit ? 14 : 7);
             onHit();
           }
         };
@@ -1814,7 +1900,7 @@
         this.humanTeleportWeaponSprite.setDepth(baseDepth + 0.0004);
         this.humanTeleportWeaponSprite.setVisible(true);
 
-        // Kilau inti merah-putih tipis di alur tengah bilah & ujungnya
+        // Kilau inti merah-putih tipis di alur tengah bilah
         const coreA = pt(0.5, 0);
         const coreB = pt(5.3, 0);
         g.lineStyle(1.7, 0xff2e4c, 0.45 * glowPulse);
@@ -1822,11 +1908,6 @@
         g.moveTo(coreA.x, coreA.y);
         g.lineTo(coreB.x, coreB.y);
         g.strokePath();
-        const tip = pt(8, 0);
-        g.fillStyle(0xff4d6d, 0.78 * glowPulse);
-        g.fillCircle(tip.x, tip.y, 1.8 * pulse);
-        g.fillStyle(0xfff1f2, 0.92);
-        g.fillCircle(tip.x, tip.y, 0.7);
       } else {
         // Fallback garis bilah merah sementara PNG selesai dimuat
         const tip = pt(8.5, 0);
@@ -1856,6 +1937,111 @@
       if (appState.form === 'knight') return true;
       if (appState.weapon !== 'knife' || this.isDrinking) return false;
       return Boolean(appState.humanTeleportUnlocked || appState.masterControl);
+    },
+
+    isPlayerBusyForTeleportRecharge() {
+      const moveInput = Boolean(
+        appState.keyLeft ||
+          appState.keyRight ||
+          appState.keyUp ||
+          appState.keyDown ||
+          appState.touchLeft ||
+          appState.touchRight ||
+          appState.keyJump ||
+          appState.touchJump ||
+          appState.keyShoot ||
+          appState.touchShoot ||
+          this.pointerShootHeld,
+      );
+      const speedX =
+        this.player && this.player.body ? Math.abs(this.player.body.velocity.x || 0) : 0;
+      const speedY = Math.abs(this.playerVy || 0);
+      const isMoving =
+        moveInput ||
+        speedX > 6 ||
+        speedY > 6 ||
+        (this.playerJumpZ || 0) > 0.5 ||
+        Boolean(this.isDashing);
+      const isAttacking = Boolean(
+        this.isPunching ||
+          this.isHumanThrowing ||
+          this.humanKnifePhase === 'slashing' ||
+          (this.shootAnimTimer || 0) > 0 ||
+          this.isTeleporting ||
+          this.isTeleportAiming ||
+          this.humanTeleportWeaponActive ||
+          this.pendingHumanTeleportThrow,
+      );
+      return isMoving || isAttacking;
+    },
+
+    updateHumanTeleportCharges(dt) {
+      if (!(dt > 0)) return;
+      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      const chargeCd = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3.0;
+      if (!Number.isFinite(this.humanTeleportCharges)) {
+        this.humanTeleportCharges = maxCharges;
+      }
+      if (this.humanTeleportEmptyCooldown > 0) {
+        this.humanTeleportChargeWaiting = false;
+        this.humanTeleportEmptyCooldown = Math.max(0, this.humanTeleportEmptyCooldown - dt);
+        if (this.humanTeleportEmptyCooldown === 0) {
+          // Teleport pertama pulih setelah 15 detik, selanjutnya 3 detik per bar
+          this.humanTeleportCharges = 1;
+          this.humanTeleportChargeTimer = chargeCd;
+          this.humanTeleportChargeWaiting = this.isPlayerBusyForTeleportRecharge();
+          if (this.showNotice && appState.form !== 'knight' && appState.weapon === 'knife') {
+            this.showNotice('Belati Teleport siap (1/6)');
+          }
+        }
+        return;
+      }
+      if (this.humanTeleportCharges < maxCharges) {
+        const isBusy = this.isPlayerBusyForTeleportRecharge();
+        this.humanTeleportChargeWaiting = isBusy;
+        if (isBusy) {
+          // Batal/reset timer 2 detik jika player bergerak atau menyerang
+          this.humanTeleportChargeTimer = chargeCd;
+          return;
+        }
+        if (this.humanTeleportChargeTimer <= 0) {
+          this.humanTeleportChargeTimer = chargeCd;
+        }
+        this.humanTeleportChargeTimer -= dt;
+        if (this.humanTeleportChargeTimer <= 0) {
+          this.humanTeleportCharges = Math.min(maxCharges, this.humanTeleportCharges + 1);
+          this.humanTeleportChargeTimer =
+            this.humanTeleportCharges < maxCharges
+              ? chargeCd + this.humanTeleportChargeTimer
+              : 0;
+          if (this.humanTeleportCharges < maxCharges && this.humanTeleportChargeTimer <= 0) {
+            this.humanTeleportChargeTimer = chargeCd;
+          }
+        }
+      } else {
+        this.humanTeleportChargeWaiting = false;
+        this.humanTeleportChargeTimer = 0;
+      }
+    },
+
+    consumeHumanTeleportCharge() {
+      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      if (!Number.isFinite(this.humanTeleportCharges)) {
+        this.humanTeleportCharges = maxCharges;
+      }
+      this.humanTeleportCharges = Math.max(0, this.humanTeleportCharges - 1);
+      if (this.humanTeleportCharges <= 0) {
+        this.humanTeleportCharges = 0;
+        this.humanTeleportChargeTimer = 0;
+        this.humanTeleportChargeWaiting = false;
+        this.humanTeleportEmptyCooldown = C.HUMAN_TELEPORT_EMPTY_COOLDOWN || 15.0;
+        if (this.onHumanTeleportDepleted) {
+          this.onHumanTeleportDepleted();
+        }
+      } else {
+        this.humanTeleportChargeTimer = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3.0;
+        this.humanTeleportChargeWaiting = true;
+      }
     },
 
     ensureHumanDashRedLightTexture() {
@@ -3665,6 +3851,7 @@
         this.transformTimer > 0 ||
         this.isTeleporting ||
         this.teleportCooldown > 0 ||
+        (appState.form !== 'knight' && (this.humanTeleportEmptyCooldown || 0) > 0) ||
         !this.canUseTeleport()
       ) {
         return false;
@@ -3709,6 +3896,9 @@
       this.teleportToZ = toZ;
       this.teleportTimer = 0;
       this.teleportCooldown = C.KNIGHT_TELEPORT_COOLDOWN;
+      if (isHuman && this.consumeHumanTeleportCharge) {
+        this.consumeHumanTeleportCharge();
+      }
 
       // Rencanakan serangan teleport lebih awal untuk mendeteksi musuh di sepanjang lintasan A -> C maupun tujuan C
       const isSword = !isHuman && appState.knightWeapon === 'sword';
@@ -3954,6 +4144,11 @@
         this.playerVy = 0;
         this.player.setPosition(toX, toVisualY);
         if (isHuman && toZ >= 6) {
+          this.humanJumpActive = false;
+          this.humanJumpDir = 0;
+          this.humanJumpTakeoffSpeed = 0;
+          this.humanJumpLandingTimer = 0;
+          this.humanJumpLandingElapsed = 0;
           this.humanFallPeakZ = Math.max(this.humanFallPeakZ || 0, toZ);
           this.humanFallActive = true;
           this.humanFallLandingTimer = 0;

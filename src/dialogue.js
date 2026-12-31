@@ -101,6 +101,32 @@
     { speaker: 'ustad', name: 'PAK USTAD', text: 'Sudah, buruan masuk rumah. Kunci pintu, pasang doa, jangan kebanyakan mikir aneh-aneh. Zaman ini yang paling bahaya justru yang nggak percaya hal gaib.' },
   ];
 
+  const KOS_GIRL_DIALOGUE_LINES = [
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Sudah aman. Bisa berdiri?' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'T-tadi itu... apa, Mas?' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'Aku nggak gila, kan? Aku nabrak sesuatu... terus tiba-tiba... makhluk itu...' },
+    { speaker: 'mc', name: 'Player', text: 'Kamu nggak gila. Kamu cuma kebetulan nabrak dia.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'Makanya selama ini... berita orang hilang itu...' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+    { speaker: 'mc', name: 'Player', text: 'Jangan cerita ke siapa-siapa.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'Kenapa? Orang-orang harus tahu—' },
+    { speaker: 'mc', name: 'Player', text: 'Nggak ada yang bakal percaya. Mereka cuma lihat lorong kosong.' },
+    { speaker: 'mc', name: 'Player', text: 'Paling parah... kamu yang malah dibilang aneh. Atau didatangi orang yang nggak seharusnya.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'T-terus... Mas sendiri siapa? Barusan Mas menghilang... terus muncul pakai pisau merah itu...' },
+    { speaker: 'mc', name: 'Player', text: 'Anggap saja kebetulan lewat.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: '....' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'Makasih banyak, Mas. Kalau tadi nggak ada Mas...' },
+    { speaker: 'mc', name: 'Player', text: 'Sekarang langsung pulang. Malam begini nggak aman.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'I-iya, Mas... kosku sudah di sini, tinggal masuk pintu depan itu.' },
+    { speaker: 'mc', name: 'Player', text: 'Bagus. Kunci rapat-rapat. Kalau nanti ada suara aneh di luar, jangan dibuka.' },
+    { speaker: 'mc', name: 'Player', text: 'Kalau besok ada yang tanya soal malam ini... bilang saja kamu hampir kena begal.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: 'Begal...? Tapi—' },
+    { speaker: 'mc', name: 'Player', text: 'Itu satu-satunya cerita yang bakal mereka percaya.' },
+    { speaker: 'kosgirl', name: 'PEREMPUAN', text: '...Iya, Mas. Sekali lagi makasih.' },
+    { speaker: 'mc', name: 'Player', text: '....' },
+  ];
+
   const POSTER_HILANG_LINES = [
     { speaker: 'mc', name: 'Player', text: '....' },
     { speaker: 'mc', name: 'Player', text: 'Makin banyak saja yang hilang belakangan ini.' },
@@ -182,6 +208,17 @@
       return {
         key: 'ustad',
         src: 'assets/ui/portrait-ustad.png',
+        sx: 0,
+        sy: 0,
+        sw: 408,
+        sh: 396,
+        flipX: false,
+      };
+    }
+    if (speaker === 'kosgirl') {
+      return {
+        key: 'kosgirl',
+        src: 'assets/ui/portrait-kosgirl.png',
         sx: 0,
         sy: 0,
         sw: 408,
@@ -337,6 +374,7 @@
 
   function close() {
     stopTyping();
+    if (PG.audio && PG.audio.stopRadioSfx) PG.audio.stopRadioSfx();
     active = false;
     lines = [];
     lineIndex = 0;
@@ -397,6 +435,7 @@
     SATPAM_DIALOGUE_LINES,
     MONTIR_DIALOGUE_LINES,
     USTAD_DIALOGUE_LINES,
+    KOS_GIRL_DIALOGUE_LINES,
     POSTER_HILANG_LINES,
     open,
     advance,

@@ -1313,6 +1313,16 @@
     } else if (kind === 'door') {
       playNoiseBurst(0.11, 0.045, 720);
       playTone(150, 0.12, 'triangle', 0.04, 82);
+    } else if (kind === 'door-lock') {
+      // Suara kunci pintu logam "cek-rek" dua ketukan rapat
+      playNoiseBurst(0.028, 0.055, 2400);
+      playTone(1450, 0.032, 'triangle', 0.045, 620);
+      window.setTimeout(() => {
+        if (!appState.soundEnabled) return;
+        playNoiseBurst(0.038, 0.075, 1950);
+        playTone(980, 0.048, 'square', 0.04, 340);
+        playTone(290, 0.055, 'triangle', 0.05, 110);
+      }, 92);
     }
   }
 

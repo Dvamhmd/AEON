@@ -17,6 +17,10 @@
   let lastAmmoStr = '';
   let lastAmmoVisible = null;
   let lastAmmoState = '';
+  let lastCdOverlayVisible = null;
+  let lastCdOverlayMode = '';
+  let lastCdFillRatio = '';
+  let lastWeaponCooldownFlag = null;
   let lastShotsStr = '';
   let lastHpStr = '';
   let lastHpTier = '';
@@ -72,13 +76,34 @@
               : '1';
       }
     }
+    const showPistolAmmo = !isKnight && isPistol;
+    const showDaggerCharges = !isKnight && isKnife;
+    const scene = PG.activeScene;
+    const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+    const daggerCharges = showDaggerCharges && scene && Number.isFinite(scene.humanTeleportCharges)
+      ? Math.max(0, Math.min(maxCharges, scene.humanTeleportCharges))
+      : maxCharges;
+    const daggerEmptyCd = showDaggerCharges && scene
+      ? Math.max(0, scene.humanTeleportEmptyCooldown || 0)
+      : 0;
+    const daggerChargeCd = showDaggerCharges && scene
+      ? Math.max(0, scene.humanTeleportChargeTimer || 0)
+      : 0;
+    const daggerIsEmptyCd = showDaggerCharges && daggerEmptyCd > 0;
+    const daggerIsWaiting = showDaggerCharges && !daggerIsEmptyCd && daggerCharges < maxCharges && Boolean(scene && scene.humanTeleportChargeWaiting);
+    const daggerIsRecharging = showDaggerCharges && !daggerIsEmptyCd && !daggerIsWaiting && daggerCharges < maxCharges && daggerChargeCd > 0;
+
+    if (DOM.weaponIndicatorEl && daggerIsEmptyCd !== lastWeaponCooldownFlag) {
+      lastWeaponCooldownFlag = daggerIsEmptyCd;
+      DOM.weaponIndicatorEl.classList.toggle('is-cooldown', daggerIsEmptyCd);
+    }
     if (DOM.weaponAmmoEl) {
-      const showAmmo = !isKnight && isPistol;
+      const showAmmo = showPistolAmmo || showDaggerCharges;
       if (showAmmo !== lastAmmoVisible) {
         lastAmmoVisible = showAmmo;
         DOM.weaponAmmoEl.hidden = !showAmmo;
       }
-      if (showAmmo) {
+      if (showPistolAmmo) {
         const isInfinite = Boolean(appState.masterControl);
         const ammo = Math.max(0, appState.ammo);
         const ammoStr = isInfinite ? '∞' : `${ammo}/${C.PISTOL_MAX_AMMO}`;
@@ -91,6 +116,44 @@
           lastAmmoState = ammoState;
           DOM.weaponAmmoEl.classList.toggle('is-empty', ammoState === 'empty');
           DOM.weaponAmmoEl.classList.toggle('is-low', ammoState === 'low');
+        }
+      } else if (showDaggerCharges) {
+        const chargeStr = `${daggerCharges}/${maxCharges}`;
+        if (chargeStr !== lastAmmoStr) {
+          lastAmmoStr = chargeStr;
+          DOM.weaponAmmoEl.textContent = chargeStr;
+        }
+        const ammoState = daggerIsEmptyCd ? 'empty' : daggerCharges <= 2 ? 'low' : 'ok';
+        if (ammoState !== lastAmmoState) {
+          lastAmmoState = ammoState;
+          DOM.weaponAmmoEl.classList.toggle('is-empty', ammoState === 'empty');
+          DOM.weaponAmmoEl.classList.toggle('is-low', ammoState === 'low');
+        }
+      }
+    }
+    if (DOM.weaponCdOverlayEl) {
+      const showCdOverlay = daggerIsEmptyCd || daggerIsRecharging;
+      if (showCdOverlay !== lastCdOverlayVisible) {
+        lastCdOverlayVisible = showCdOverlay;
+        DOM.weaponCdOverlayEl.hidden = !showCdOverlay;
+      }
+      if (showCdOverlay) {
+        const overlayMode = daggerIsEmptyCd ? 'empty' : 'recharging';
+        if (overlayMode !== lastCdOverlayMode) {
+          lastCdOverlayMode = overlayMode;
+          DOM.weaponCdOverlayEl.classList.toggle('is-recharging', overlayMode === 'recharging');
+        }
+        const emptyMax = C.HUMAN_TELEPORT_EMPTY_COOLDOWN || 15;
+        const chargeMax = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3;
+        const frac = daggerIsEmptyCd
+          ? Math.max(0, Math.min(1, 1 - daggerEmptyCd / emptyMax))
+          : Math.max(0, Math.min(1, 1 - daggerChargeCd / chargeMax));
+        const deg = (frac * 360).toFixed(1);
+        const fillKey = `${overlayMode}:${deg}`;
+        if (fillKey !== lastCdFillRatio) {
+          lastCdFillRatio = fillKey;
+          DOM.weaponCdOverlayEl.style.setProperty('--cd-angle', `${deg}deg`);
+          DOM.weaponCdOverlayEl.style.setProperty('--cd-hand', `${deg}deg`);
         }
       }
     }
@@ -181,6 +244,10 @@
     lastAmmoStr = '';
     lastAmmoVisible = null;
     lastAmmoState = '';
+    lastCdOverlayVisible = null;
+    lastCdOverlayMode = '';
+    lastCdFillRatio = '';
+    lastWeaponCooldownFlag = null;
     lastShotsStr = '';
     lastHpStr = '';
     lastHpTier = '';
@@ -298,10 +365,28 @@
       syncHud();
       return;
     }
+    const noPistolHere = Boolean(PG.activeScene && PG.activeScene.inLorong);
     const daggerAway =
       PG.activeScene &&
       PG.activeScene.humanTeleportWeaponActive &&
       PG.activeScene.humanTeleportWeaponDisarmed;
+    if (noPistolHere && nextWeapon === 'pistol') {
+      if (targetWeapon === 'pistol') {
+        if (PG.activeScene.showNotice) {
+          PG.activeScene.showNotice('Belum memiliki pistol!');
+        }
+        playSfx('switch-unarmed');
+        return;
+      }
+      nextWeapon = 'unarmed';
+      if (nextWeapon === appState.weapon && daggerAway) {
+        if (PG.activeScene.showNotice) {
+          PG.activeScene.showNotice('Belati Teleport belum diambil!');
+        }
+        playSfx('switch-unarmed');
+        return;
+      }
+    }
     if (daggerAway && nextWeapon === 'knife') {
       if (targetWeapon === 'knife') {
         if (PG.activeScene.showNotice) {
@@ -310,7 +395,7 @@
         playSfx('switch-unarmed');
         return;
       }
-      nextWeapon = 'pistol';
+      nextWeapon = noPistolHere ? 'unarmed' : 'pistol';
     }
     if (nextWeapon === appState.weapon) return;
 

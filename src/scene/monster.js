@@ -406,7 +406,7 @@
       }
     },
 
-    checkMeleeHitMonster(reach, dmg, isKnightHit) {
+    checkMeleeHitMonster(reach, dmg, isKnightHit, isUnarmedHuman = false) {
       if (this.playerJumpZ > 36) return;
       let closest = null;
       let closestDist = Infinity;
@@ -486,7 +486,7 @@
       } else if (closest.type === 'extra-monster') {
         this.damageExtraMonster(closest.monster, dmg, this.facing, isKnightHit);
       } else if (closest.type === 'lorong-monster') {
-        this.damageLorongMonster(dmg, this.facing, isKnightHit);
+        this.damageLorongMonster(dmg, this.facing, isKnightHit, false, isUnarmedHuman);
       } else {
         if (closest.enemy.state === 'dodge') return;
         if (this.tryBegalDodge(closest.enemy, this.facing, false)) return;
@@ -581,13 +581,39 @@
       );
     },
 
-    damageLorongMonster(amount, hitDir, isKnightHit, isHeadshot = false) {
+    damageLorongMonster(amount, hitDir, isKnightHit, isHeadshot = false, isUnarmedHuman = false) {
       if (!this.isLorongMonsterTargetable()) return;
+      if (isUnarmedHuman && !isKnightHit) {
+        // Pukulan tangan kosong wujud manusia tidak mengurangi HP monster lorong
+        this.lorongMonsterFlashTimer = 0.08;
+        if (this.lorongMonsterSprite) {
+          this.lorongMonsterSprite.setTintFill(0x94a3b8);
+        }
+        this.spawnDamageNumber(
+          this.lorongMonsterX + (Math.random() - 0.5) * 10,
+          this.lorongMonsterY - 52,
+          'KEBAL!',
+          '#cbd5e1',
+          false,
+        );
+        PG.audio.playSfx('switch-unarmed');
+        if (this.showNotice && (this.lorongPunchWarnTimer || 0) <= 0) {
+          this.lorongPunchWarnTimer = 1.6;
+          this.showNotice('Pukulan biasa tidak mempan! Pakai Belati [2]');
+        }
+        if (this.onLorongPunchBlocked) {
+          this.onLorongPunchBlocked();
+        }
+        return;
+      }
       const maxHp = this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 45;
       this.lorongMonsterHp = Math.max(0, (this.lorongMonsterHp ?? maxHp) - amount);
       this.lorongMonsterFlashTimer = 0.09;
       if (this.lorongMonsterSprite) {
         this.lorongMonsterSprite.setTintFill(0xffffff);
+      }
+      if (this.onLorongDaggerHit && !isKnightHit) {
+        this.onLorongDaggerHit();
       }
       const nextX = Phaser.Math.Clamp(
         this.lorongMonsterX + hitDir * (isKnightHit ? 5 : 2.5),
