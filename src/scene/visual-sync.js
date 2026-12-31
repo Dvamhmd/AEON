@@ -11,6 +11,255 @@
       return appState.weapon === 'knife' ? 'player-knife' : 'player';
     },
 
+    getKnifeAnimKey(baseKey) {
+      const wantDagger = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
+      if (wantDagger) return baseKey;
+      const plainKey = baseKey.replace(/^knife-/, 'knife-plain-');
+      return this.anims && this.anims.exists(plainKey) ? plainKey : baseKey;
+    },
+
+    syncKnifeSkin(force = false) {
+      const wantDagger = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
+      const swapSprite = (sprite, daggerTex, plainTex) => {
+        if (!sprite || !sprite.texture) return;
+        const desiredTex = wantDagger || !this.textures.exists(plainTex) ? daggerTex : plainTex;
+        if (sprite.texture.key === desiredTex || !this.textures.exists(desiredTex)) return;
+        const frameIdx = sprite.frame ? Number(sprite.frame.name) : 0;
+        const anims = sprite.anims;
+        const curAnim = anims && anims.isPlaying && anims.currentAnim ? anims.currentAnim.key : null;
+        const curProgress = curAnim ? anims.getProgress() : 0;
+        const curTimeScale = anims ? anims.timeScale : 1;
+        sprite.setTexture(desiredTex, Number.isFinite(frameIdx) ? frameIdx : 0);
+        if (curAnim && anims) {
+          const baseAnim = curAnim.replace(/^knife-plain-/, 'knife-');
+          const nextAnim = wantDagger
+            ? baseAnim
+            : this.anims.exists(baseAnim.replace(/^knife-/, 'knife-plain-'))
+              ? baseAnim.replace(/^knife-/, 'knife-plain-')
+              : baseAnim;
+          if (this.anims.exists(nextAnim)) {
+            sprite.play(nextAnim, false);
+            anims.setProgress(curProgress);
+            anims.timeScale = curTimeScale;
+          }
+        }
+      };
+      swapSprite(this.humanKnifeSprite, 'human_knife', 'human_knife_plain');
+      swapSprite(this.humanKnifeWalkSprite, 'human_knife_walk', 'human_knife_plain_walk');
+      swapSprite(this.humanKnifeCarrySprite, 'human_knife_carry', 'human_knife_plain_carry');
+      const hadPrev = typeof this.knifeSkinIsDagger === 'boolean';
+      const changed = hadPrev && this.knifeSkinIsDagger !== wantDagger;
+      this.knifeSkinIsDagger = wantDagger;
+      if (changed && this.spawnKnifeTransitionFx) {
+        this.spawnKnifeTransitionFx(wantDagger ? 'toDagger' : 'toPlain');
+      }
+      if ((changed || !hadPrev || force) && PG.hud && PG.hud.syncHud && appState.form !== 'knight' && appState.weapon === 'knife') {
+        PG.hud.syncHud();
+      }
+    },
+
+    getKnifeTransitionAnchor() {
+      if (this.humanTeleportWeaponActive && this.humanTeleportWeapon) {
+        const w = this.humanTeleportWeapon;
+        const isDropped = w.phase === 'dropped';
+        return {
+          x: w.x,
+          y: isDropped ? w.groundY - 2 : w.groundY - (w.heightOffset || 0),
+          groundY: w.groundY,
+          thrown: true,
+        };
+      }
+      const pos = this.getHumanTeleportOriginPos
+        ? this.getHumanTeleportOriginPos()
+        : { x: this.player.x + this.facing * 9.8, y: this.playerGroundY - (this.playerJumpZ || 0) - 15.6 };
+      return {
+        x: pos.x,
+        y: pos.y,
+        groundY: this.playerGroundY,
+        thrown: false,
+      };
+    },
+
+    spawnKnifeTransitionFx(mode) {
+      if (!this.isPlaying || !this.player) return;
+      const thrownActive = Boolean(this.humanTeleportWeaponActive && this.humanTeleportWeapon);
+      const holdingKnife =
+        appState.form !== 'knight' &&
+        appState.weapon === 'knife' &&
+        !this.isTeleporting &&
+        !(this.inLorong && this.lorongFocusActive);
+      if (!holdingKnife && !thrownActive) return;
+
+      const anchor = this.getKnifeTransitionAnchor();
+      const particles = [];
+      if (mode === 'toDagger') {
+        // 6 percik bara halus melayang lembut ke atas di sekitar bilah
+        for (let i = 0; i < 6; i += 1) {
+          const ang = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.55;
+          const dist = 2 + Math.random() * 4.5;
+          particles.push({
+            x: anchor.x + Math.cos(ang) * dist,
+            y: anchor.y + Math.sin(ang) * dist * 0.65,
+            vx: Math.cos(ang) * (4 + Math.random() * 7),
+            vy: -10 - Math.random() * 14,
+            size: 0.9 + Math.random() * 0.9,
+            delay: Math.random() * 0.08,
+            life: 0.36 + Math.random() * 0.22,
+            phase: Math.random() * Math.PI * 2,
+            color: i % 3 === 0 ? 0xfee2e2 : 0xf87171,
+            alpha: 0.5 + Math.random() * 0.28,
+          });
+        }
+      } else {
+        // 11 butiran debu halus melayang alami saat energi belati memudar
+        const dustColors = [0xd6d3d1, 0xcbd5e1, 0x9ca3af, 0xe2b4b8];
+        for (let i = 0; i < 11; i += 1) {
+          const ox = (Math.random() - 0.5) * 11;
+          const oy = (Math.random() - 0.5) * 7;
+          particles.push({
+            x: anchor.x + ox,
+            y: anchor.y + oy,
+            vx: ox * 0.45 + (Math.random() - 0.5) * 8,
+            vy: -7 - Math.random() * 12,
+            size: 0.85 + Math.random() * 1.15,
+            delay: Math.random() * 0.14,
+            life: 0.42 + Math.random() * 0.32,
+            phase: Math.random() * Math.PI * 2,
+            freq: 4.5 + Math.random() * 3.5,
+            color: i < 3 ? dustColors[3] : dustColors[i % 3],
+            alpha: 0.42 + Math.random() * 0.26,
+          });
+        }
+      }
+      this.knifeTransitionFx = {
+        mode,
+        age: 0,
+        dur: mode === 'toDagger' ? 0.62 : 0.78,
+        particles,
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        groundY: anchor.groundY,
+      };
+      if (!this.knifeTransitionFxGfx && this.add && this.add.graphics) {
+        this.knifeTransitionFxGfx = this.add.graphics();
+      }
+    },
+
+    updateKnifeTransitionFx(timeSec) {
+      const fx = this.knifeTransitionFx;
+      const g = this.knifeTransitionFxGfx;
+      const dt = Number.isFinite(this._knifeFxLastTime)
+        ? Phaser.Math.Clamp(timeSec - this._knifeFxLastTime, 0, 0.05)
+        : 0.016;
+      this._knifeFxLastTime = timeSec;
+      if (!fx) {
+        if (g) g.clear();
+        return;
+      }
+      const thrownActive = Boolean(this.humanTeleportWeaponActive && this.humanTeleportWeapon);
+      const holdingKnife = appState.form !== 'knight' && appState.weapon === 'knife';
+      if (!this.isPlaying || (!holdingKnife && !thrownActive)) {
+        this.knifeTransitionFx = null;
+        if (g) g.clear();
+        return;
+      }
+      fx.age += dt;
+      if (fx.age >= fx.dur) {
+        this.knifeTransitionFx = null;
+        if (g) g.clear();
+        return;
+      }
+      if (!g) return;
+      g.clear();
+
+      const anchor = this.getKnifeTransitionAnchor();
+      const depthOffset = (anchor.groundY - C.ROAD_MIN_Y) * 0.01;
+      g.setDepth(4 + depthOffset + 0.0004);
+
+      const t = Phaser.Math.Clamp(fx.age / fx.dur, 0, 1);
+
+      if (fx.mode === 'toDagger') {
+        // Envelope lembut: naik halus (0..0.22), lalu memudar natural (0.22..1.0)
+        const env =
+          t < 0.22
+            ? Math.sin((t / 0.22) * (Math.PI / 2))
+            : Math.pow(1 - (t - 0.22) / 0.78, 1.75);
+        const ax = anchor.x;
+        const ay = anchor.y;
+        const expand = 0.85 + t * 0.55;
+
+        // 3 lapis bloom elips merah lembut mengikuti bilah
+        g.fillStyle(0x991b1b, 0.14 * env);
+        g.fillEllipse(ax, ay, 24 * expand, 13 * expand);
+        g.fillStyle(0xef4444, 0.24 * env);
+        g.fillEllipse(ax, ay, 14.5 * expand, 8.2 * expand);
+        g.fillStyle(0xfee2e2, 0.36 * env);
+        g.fillEllipse(ax, ay, 6.2 * (0.9 + t * 0.25), 3.6 * (0.9 + t * 0.25));
+
+        // Kilau bintang 4 titik tipis (tapered diamond)
+        const rayLen = (4.2 + t * 4.5) * (1 - t * 0.32);
+        const rayW = 0.75 * env;
+        g.fillStyle(0xffe4e6, 0.58 * env);
+        g.beginPath();
+        g.moveTo(ax, ay - rayLen);
+        g.lineTo(ax + rayW, ay);
+        g.lineTo(ax, ay + rayLen);
+        g.lineTo(ax - rayW, ay);
+        g.closePath();
+        g.fillPath();
+        g.beginPath();
+        g.moveTo(ax - rayLen * 1.2, ay);
+        g.lineTo(ax, ay - rayW);
+        g.lineTo(ax + rayLen * 1.2, ay);
+        g.lineTo(ax, ay + rayW);
+        g.closePath();
+        g.fillPath();
+
+        // Bara merah kecil mengapung ke atas
+        for (let i = 0; i < fx.particles.length; i += 1) {
+          const p = fx.particles[i];
+          const pa = fx.age - p.delay;
+          if (pa <= 0 || pa >= p.life) continue;
+          const pt = pa / p.life;
+          const pf = Math.sin(pt * Math.PI);
+          p.x += (p.vx + Math.sin(fx.age * 7 + p.phase) * 5) * dt;
+          p.y += p.vy * dt;
+          const r = p.size * (1 - pt * 0.45);
+          g.fillStyle(p.color, p.alpha * pf);
+          g.fillCircle(p.x, p.y, r);
+        }
+      } else {
+        // Transisi belati -> pisau biasa: kepulan tipis & debu halus berterbangan
+        const puffT = Math.min(1, fx.age / 0.42);
+        if (puffT < 1) {
+          const puffEnv = Math.sin(puffT * Math.PI) * (1 - puffT * 0.4);
+          g.fillStyle(0x94a3b8, 0.1 * puffEnv);
+          g.fillEllipse(
+            fx.anchorX,
+            fx.anchorY - puffT * 3.5,
+            13 + puffT * 9,
+            6.5 + puffT * 5,
+          );
+        }
+        for (let i = 0; i < fx.particles.length; i += 1) {
+          const p = fx.particles[i];
+          const pa = fx.age - p.delay;
+          if (pa <= 0 || pa >= p.life) continue;
+          const pt = pa / p.life;
+          const fade = Math.pow(1 - pt, 1.35) * Math.min(1, pt * 5);
+          // Angin lembut ke atas & sedikit berayun horizontal
+          p.vx *= Math.pow(0.28, dt);
+          p.vy *= Math.pow(0.62, dt);
+          p.x += (p.vx + Math.sin(fx.age * p.freq + p.phase) * 7.5 + 3.2) * dt;
+          p.y += p.vy * dt;
+          const rx = p.size * (1 - pt * 0.55);
+          const ry = rx * 0.72;
+          g.fillStyle(p.color, p.alpha * fade);
+          g.fillEllipse(p.x, p.y, Math.max(0.5, rx * 2), Math.max(0.4, ry * 2));
+        }
+      }
+    },
+
     getActiveDisplaySprite() {
       if (appState.form === 'knight') {
         if (this.knightDetransformRunSprite && this.knightDetransformRunSprite.visible) {
@@ -126,6 +375,8 @@
     },
 
     syncActiveFormSprite(timeSec, onGround, vx, isRunning = false) {
+      if (this.syncKnifeSkin) this.syncKnifeSkin();
+      if (this.updateKnifeTransitionFx) this.updateKnifeTransitionFx(timeSec);
       const isKnight = appState.form === 'knight' && Boolean(this.knightSprite);
       const isKnightSwordAction =
         isKnight &&
@@ -1041,9 +1292,10 @@
             this.humanKnifeSprite.anims.stop();
             this.humanKnifeSprite.setFrame(3);
           }
-          if (this.anims.exists('knife-walk-slash')) {
+          const walkSlashKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-walk-slash') : 'knife-walk-slash';
+          if (this.anims.exists(walkSlashKey)) {
             activeSprite.anims.timeScale = 1;
-            activeSprite.play('knife-walk-slash', true);
+            activeSprite.play(walkSlashKey, true);
           }
         } else if (useHumanKnifeCarrySheet) {
           this.humanRunPhase = 'idle';
@@ -1059,9 +1311,10 @@
             this.humanKnifeSprite.anims.stop();
             this.humanKnifeSprite.setFrame(3);
           }
-          if (this.anims.exists('knife-carry-walk')) {
+          const carryWalkKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-carry-walk') : 'knife-carry-walk';
+          if (this.anims.exists(carryWalkKey)) {
             activeSprite.anims.timeScale = isRunning ? 1.45 : 0.72;
-            activeSprite.play('knife-carry-walk', true);
+            activeSprite.play(carryWalkKey, true);
           }
         } else if (useHumanKnifeSheet) {
           activeSprite.anims.timeScale = 1;
@@ -1537,15 +1790,20 @@
         const hx = this.player.x + offsetX + localX * cosR - localY * sinR;
         const hy = this.player.y + offsetY + localX * sinR + localY * cosR;
         const daggerScale = 16 / 256;
+        const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
         const glowPulse = 0.85 + Math.sin(timeSec * 22) * 0.15;
         if (this.humanThrowHeldDaggerGlow) {
-          this.humanThrowHeldDaggerGlow.setPosition(hx, hy);
-          this.humanThrowHeldDaggerGlow.setRotation(rot);
-          this.humanThrowHeldDaggerGlow.setFlipY(flipY);
-          this.humanThrowHeldDaggerGlow.setScale(daggerScale * (1.02 + Math.sin(timeSec * 24) * 0.06));
-          this.humanThrowHeldDaggerGlow.setAlpha(0.76 * glowPulse);
-          this.humanThrowHeldDaggerGlow.setDepth(4 + playerDepthOffset + 0.0003);
-          this.humanThrowHeldDaggerGlow.setVisible(true);
+          if (isDaggerForm) {
+            this.humanThrowHeldDaggerGlow.setPosition(hx, hy);
+            this.humanThrowHeldDaggerGlow.setRotation(rot);
+            this.humanThrowHeldDaggerGlow.setFlipY(flipY);
+            this.humanThrowHeldDaggerGlow.setScale(daggerScale * (1.02 + Math.sin(timeSec * 24) * 0.06));
+            this.humanThrowHeldDaggerGlow.setAlpha(0.76 * glowPulse);
+            this.humanThrowHeldDaggerGlow.setDepth(4 + playerDepthOffset + 0.0003);
+            this.humanThrowHeldDaggerGlow.setVisible(true);
+          } else {
+            this.humanThrowHeldDaggerGlow.setVisible(false);
+          }
         }
         this.humanThrowHeldDaggerSprite.setPosition(hx, hy);
         this.humanThrowHeldDaggerSprite.setRotation(rot);

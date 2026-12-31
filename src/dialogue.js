@@ -383,6 +383,10 @@
     if (PG.state) {
       PG.state.keyJump = false;
       PG.state.jumpLockUntil = Date.now() + 1000;
+      PG.state.dialogueInputLockUntil = Date.now() + 1000;
+    }
+    if (PG.input && PG.input.clearAllInputs) {
+      PG.input.clearAllInputs();
     }
     const cb = onCompleteCb;
     onCompleteCb = null;
@@ -428,6 +432,7 @@
     shownChars = 0;
     if (PG.state) {
       PG.state.jumpLockUntil = 0;
+      PG.state.dialogueInputLockUntil = 0;
     }
     onCompleteCb = null;
     if (rootEl) rootEl.hidden = true;

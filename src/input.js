@@ -30,6 +30,14 @@ function clearAllInputs() {
   if (PG.activeScene && PG.activeScene.cancelPistolAim) {
     PG.activeScene.cancelPistolAim();
   }
+  if (
+    PG.activeScene &&
+    PG.activeScene.input &&
+    PG.activeScene.input.keyboard &&
+    PG.activeScene.input.keyboard.resetKeys
+  ) {
+    PG.activeScene.input.keyboard.resetKeys();
+  }
 }
 
 // Pelacakan keyboard langsung lewat window agar A/D/W/Spasi selalu responsif
@@ -123,6 +131,12 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  // Jeda 1 detik untuk semua tombol setelah conversation selesai agar tidak kepencet
+  if (Date.now() < (appState.dialogueInputLockUntil || 0)) {
+    event.preventDefault();
+    return;
+  }
+
   if (
     (code === 'Space' || key === ' ') &&
     PG.skipHold &&
@@ -201,6 +215,15 @@ window.addEventListener('keydown', (event) => {
       PG.activeScene.closeHumanTeleportInfoPopup();
       return;
     }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isTeleportUnlockPopupOpen &&
+      PG.activeScene.isTeleportUnlockPopupOpen()
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeTeleportUnlockPopup();
+      return;
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) {
       event.preventDefault();
       if (
@@ -243,6 +266,21 @@ window.addEventListener('keydown', (event) => {
     } else if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
       event.preventDefault();
       PG.activeScene.stepHumanTeleportInfoPopup(1);
+    } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  // Nonaktifkan semua tombol gerak & aksi player saat pop-up skill teleport terbuka
+  if (
+    PG.activeScene &&
+    PG.activeScene.isTeleportUnlockPopupOpen &&
+    PG.activeScene.isTeleportUnlockPopupOpen()
+  ) {
+    if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
+      event.preventDefault();
+      PG.activeScene.closeTeleportUnlockPopup();
     } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
       event.preventDefault();
     }

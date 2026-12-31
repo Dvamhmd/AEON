@@ -39,11 +39,12 @@
     },
 
     beginKnifeSheathe(targetWeapon) {
-      if (!this.humanKnifeSprite || !this.anims.exists('knife-sheathe')) return false;
+      const sheatheKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-sheathe') : 'knife-sheathe';
+      if (!this.humanKnifeSprite || !this.anims.exists(sheatheKey)) return false;
       this.pendingWeapon = targetWeapon;
       this.humanKnifePhase = 'sheathing';
       this.shootAnimTimer = 0;
-      this.humanKnifeSprite.play('knife-sheathe', true);
+      this.humanKnifeSprite.play(sheatheKey, true);
       return true;
     },
 
@@ -62,9 +63,10 @@
       } else {
         this.humanPistolPhase = 'idle';
       }
-      if (appState.form !== 'knight' && appState.weapon === 'knife' && this.humanKnifeSprite && this.anims.exists('knife-draw')) {
+      const drawKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-draw') : 'knife-draw';
+      if (appState.form !== 'knight' && appState.weapon === 'knife' && this.humanKnifeSprite && this.anims.exists(drawKey)) {
         this.humanKnifePhase = 'drawing';
-        this.humanKnifeSprite.play('knife-draw', true);
+        this.humanKnifeSprite.play(drawKey, true);
       } else {
         this.humanKnifePhase = 'idle';
       }
@@ -876,9 +878,10 @@
         Boolean(this.isMoveInputHeld) &&
         Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
         Boolean(this.humanKnifeWalkSprite);
-      if (!isWalkingWithKnife && this.humanKnifeSprite && this.anims.exists('knife-slash')) {
+      const slashKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-slash') : 'knife-slash';
+      if (!isWalkingWithKnife && this.humanKnifeSprite && this.anims.exists(slashKey)) {
         this.humanKnifePhase = 'slashing';
-        this.humanKnifeSprite.play('knife-slash', true);
+        this.humanKnifeSprite.play(slashKey, true);
       }
 
       // Dorongan langkah kecil ke depan agar ayunan pisau terasa natural
@@ -1154,9 +1157,34 @@
       img.src = src;
     },
 
+    ensurePlainKnifeTexture() {
+      if (this.textures.exists('plain_knife') || this._loadingPlainKnife) return;
+      const S = PG.sprites || {};
+      const src = S.PLAIN_KNIFE_DATA_URI || 'assets/sprites/plain-knife.png';
+      this._loadingPlainKnife = true;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          if (!this.textures.exists('plain_knife')) {
+            this.textures.addImage('plain_knife', img);
+          }
+        } finally {
+          this._loadingPlainKnife = false;
+        }
+      };
+      img.onerror = () => {
+        this._loadingPlainKnife = false;
+      };
+      img.src = src;
+    },
+
     ensureHumanTeleportWeaponSprites() {
       this.ensureHumanTeleportWeaponTexture();
-      if (!this.textures.exists('teleport_dagger')) return false;
+      this.ensurePlainKnifeTexture();
+      const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
+      const wantTex =
+        isDaggerForm || !this.textures.exists('plain_knife') ? 'teleport_dagger' : 'plain_knife';
+      if (!this.textures.exists(wantTex)) return false;
       if (!this.humanTeleportWeaponGlow && this.textures.exists('teleport_dagger_glow')) {
         this.humanTeleportWeaponGlow = this.add.image(0, 0, 'teleport_dagger_glow');
         this.humanTeleportWeaponGlow.setOrigin(0.5, 0.5);
@@ -1164,9 +1192,11 @@
         this.humanTeleportWeaponGlow.setVisible(false);
       }
       if (!this.humanTeleportWeaponSprite) {
-        this.humanTeleportWeaponSprite = this.add.image(0, 0, 'teleport_dagger');
+        this.humanTeleportWeaponSprite = this.add.image(0, 0, wantTex);
         this.humanTeleportWeaponSprite.setOrigin(0.5, 0.5);
         this.humanTeleportWeaponSprite.setVisible(false);
+      } else if (this.humanTeleportWeaponSprite.texture.key !== wantTex) {
+        this.humanTeleportWeaponSprite.setTexture(wantTex);
       }
       return true;
     },
@@ -1200,7 +1230,11 @@
 
     ensureHumanThrowHeldDaggerSprites() {
       this.ensureHumanTeleportWeaponTexture();
-      if (!this.textures.exists('teleport_dagger')) return false;
+      this.ensurePlainKnifeTexture();
+      const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
+      const wantTex =
+        isDaggerForm || !this.textures.exists('plain_knife') ? 'teleport_dagger' : 'plain_knife';
+      if (!this.textures.exists(wantTex)) return false;
       if (!this.humanThrowHeldDaggerGlow && this.textures.exists('teleport_dagger_glow')) {
         this.humanThrowHeldDaggerGlow = this.add.image(0, 0, 'teleport_dagger_glow');
         this.humanThrowHeldDaggerGlow.setOrigin((28 + 256 * 0.24) / 312, 0.5);
@@ -1208,9 +1242,11 @@
         this.humanThrowHeldDaggerGlow.setVisible(false);
       }
       if (!this.humanThrowHeldDaggerSprite) {
-        this.humanThrowHeldDaggerSprite = this.add.image(0, 0, 'teleport_dagger');
+        this.humanThrowHeldDaggerSprite = this.add.image(0, 0, wantTex);
         this.humanThrowHeldDaggerSprite.setOrigin(0.24, 0.5);
         this.humanThrowHeldDaggerSprite.setVisible(false);
+      } else if (this.humanThrowHeldDaggerSprite.texture.key !== wantTex) {
+        this.humanThrowHeldDaggerSprite.setTexture(wantTex);
       }
       return true;
     },
@@ -1390,6 +1426,7 @@
         vz: 0,
         phase: 'flying',
         bounced: false,
+        damageBounced: false,
         dropAge: 0,
         throwDir,
         ang: Math.atan2(uy, ux),
@@ -1420,8 +1457,10 @@
         this.onHumanTeleportTutorialEvent('thrown');
       }
 
-      // Percikan merah di tangan saat senjata dilepas
-      this.spawnTeleportSparks(startX, startGroundY - heightOffset, 8);
+      // Percikan merah di tangan saat senjata dilepas (hanya saat wujud belati)
+      if (this.isDaggerFormActive && this.isDaggerFormActive()) {
+        this.spawnTeleportSparks(startX, startGroundY - heightOffset, 8);
+      }
       PG.audio.playSfx('slash');
       appState.actionLabel = 'LEMPAR';
       PG.hud.syncHud();
@@ -1499,6 +1538,16 @@
       ) {
         return false;
       }
+      const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
+      if (!isDaggerForm) {
+        if ((this.teleportLockedNoticeTimer || 0) <= 0) {
+          this.teleportLockedNoticeTimer = 1.4;
+          if (this.showNotice) {
+            this.showNotice('Pisau biasa tidak bisa untuk teleport!');
+          }
+        }
+        return false;
+      }
       if ((this.humanTeleportEmptyCooldown || 0) > 0) {
         if ((this.teleportLockedNoticeTimer || 0) <= 0) {
           this.teleportLockedNoticeTimer = 1.0;
@@ -1565,14 +1614,17 @@
       const prevBoost = w.boostBlend || 0;
       w.boostBlend = prevBoost + (boostTarget - prevBoost) * Math.min(1, dt * (boostHeld ? 12 : 10));
 
+      const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
       const triggerEdgeBounce = (axis, bounceY) => {
         if ((w.edgeBounceCd || 0) > 0) return;
         w.edgeBounceCd = 0.08;
+        w.damageBounced = true;
+        if (w.hitSet) w.hitSet.clear();
         const wasFlying = w.phase === 'flying';
         const curFlightSpeed = w.speed * (1 + w.boostBlend * 1.25);
         const bx = Phaser.Math.Clamp(w.x, viewLeft + edgeMargin, viewRight - edgeMargin);
         const by = Math.max(10, Math.min(w.groundY, bounceY));
-        this.spawnTeleportSparks(bx, by, 14);
+        if (isDaggerForm) this.spawnTeleportSparks(bx, by, 14);
         PG.audio.playSfx('switch-knife');
         if (axis === 'x') {
           const hitSpeed = wasFlying
@@ -1663,11 +1715,13 @@
             w.heightOffset = 0;
             w.phase = 'falling';
             w.bounced = true;
+            w.damageBounced = true;
+            if (w.hitSet) w.hitSet.clear();
             const distNorm = Number.isFinite(w.distNorm) ? w.distNorm : 0.6;
             w.vx = w.ux * Math.min(w.speed * 0.45, Phaser.Math.Linear(24, 130, distNorm));
             w.vy = 0;
             w.vz = Math.min(72, Math.max(22, moveUy * Phaser.Math.Linear(75, 145, distNorm)));
-            this.spawnTeleportSparks(w.x, w.groundY, 5);
+            if (isDaggerForm) this.spawnTeleportSparks(w.x, w.groundY, 5);
           } else if (!boostHeld && w.distTraveled >= targetDist - 0.5) {
             // Saat tidak menahan Shift, lepas ke lintasan parabola mulus dari jarak crosshair
             beginFall();
@@ -1710,10 +1764,12 @@
           w.heightOffset = 0;
           if (!w.bounced && Math.abs(w.vz) > 55) {
             w.bounced = true;
+            w.damageBounced = true;
+            if (w.hitSet) w.hitSet.clear();
             w.vz = Math.abs(w.vz) * 0.28;
             w.vx *= 0.58;
             w.vy *= 0.45;
-            this.spawnTeleportSparks(w.x, w.groundY, 4);
+            if (isDaggerForm) this.spawnTeleportSparks(w.x, w.groundY, 4);
           } else {
             w.phase = 'dropped';
             w.vx = 0;
@@ -1722,7 +1778,7 @@
             w.dropAge = 0;
             w.trail = [];
             w.ang = dir < 0 ? Math.PI - 0.12 : 0.12;
-            this.spawnTeleportSparks(w.x, w.groundY, 3);
+            if (isDaggerForm) this.spawnTeleportSparks(w.x, w.groundY, 3);
           }
         }
       } else {
@@ -1735,7 +1791,9 @@
             () => {
               if (!this.humanTeleportWeaponActive || !this.humanTeleportWeapon) return;
               const cur = this.humanTeleportWeapon;
-              this.spawnTeleportSparks(cur.x, cur.groundY - 4, 6);
+              if (this.isDaggerFormActive && this.isDaggerFormActive()) {
+                this.spawnTeleportSparks(cur.x, cur.groundY - 4, 6);
+              }
               PG.audio.playSfx('switch-knife');
               this.clearHumanTeleportWeapon(true);
             },
@@ -1753,7 +1811,8 @@
         if (!w.hitSet) w.hitSet = new Set();
         const baseDaggerDmg = w.isKnife ? C.DAMAGE_TABLE.normal.knife : C.DAMAGE_TABLE.normal.unarmed;
         const isBoostedHit = Boolean(boostHeld || (w.boostBlend || 0) > 0.25);
-        const daggerDmg = isBoostedHit ? baseDaggerDmg * 2 : baseDaggerDmg;
+        const rawDaggerDmg = isBoostedHit ? baseDaggerDmg * 2 : baseDaggerDmg;
+        const daggerDmg = w.damageBounced ? rawDaggerDmg * 0.5 : rawDaggerDmg;
         const daggerDir = (w.throwDir || w.ux) < 0 ? -1 : 1;
         const checkDaggerHit = (hitKey, ex, ey, halfW, height, onHit) => {
           if (w.hitSet.has(hitKey)) return;
@@ -1764,7 +1823,7 @@
             by <= ey + 6
           ) {
             w.hitSet.add(hitKey);
-            this.spawnTeleportSparks(bx, by, isBoostedHit ? 14 : 7);
+            if (isDaggerForm) this.spawnTeleportSparks(bx, by, isBoostedHit ? 14 : 7);
             onHit();
           }
         };
@@ -1803,15 +1862,19 @@
       }
 
       if (!isDropped) {
-        w.trail.push({ x: bx, y: by });
-        const maxTrail = w.boostBlend > 0.25 ? 15 : 10;
-        while (w.trail.length > maxTrail) w.trail.shift();
+        if (isDaggerForm) {
+          w.trail.push({ x: bx, y: by });
+          const maxTrail = w.boostBlend > 0.25 ? 15 : 10;
+          while (w.trail.length > maxTrail) w.trail.shift();
 
-        w.sparkAcc += dt;
-        const sparkInterval = w.phase === 'falling' ? 0.08 : 0.045 - w.boostBlend * 0.02;
-        if (w.sparkAcc >= sparkInterval) {
-          w.sparkAcc = 0;
-          this.spawnTeleportSparks(bx, by, 1);
+          w.sparkAcc += dt;
+          const sparkInterval = w.phase === 'falling' ? 0.08 : 0.045 - w.boostBlend * 0.02;
+          if (w.sparkAcc >= sparkInterval) {
+            w.sparkAcc = 0;
+            this.spawnTeleportSparks(bx, by, 1);
+          }
+        } else if (w.trail.length > 0) {
+          w.trail = [];
         }
       }
 
@@ -1822,7 +1885,7 @@
       const baseDepth = 4 + depthOffset;
       g.setDepth(baseDepth + 0.0002);
 
-      // Bayangan tanah + pantulan cahaya merah + cincin penanda jalur Y (sejajar musuh)
+      // Bayangan tanah (+ pantulan cahaya merah & cincin penanda hanya saat wujud belati)
       const pulseFreq = isDropped ? 6 : 16;
       const pulse = 1 + Math.sin(timeSec * pulseFreq) * (isDropped ? 0.08 : 0.12) + w.boostBlend * 0.14;
       const glowPulse =
@@ -1832,14 +1895,16 @@
         (1 + w.boostBlend * 0.25);
       g.fillStyle(0x000000, isDropped ? 0.5 : 0.42);
       g.fillEllipse(Math.round(bx), Math.round(w.groundY), isDropped ? 13 : 11, isDropped ? 3.8 : 3.4);
-      g.fillStyle(0xef4444, (isDropped ? 0.16 : 0.18) * glowPulse);
-      g.fillEllipse(Math.round(bx), Math.round(w.groundY), 24 * pulse, 6.2 * pulse);
-      g.lineStyle(1, 0xff4d6d, (isDropped ? 0.68 : 0.78) * glowPulse);
-      g.strokeEllipse(Math.round(bx), Math.round(w.groundY), 13 * pulse, 4.2 * pulse);
+      if (isDaggerForm) {
+        g.fillStyle(0xef4444, (isDropped ? 0.16 : 0.18) * glowPulse);
+        g.fillEllipse(Math.round(bx), Math.round(w.groundY), 24 * pulse, 6.2 * pulse);
+        g.lineStyle(1, 0xff4d6d, (isDropped ? 0.68 : 0.78) * glowPulse);
+        g.strokeEllipse(Math.round(bx), Math.round(w.groundY), 13 * pulse, 4.2 * pulse);
+      }
 
       // Jejak cahaya merah 3 lapis di belakang belati teleport
       const boostWidth = 1 + w.boostBlend * 0.4;
-      if (!isDropped && w.trail.length >= 2) {
+      if (isDaggerForm && !isDropped && w.trail.length >= 2) {
         for (let i = 1; i < w.trail.length; i += 1) {
           const p0 = w.trail[i - 1];
           const p1 = w.trail[i];
@@ -1862,7 +1927,7 @@
         }
       }
 
-      // Halo cahaya merah lembut di sekitar belati
+      // Halo cahaya merah lembut di sekitar belati (nonaktif untuk pisau biasa)
       const ang = Number.isFinite(w.ang) ? w.ang : Math.atan2(w.uy, w.ux);
       const cos = Math.cos(ang);
       const sin = Math.sin(ang);
@@ -1871,10 +1936,12 @@
         y: by + lx * sin + ly * cos,
       });
 
-      g.fillStyle(0xdc2626, 0.2 * glowPulse);
-      g.fillCircle(bx, by, 9.5 * pulse);
-      g.fillStyle(0xff2e4c, 0.24 * glowPulse);
-      g.fillCircle(bx + cos * 1.2, by + sin * 1.2, 5.8 * pulse);
+      if (isDaggerForm) {
+        g.fillStyle(0xdc2626, 0.2 * glowPulse);
+        g.fillCircle(bx, by, 9.5 * pulse);
+        g.fillStyle(0xff2e4c, 0.24 * glowPulse);
+        g.fillCircle(bx + cos * 1.2, by + sin * 1.2, 5.8 * pulse);
+      }
 
       // Kilatan garis inti merah di sepanjang alur bilah & ujung belati
       const hasTex = this.ensureHumanTeleportWeaponSprites();
@@ -1882,14 +1949,18 @@
         const displayScale = 16 / 256;
         const flipY = cos < 0;
         if (this.humanTeleportWeaponGlow) {
-          const glowScale = displayScale * (1.02 + Math.sin(timeSec * 24) * 0.06);
-          this.humanTeleportWeaponGlow.setPosition(bx, by);
-          this.humanTeleportWeaponGlow.setRotation(ang);
-          this.humanTeleportWeaponGlow.setFlipY(flipY);
-          this.humanTeleportWeaponGlow.setScale(glowScale);
-          this.humanTeleportWeaponGlow.setAlpha(0.86 * glowPulse);
-          this.humanTeleportWeaponGlow.setDepth(baseDepth + 0.0003);
-          this.humanTeleportWeaponGlow.setVisible(true);
+          if (isDaggerForm) {
+            const glowScale = displayScale * (1.02 + Math.sin(timeSec * 24) * 0.06);
+            this.humanTeleportWeaponGlow.setPosition(bx, by);
+            this.humanTeleportWeaponGlow.setRotation(ang);
+            this.humanTeleportWeaponGlow.setFlipY(flipY);
+            this.humanTeleportWeaponGlow.setScale(glowScale);
+            this.humanTeleportWeaponGlow.setAlpha(0.86 * glowPulse);
+            this.humanTeleportWeaponGlow.setDepth(baseDepth + 0.0003);
+            this.humanTeleportWeaponGlow.setVisible(true);
+          } else {
+            this.humanTeleportWeaponGlow.setVisible(false);
+          }
         }
 
         this.humanTeleportWeaponSprite.setPosition(bx, by);
@@ -1900,14 +1971,16 @@
         this.humanTeleportWeaponSprite.setDepth(baseDepth + 0.0004);
         this.humanTeleportWeaponSprite.setVisible(true);
 
-        // Kilau inti merah-putih tipis di alur tengah bilah
-        const coreA = pt(0.5, 0);
-        const coreB = pt(5.3, 0);
-        g.lineStyle(1.7, 0xff2e4c, 0.45 * glowPulse);
-        g.beginPath();
-        g.moveTo(coreA.x, coreA.y);
-        g.lineTo(coreB.x, coreB.y);
-        g.strokePath();
+        // Kilau inti merah-putih tipis di alur tengah bilah (hanya belati)
+        if (isDaggerForm) {
+          const coreA = pt(0.5, 0);
+          const coreB = pt(5.3, 0);
+          g.lineStyle(1.7, 0xff2e4c, 0.45 * glowPulse);
+          g.beginPath();
+          g.moveTo(coreA.x, coreA.y);
+          g.lineTo(coreB.x, coreB.y);
+          g.strokePath();
+        }
       } else {
         // Fallback garis bilah merah sementara PNG selesai dimuat
         const tip = pt(8.5, 0);
@@ -2903,11 +2976,12 @@
         const ax = toScreenX(tx);
         const ay = toScreenY(ty);
 
+        const isDaggerForm = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
         const isReady = this.teleportCooldown <= 0 && dist >= 6;
         const baseAlpha = isReady ? 0.95 : 0.42;
         const pulse = Math.sin(timeSec * (isReady ? 9 : 4));
-        const color = '#ff3b30';
-        const coreColor = '#ffb4ae';
+        const color = isDaggerForm ? '#ff3b30' : '#22d3ee';
+        const coreColor = isDaggerForm ? '#ffb4ae' : '#cffafe';
         const imgScale = 1 + pulse * (isReady ? 0.035 : 0.01);
 
         // Transisi 2.5D halus saat crosshair diarahkan ke permukaan jalan yang bisa diakses player
@@ -2983,7 +3057,7 @@
             ? `translate(-50%, -50%) perspective(180px) rotateX(${rotX.toFixed(2)}deg) scale(${finalScale.toFixed(3)})`
             : `translate(-50%, -50%) scale(${finalScale.toFixed(3)})`;
         ov.img.classList.remove('is-head', 'is-body');
-        ov.img.classList.add('is-teleport');
+        ov.img.classList.toggle('is-teleport', isDaggerForm);
         ov.img.classList.toggle('is-empty', !isReady);
         return;
       }

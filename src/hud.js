@@ -8,7 +8,8 @@
 
   const WEAPON_ICONS = {
     'normal:unarmed': '<img src="icon-unarmed.png" alt="" draggable="false">',
-    'normal:knife': '<img src="icon-teleport-dagger.png" alt="" draggable="false">',
+    'normal:knife': '<img src="icon-knife.png" alt="" draggable="false">',
+    'normal:dagger': '<img src="icon-teleport-dagger.png" alt="" draggable="false">',
     'normal:pistol': '<img src="icon-pistol.png" alt="" draggable="false">',
     'knight:unarmed': '<img src="icon-knight-unarmed.png" alt="" draggable="false">',
     'knight:sword': '<img src="icon-knight-sword.png" alt="" draggable="false">',
@@ -52,9 +53,16 @@
     if (DOM.weaponEl && DOM.weaponEl.textContent !== weaponLabel) {
       DOM.weaponEl.textContent = weaponLabel;
     }
+    const isDaggerForm = Boolean(
+      !isKnight &&
+        isKnife &&
+        PG.activeScene &&
+        PG.activeScene.isDaggerFormActive &&
+        PG.activeScene.isDaggerFormActive(),
+    );
     const weaponIconKey = isKnight
       ? `knight:${isKnightSword ? 'sword' : 'unarmed'}`
-      : `normal:${isKnife ? 'knife' : isPistol ? 'pistol' : 'unarmed'}`;
+      : `normal:${isKnife ? (isDaggerForm ? 'dagger' : 'knife') : isPistol ? 'pistol' : 'unarmed'}`;
     if (weaponIconKey !== lastWeaponIconKey) {
       lastWeaponIconKey = weaponIconKey;
       if (DOM.weaponIconEl) {

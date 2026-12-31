@@ -1369,6 +1369,27 @@
       return false;
     },
 
+    isDaggerFormActive() {
+      // Monster kota utama & tambahan (termasuk selama animasi mati hingga benar-benar lenyap)
+      if (this.monsterSprite && this.monsterSprite.visible) return true;
+      if (this.extraMonsters) {
+        for (let i = 0; i < this.extraMonsters.length; i += 1) {
+          const m = this.extraMonsters[i];
+          if (m && m.sprite && m.sprite.visible) return true;
+        }
+      }
+      // Monster lorong Kos Kosan (aktif sejak reveal hingga benar-benar lenyap)
+      if (
+        this.inLorong &&
+        this.lorongMonsterSprite &&
+        this.lorongMonsterSprite.visible &&
+        this.lorongMonsterState !== 'lurking'
+      ) {
+        return true;
+      }
+      return false;
+    },
+
     isKnightTransformBlocked() {
       if (appState.masterControl) return false;
       if (this.hasActiveStoryBegalEnemies()) return true;

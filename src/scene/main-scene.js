@@ -35,6 +35,7 @@
       this.jumpBufferTimer = 0;
       this.prevJumpDown = false;
       appState.jumpLockUntil = 0;
+      appState.dialogueInputLockUntil = 0;
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
@@ -898,9 +899,10 @@
             this.humanPistolPhase = 'idle';
             appState.weapon = target;
             this.humanPistolSprite.setFrame(0);
-            if (target === 'knife' && this.humanKnifeSprite && this.anims.exists('knife-draw')) {
+            const drawKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-draw') : 'knife-draw';
+            if (target === 'knife' && this.humanKnifeSprite && this.anims.exists(drawKey)) {
               this.humanKnifePhase = 'drawing';
-              this.humanKnifeSprite.play('knife-draw', true);
+              this.humanKnifeSprite.play(drawKey, true);
             }
             PG.hud.syncHud();
           }
@@ -1044,13 +1046,22 @@
         this.humanKnifeSprite.setFlipX(this.facing === 1); // Default menghadap kiri -> flip saat kanan
         this.humanKnifeSprite.setVisible(appState.form !== 'knight' && appState.weapon === 'knife');
         this.humanKnifeSprite.on('animationcomplete', (anim) => {
-          if (anim.key === 'knife-draw' && this.humanKnifePhase === 'drawing') {
+          if (
+            (anim.key === 'knife-draw' || anim.key === 'knife-plain-draw') &&
+            this.humanKnifePhase === 'drawing'
+          ) {
             this.humanKnifePhase = 'ready';
             this.humanKnifeSprite.setFrame(3);
-          } else if (anim.key === 'knife-slash' && this.humanKnifePhase === 'slashing') {
+          } else if (
+            (anim.key === 'knife-slash' || anim.key === 'knife-plain-slash') &&
+            this.humanKnifePhase === 'slashing'
+          ) {
             this.humanKnifePhase = 'ready';
             this.humanKnifeSprite.setFrame(3);
-          } else if (anim.key === 'knife-sheathe' && this.humanKnifePhase === 'sheathing') {
+          } else if (
+            (anim.key === 'knife-sheathe' || anim.key === 'knife-plain-sheathe') &&
+            this.humanKnifePhase === 'sheathing'
+          ) {
             const target = this.pendingWeapon || 'unarmed';
             this.pendingWeapon = null;
             this.humanKnifePhase = 'idle';
@@ -1182,6 +1193,109 @@
           attachHumanKnifeCarrySprite();
         };
         knifeCarryImg.src = S.HUMAN_KNIFE_CARRY_SHEET_DATA_URI;
+      }
+
+      // Sprite sheet pisau biasa (digunakan otomatis saat tidak ada monster)
+      if (S.HUMAN_PLAIN_KNIFE_SHEET_DATA_URI) {
+        if (this.textures.exists('human_knife_plain')) {
+          if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+        } else {
+          const knifePlainImg = new Image();
+          knifePlainImg.onload = () => {
+            if (!this.textures.exists('human_knife_plain')) {
+              this.textures.addSpriteSheet('human_knife_plain', knifePlainImg, {
+                frameWidth: S.HUMAN_KNIFE_FRAME_W,
+                frameHeight: S.HUMAN_KNIFE_FRAME_H,
+              });
+            }
+            if (!this.anims.exists('knife-plain-draw')) {
+              this.anims.create({
+                key: 'knife-plain-draw',
+                frames: this.anims.generateFrameNumbers('human_knife_plain', { start: 0, end: 3 }),
+                frameRate: 12,
+                repeat: 0,
+              });
+            }
+            if (!this.anims.exists('knife-plain-slash')) {
+              this.anims.create({
+                key: 'knife-plain-slash',
+                frames: [
+                  { key: 'human_knife_plain', frame: 4 },
+                  { key: 'human_knife_plain', frame: 5 },
+                  { key: 'human_knife_plain', frame: 6 },
+                  { key: 'human_knife_plain', frame: 3 },
+                ],
+                frameRate: 18,
+                repeat: 0,
+              });
+            }
+            if (!this.anims.exists('knife-plain-sheathe')) {
+              this.anims.create({
+                key: 'knife-plain-sheathe',
+                frames: [
+                  { key: 'human_knife_plain', frame: 3 },
+                  { key: 'human_knife_plain', frame: 2 },
+                  { key: 'human_knife_plain', frame: 7 },
+                  { key: 'human_knife_plain', frame: 0 },
+                ],
+                frameRate: 12,
+                repeat: 0,
+              });
+            }
+            if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+          };
+          knifePlainImg.src = S.HUMAN_PLAIN_KNIFE_SHEET_DATA_URI;
+        }
+      }
+      if (S.HUMAN_PLAIN_KNIFE_WALK_SHEET_DATA_URI) {
+        if (this.textures.exists('human_knife_plain_walk')) {
+          if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+        } else {
+          const knifePlainWalkImg = new Image();
+          knifePlainWalkImg.onload = () => {
+            if (!this.textures.exists('human_knife_plain_walk')) {
+              this.textures.addSpriteSheet('human_knife_plain_walk', knifePlainWalkImg, {
+                frameWidth: S.HUMAN_KNIFE_WALK_FRAME_W,
+                frameHeight: S.HUMAN_KNIFE_WALK_FRAME_H,
+              });
+            }
+            if (!this.anims.exists('knife-plain-walk-slash')) {
+              this.anims.create({
+                key: 'knife-plain-walk-slash',
+                frames: this.anims.generateFrameNumbers('human_knife_plain_walk', { start: 0, end: 4 }),
+                frameRate: 14,
+                repeat: -1,
+              });
+            }
+            if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+          };
+          knifePlainWalkImg.src = S.HUMAN_PLAIN_KNIFE_WALK_SHEET_DATA_URI;
+        }
+      }
+      if (S.HUMAN_PLAIN_KNIFE_CARRY_SHEET_DATA_URI) {
+        if (this.textures.exists('human_knife_plain_carry')) {
+          if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+        } else {
+          const knifePlainCarryImg = new Image();
+          knifePlainCarryImg.onload = () => {
+            if (!this.textures.exists('human_knife_plain_carry')) {
+              this.textures.addSpriteSheet('human_knife_plain_carry', knifePlainCarryImg, {
+                frameWidth: S.HUMAN_KNIFE_CARRY_FRAME_W,
+                frameHeight: S.HUMAN_KNIFE_CARRY_FRAME_H,
+              });
+            }
+            if (!this.anims.exists('knife-plain-carry-walk')) {
+              this.anims.create({
+                key: 'knife-plain-carry-walk',
+                frames: this.anims.generateFrameNumbers('human_knife_plain_carry', { start: 0, end: 3 }),
+                frameRate: 9,
+                repeat: -1,
+              });
+            }
+            if (this.syncKnifeSkin) this.syncKnifeSkin(true);
+          };
+          knifePlainCarryImg.src = S.HUMAN_PLAIN_KNIFE_CARRY_SHEET_DATA_URI;
+        }
       }
 
       // Sprite sheet pukulan tangan kosong manusia (8 frame seragam hadap kiri)
@@ -4055,8 +4169,10 @@
       return Boolean(
         (PG.cutscene && PG.cutscene.isActive()) ||
           (PG.dialogue && PG.dialogue.isActive()) ||
+          Date.now() < (appState.dialogueInputLockUntil || 0) ||
           this.kompleksPosterPopupOpen ||
           this.humanTeleportInfoPopupOpen ||
+          this.teleportUnlockPopupOpen ||
           this.begalCutscenePending ||
           this.isExitingBedroom ||
           this.isExitingLorong ||
@@ -4068,6 +4184,9 @@
 
     stopPlayerMotionAndActions() {
       if (PG.input && PG.input.clearAllInputs) PG.input.clearAllInputs();
+      if (this.input && this.input.keyboard && this.input.keyboard.resetKeys) {
+        this.input.keyboard.resetKeys();
+      }
       this.pointerShootHeld = false;
       this.isBlocking = false;
       this.blockImpactTimer = 0;
@@ -4261,6 +4380,7 @@
       this.jumpBufferTimer = 0;
       this.prevJumpDown = false;
       appState.jumpLockUntil = 0;
+      appState.dialogueInputLockUntil = 0;
       this.playerGroundY = C.GROUND_Y;
       this.playerJumpZ = 0;
       this.playerJumpVz = 0;
@@ -4329,13 +4449,15 @@
       this.syncSatpamVisibility();
       this.syncBengkelMechanicVisibility();
       this.syncUstadVisibility();
-      this.syncKosGirlVisibility(false);
+      this.syncKosGirlVisibility(true);
       appState.weapon = 'unarmed';
       appState.knightWeapon = 'unarmed';
       appState.humanTeleportUnlocked = false;
       appState.humanTeleportTutorialDone = false;
       appState.humanMeleeTutorialDone = false;
       appState.lorongOutroDone = false;
+      appState.teleportUnlockPopupDone = false;
+      if (this.closeTeleportUnlockPopup) this.closeTeleportUnlockPopup();
       this.stopHumanTeleportTutorial();
       this.playerGroundY = C.BEDROOM_START_Y;
       this.player.setPosition(C.BEDROOM_START_X, this.playerGroundY);
@@ -4936,6 +5058,7 @@
           humanTeleportTutorialDone: Boolean(appState.humanTeleportTutorialDone),
           humanMeleeTutorialDone: Boolean(appState.humanMeleeTutorialDone),
           lorongOutroDone: Boolean(appState.lorongOutroDone),
+          teleportUnlockPopupDone: Boolean(appState.teleportUnlockPopupDone),
           masterControl: Boolean(appState.masterControl),
           location: appState.location,
         },
@@ -5369,6 +5492,7 @@
       appState.humanTeleportTutorialDone = Boolean(app.humanTeleportTutorialDone);
       appState.humanMeleeTutorialDone = Boolean(app.humanMeleeTutorialDone);
       appState.lorongOutroDone = Boolean(app.lorongOutroDone);
+      appState.teleportUnlockPopupDone = Boolean(app.teleportUnlockPopupDone);
       appState.masterControl = Boolean(appState.devMode);
       appState.location = app.location === 'desert' ? 'desert' : 'city';
 
@@ -6341,13 +6465,41 @@
         this.syncSatpamVisibility();
         this.syncBengkelMechanicVisibility();
         this.syncUstadVisibility();
-        this.syncKosGirlVisibility(true);
-        // Langsung mulai adegan cewek berjalan & cutscene dengan fade cinematic
-        this.lorongEventTriggered = true;
-        this.lorongFocusActive = true;
-        this.kosGirlBubbleGapTimer = 0.9;
-        if (this.kosGirlSprite) this.kosGirlSprite.setVisible(true);
-        if (this.kosGirlShadow) this.kosGirlShadow.setVisible(true);
+        const lorongCompleted = Boolean(appState.lorongOutroDone);
+        const lorongInProgress = Boolean(
+          !lorongCompleted &&
+            (this.lorongCutscenePlayed || this.lorongMonsterState === 'death' || this.lorongMonsterHp <= 0),
+        );
+        if (lorongCompleted) {
+          this.lorongEventTriggered = true;
+          this.lorongCutscenePlayed = true;
+          this.lorongCutsceneDelayTimer = 0;
+          this.lorongOutroPending = false;
+          this.lorongOutroDelayTimer = 0;
+          this.lorongOutroStarted = true;
+          this.lorongFocusActive = false;
+          this.lorongFocusZoom = 1;
+          this.kosGirlState = 'entered';
+          this.lorongMonsterState = 'death';
+          this.lorongMonsterHp = 0;
+          this.lorongMonsterDeathTimer = 99;
+          this.stopHumanTeleportTutorial();
+          this.syncKosGirlVisibility(false);
+          if (this.drawLorongDoor) this.drawLorongDoor(0, 0);
+        } else if (lorongInProgress) {
+          this.lorongFocusActive = false;
+          this.lorongFocusZoom = 1;
+          this.lorongCutsceneDelayTimer = 0;
+          this.syncKosGirlVisibility(false);
+        } else {
+          this.syncKosGirlVisibility(true);
+          // Langsung mulai adegan cewek berjalan & cutscene dengan fade cinematic
+          this.lorongEventTriggered = true;
+          this.lorongFocusActive = true;
+          this.kosGirlBubbleGapTimer = 0.9;
+          if (this.kosGirlSprite) this.kosGirlSprite.setVisible(true);
+          if (this.kosGirlShadow) this.kosGirlShadow.setVisible(true);
+        }
         this.syncLocationButtonLabel();
         if (this.applyLocation) this.applyLocation();
         this.updateCamera(0, true);
@@ -6420,15 +6572,15 @@
 
     syncKosGirlVisibility(resetWalk = false) {
       const show = Boolean(this.inLorong);
+      if (resetWalk) {
+        this.resetKosGirlWalk();
+        this.resetLorongMonster();
+      }
       const showGirl = Boolean(
         show &&
           this.kosGirlState !== 'entered' &&
           (this.lorongEventTriggered || this.lorongCutscenePlayed),
       );
-      if (resetWalk || !show) {
-        this.resetKosGirlWalk();
-        this.resetLorongMonster();
-      }
       if (!show && this.drawLorongDoor) {
         this.drawLorongDoor(0, 0);
       }
@@ -9021,6 +9173,9 @@
         PG.hud.syncHud();
         if (fade) fade.classList.remove('is-active');
         if (this.showNotice) this.showNotice('Perumahan — Malam Hari');
+        if (appState.humanTeleportUnlocked && !appState.teleportUnlockPopupDone) {
+          this.openTeleportUnlockPopup();
+        }
       }, 400);
     }
 
@@ -9304,6 +9459,8 @@
     onHumanTeleportDepleted() {
       if (
         !this.inLorong ||
+        appState.lorongOutroDone ||
+        this.lorongMonsterState === 'death' ||
         appState.humanMeleeTutorialDone ||
         this.humanMeleeTutorialActive ||
         this.humanTeleportInfoPopupOpen ||
@@ -9361,8 +9518,8 @@
         '          <path d="M11 4l1 2-2 1"/>',
         '        </svg>',
         '      </div>',
-        '      <h2 id="teleport-info-title" class="teleport-info-popup__title is-gold">Charge Teleport (6/6)</h2>',
-        '      <p class="teleport-info-popup__desc">Klik kanan untuk melempar &amp; teleport. Charge hanya berkurang saat <b>berhasil teleport</b> — belati tetap bisa dilempar saat cooldown.</p>',
+        '      <h2 id="teleport-info-title" class="teleport-info-popup__title is-gold">Teleport (6/6)</h2>',
+        '      <p class="teleport-info-popup__desc">Klik kanan tahan untuk mengarahkan dan lepas untuk melempar belati, klik kanan 1 kali lagi untuk teleport ke posisi belati.<br>Kamu bisa teleport sebanyak <b>6 kali</b> secara berturut-turut sebelum energi habis dan harus menunggu cooldown.</p>',
         '    </div>',
         '    <div class="teleport-info-popup__slide" data-slide="1" hidden>',
         '      <div class="teleport-info-popup__icon is-red" aria-hidden="true">',
@@ -9373,8 +9530,8 @@
         '          <path d="M12 3a9 9 0 0 1 9 9" stroke="#38bdf8" stroke-width="2.5"/>',
         '        </svg>',
         '      </div>',
-        '      <h2 class="teleport-info-popup__title is-red">Cooldown Jam (15d &amp; 3d)</h2>',
-        '      <p class="teleport-info-popup__desc">Habis total (0/6) butuh <b>15 detik</b> (<span class="txt-red">merah</span>) untuk bar pertama. Berikutnya <b>3 detik/bar</b> (<span class="txt-blue">biru</span>) — <b>harus diam</b>, batal jika bergerak/menyerang.</p>',
+        '      <h2 class="teleport-info-popup__title is-red">Cooldown Jam (10d &amp; 2d)</h2>',
+        '      <p class="teleport-info-popup__desc">Jika seluruh energi habis maka kamu perlu menunggu <b>10 detik</b> (<span class="txt-red">merah</span>) untuk cooldown stok energi pertama.<br>Setiap penambahan energi memakan waktu <b>2 detik</b> (<span class="txt-blue">biru</span>) dan harus dilakukan dalam <b>kondisi diam</b>.</p>',
         '    </div>',
         '    <div class="teleport-info-popup__slide" data-slide="2" hidden>',
         '      <div class="teleport-info-popup__icon is-cyan" aria-hidden="true">',
@@ -9384,8 +9541,8 @@
         '          <path d="M16 8l-8 8" stroke="#ff6b81"/>',
         '        </svg>',
         '      </div>',
-        '      <h2 class="teleport-info-popup__title is-cyan">Monster Kebal Tangan Kosong</h2>',
-        '      <p class="teleport-info-popup__desc">Pukulan manusia tidak mengurangi HP monster. Ganti ke <b>Belati</b> (<code>2</code> / <code>TAB</code>), lalu serang dengan <b><code>F</code> / Klik Kiri</b>.</p>',
+        '      <h2 class="teleport-info-popup__title is-cyan">Serangan (F/Klik Kiri)</h2>',
+        '      <p class="teleport-info-popup__desc">Pukulan/senjata manusia biasa tidak memberikan damage pada monster.<br>Ganti ke <b>Belati</b> (<code>2</code> / <code>TAB</code>), lalu serang dengan <b><code>F</code> / Klik Kiri</b>.</p>',
         '    </div>',
         '    <div class="teleport-info-popup__slide" data-slide="3" hidden>',
         '      <div class="teleport-info-popup__icon is-green" aria-hidden="true">',
@@ -9394,8 +9551,8 @@
         '          <path d="M8 12.5l3 3 5-6"/>',
         '        </svg>',
         '      </div>',
-        '      <h2 class="teleport-info-popup__title is-green">Tangkis Serangan (Alt)</h2>',
-        '      <p class="teleport-info-popup__desc">Tahan <b><code>Alt</code></b> saat monster menyerang untuk menangkis &amp; mendorongnya mundur tanpa terkena damage.</p>',
+        '      <h2 class="teleport-info-popup__title is-green">Guard Stance (Alt)</h2>',
+        '      <p class="teleport-info-popup__desc">Tahan <b><code>Alt</code></b> saat monster menyerang untuk bertahan &amp; meminimalisir terkena damage.<br>Saat dalam posisi bertahan ini energi belati akan terisi kembali.</p>',
         '    </div>',
         '  </div>',
         '  <div class="teleport-info-popup__nav">',
@@ -9488,7 +9645,7 @@
     }
 
     openHumanTeleportInfoPopup() {
-      if (appState.humanMeleeTutorialDone || !this.inLorong) return;
+      if (appState.humanMeleeTutorialDone || appState.lorongOutroDone || this.lorongMonsterState === 'death' || !this.inLorong) return;
       const el = this.ensureHumanTeleportInfoPopupEl();
       if (!el) {
         this.startHumanMeleeTutorial();
@@ -9517,6 +9674,88 @@
       }
       if (this.inLorong && !appState.humanMeleeTutorialDone && !this.humanMeleeTutorialActive) {
         this.startHumanMeleeTutorial();
+      }
+    }
+
+    ensureTeleportUnlockPopupEl() {
+      const stageEl = document.getElementById('game-stage');
+      if (!stageEl) return null;
+      if (this.teleportUnlockPopupEl && this.teleportUnlockPopupEl.parentNode === stageEl) {
+        return this.teleportUnlockPopupEl;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'teleport-info-popup';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.setAttribute('aria-labelledby', 'teleport-unlock-title');
+      wrap.hidden = true;
+      wrap.innerHTML = [
+        '<div class="teleport-info-popup__card">',
+        '  <div class="teleport-info-popup__header">',
+        '    <span class="teleport-info-popup__badge">SKILL TERBUKA</span>',
+        '    <span class="teleport-info-popup__counter">INFO</span>',
+        '  </div>',
+        '  <div class="teleport-info-popup__slides">',
+        '    <div class="teleport-info-popup__slide is-active">',
+        '      <div class="teleport-info-popup__icon is-gold" aria-hidden="true">',
+        '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">',
+        '          <path d="M19 5L9 15"/>',
+        '          <path d="M15 5h4v4"/>',
+        '          <path d="M5 19l4-4"/>',
+        '          <path d="M6 12l6 6"/>',
+        '          <path d="M11 4l1 2-2 1"/>',
+        '        </svg>',
+        '      </div>',
+        '      <h2 id="teleport-unlock-title" class="teleport-info-popup__title is-gold">Skill Teleport Berhasil Dibuka</h2>',
+        '      <p class="teleport-info-popup__desc">Skill <b>Belati Teleport</b> kini berhasil dibuka.<br>Skill ini <b>tidak bisa digunakan sembarangan di depan manusia biasa</b> — hanya bisa digunakan untuk bertarung melawan <b>monster</b>.</p>',
+        '    </div>',
+        '  </div>',
+        '  <div class="teleport-info-popup__nav">',
+        '    <span></span>',
+        '    <button type="button" class="teleport-info-popup__icon-btn is-done" aria-label="Mengerti">',
+        '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M5 13l4 4L19 7"/></svg>',
+        '    </button>',
+        '  </div>',
+        '</div>',
+      ].join('');
+      const doneBtn = wrap.querySelector('.is-done');
+      if (doneBtn) {
+        doneBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeTeleportUnlockPopup();
+        });
+      }
+      stageEl.appendChild(wrap);
+      this.teleportUnlockPopupEl = wrap;
+      return wrap;
+    }
+
+    isTeleportUnlockPopupOpen() {
+      return Boolean(this.teleportUnlockPopupOpen);
+    }
+
+    openTeleportUnlockPopup() {
+      if (appState.teleportUnlockPopupDone) return;
+      const el = this.ensureTeleportUnlockPopupEl();
+      if (!el) return;
+      appState.teleportUnlockPopupDone = true;
+      this.teleportUnlockPopupOpen = true;
+      this.stopPlayerMotionAndActions();
+      if (this.cancelKnightTeleportAim) this.cancelKnightTeleportAim();
+      el.hidden = false;
+      const doneBtn = el.querySelector('.is-done');
+      if (doneBtn && doneBtn.focus) doneBtn.focus({ preventScroll: true });
+    }
+
+    closeTeleportUnlockPopup() {
+      this.teleportUnlockPopupOpen = false;
+      if (this.teleportUnlockPopupEl) {
+        this.teleportUnlockPopupEl.hidden = true;
+      }
+      const stageEl = document.getElementById('game-stage');
+      if (stageEl && stageEl.focus) {
+        stageEl.focus({ preventScroll: true });
       }
     }
 
@@ -12943,6 +13182,12 @@
       const controlLocked = this.isPlayerControlLocked();
       if (controlLocked && !this.wasPlayerControlLocked) {
         this.stopPlayerMotionAndActions();
+      } else if (controlLocked && Date.now() < (appState.dialogueInputLockUntil || 0)) {
+        if (this.input && this.input.keyboard && this.input.keyboard.resetKeys) {
+          this.input.keyboard.resetKeys();
+        }
+      } else if (!controlLocked && this.wasPlayerControlLocked) {
+        if (PG.input && PG.input.clearAllInputs) PG.input.clearAllInputs();
       }
       this.wasPlayerControlLocked = controlLocked;
 
@@ -13049,6 +13294,8 @@
             this.syncLorongExitPrompt();
             this.updateKosGirl(0);
             this.updateLorongMonster(0);
+            this.updateMonster(0);
+            this.updateBegalEnemies(0, timeSec);
           } else {
             this.syncKompleksHomePrompt();
             this.syncKompleksLorongPrompt();
@@ -13185,6 +13432,8 @@
             this.syncLorongExitPrompt();
             this.updateKosGirl(worldDt);
             this.updateLorongMonster(worldDt);
+            this.updateMonster(worldDt);
+            this.updateBegalEnemies(worldDt, timeSec);
             this.syncHumanTutorialDim();
           } else {
             this.syncKompleksHomePrompt();
@@ -14066,6 +14315,8 @@
           this.syncLorongExitPrompt();
           this.updateKosGirl(worldDt);
           this.updateLorongMonster(worldDt);
+          this.updateMonster(worldDt);
+          this.updateBegalEnemies(worldDt, timeSec);
         } else {
           this.syncKompleksHomePrompt();
           this.syncKompleksLorongPrompt();
