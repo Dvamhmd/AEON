@@ -148,10 +148,12 @@
       this.bgRoadTiles = Array.from(roadBand.querySelectorAll('.bg-tile'));
       if (!this.bgPreloaded) {
         this.bgPreloaded = true;
-        ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/bg-lorong.jpg', 'assets/bg/bg-training-arena.jpg', 'assets/bg/poster-hilang.png', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
-          const img = new Image();
-          img.src = src;
-        });
+        window.setTimeout(() => {
+          ['assets/bg/bg-bedroom-spacious.jpg', 'assets/bg/bg-kompleks.jpg', 'assets/bg/bg-kompleks-exit.jpg', 'assets/bg/bg-lorong.jpg', 'assets/bg/bg-training-arena.jpg', 'assets/bg/poster-hilang.png', 'assets/bg/desert-sky.png', 'assets/bg/desert-scenery.png', 'assets/bg/desert-road.png'].forEach((src) => {
+            const img = new Image();
+            img.src = src;
+          });
+        }, 2200);
       }
       return layer;
     },
@@ -205,20 +207,34 @@
       }
 
       const firstTileIdx = Math.floor(offsetPx / tileW);
+      const widthStr = `${tileW + 1}px`;
       for (let i = 0; i < tiles.length; i += 1) {
         const tile = tiles[i];
         if (i >= neededTiles) {
-          tile.style.display = 'none';
+          if (tile._lastDisplay !== 'none') {
+            tile._lastDisplay = 'none';
+            tile.style.display = 'none';
+          }
           continue;
         }
         const tileIdx = firstTileIdx + i;
         const x = tileIdx * tileW - offsetPx;
         const isFlipped = allowFlip && (((tileIdx % 2) + 2) % 2) === 1;
-        tile.style.display = 'block';
-        tile.style.width = `${tileW + 1}px`;
-        tile.style.transform = isFlipped
+        if (tile._lastDisplay !== 'block') {
+          tile._lastDisplay = 'block';
+          tile.style.display = 'block';
+        }
+        if (tile._lastWidth !== widthStr) {
+          tile._lastWidth = widthStr;
+          tile.style.width = widthStr;
+        }
+        const transformStr = isFlipped
           ? `translate3d(${x}px, 0, 0) scaleX(-1)`
           : `translate3d(${x}px, 0, 0)`;
+        if (tile._lastTransform !== transformStr) {
+          tile._lastTransform = transformStr;
+          tile.style.transform = transformStr;
+        }
       }
     },
 
@@ -236,18 +252,45 @@
         ? forcedLeftCss
         : Math.round(this.cameraX * zoom - safeW * 0.5);
 
+      const applyRoomEl = (el, w, h, tx, ty, extra = '') => {
+        const wStr = `${w}px`;
+        const hStr = `${h}px`;
+        const tStr = `translate3d(${tx}px, ${ty}px, 0)${extra}`;
+        if (el._lastW !== wStr) {
+          el._lastW = wStr;
+          el.style.width = wStr;
+        }
+        if (el._lastH !== hStr) {
+          el._lastH = hStr;
+          el.style.height = hStr;
+        }
+        if (el._lastT !== tStr) {
+          el._lastT = tStr;
+          el.style.transform = tStr;
+          return true;
+        }
+        return false;
+      };
+
       if (this.inBedroom && this.bgBedroomImgEl) {
         // Kunci 1:1 dengan kamera Phaser pada semua rasio layar (anchor bawah agar lantai tidak terpotong)
         const roomW = Math.round(C.BEDROOM_WORLD_W * zoom);
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
         const left = -worldLeftCss || 0;
         const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
-        this.bgBedroomImgEl.style.width = `${roomW}px`;
-        this.bgBedroomImgEl.style.height = `${roomH}px`;
-        this.bgBedroomImgEl.style.transform = `translate3d(${left}px, ${top}px, 0) scaleX(-1)`;
-        this.bedroomImgRect = { left, top, width: roomW, height: roomH, mismatch: false };
-        if (PG.devWalkable && PG.devWalkable.syncOverlay) {
-          PG.devWalkable.syncOverlay();
+        const prevRect = this.bedroomImgRect;
+        const changed =
+          applyRoomEl(this.bgBedroomImgEl, roomW, roomH, left, top, ' scaleX(-1)') ||
+          !prevRect ||
+          prevRect.left !== left ||
+          prevRect.top !== top ||
+          prevRect.width !== roomW ||
+          prevRect.height !== roomH;
+        if (changed) {
+          this.bedroomImgRect = { left, top, width: roomW, height: roomH, mismatch: false };
+          if (PG.devWalkable && PG.devWalkable.syncOverlay) {
+            PG.devWalkable.syncOverlay();
+          }
         }
         return;
       }
@@ -257,9 +300,7 @@
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
         const left = -worldLeftCss || 0;
         const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
-        this.bgTrainingImgEl.style.width = `${roomW}px`;
-        this.bgTrainingImgEl.style.height = `${roomH}px`;
-        this.bgTrainingImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        applyRoomEl(this.bgTrainingImgEl, roomW, roomH, left, top);
         return;
       }
 
@@ -268,9 +309,7 @@
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
         const left = -worldLeftCss || 0;
         const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
-        this.bgLorongImgEl.style.width = `${roomW}px`;
-        this.bgLorongImgEl.style.height = `${roomH}px`;
-        this.bgLorongImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        applyRoomEl(this.bgLorongImgEl, roomW, roomH, left, top);
         return;
       }
 
@@ -279,31 +318,23 @@
         const roomH = Math.round(C.BASE_HEIGHT * zoom);
         const left = -worldLeftCss || 0;
         const top = Number.isFinite(forcedTopCss) ? (-forcedTopCss || 0) : Math.round(safeH - roomH);
-        this.bgKompleksImgEl.style.width = `${segW + 1}px`;
-        this.bgKompleksImgEl.style.height = `${roomH}px`;
-        this.bgKompleksImgEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        applyRoomEl(this.bgKompleksImgEl, segW + 1, roomH, left, top);
         if (this.bgKompleksExtImgEl) {
-          this.bgKompleksExtImgEl.style.width = `${segW}px`;
-          this.bgKompleksExtImgEl.style.height = `${roomH}px`;
-          this.bgKompleksExtImgEl.style.transform = `translate3d(${left + segW}px, ${top}px, 0)`;
+          applyRoomEl(this.bgKompleksExtImgEl, segW, roomH, left + segW, top);
         }
         if (this.bgKompleksPosterImgEl) {
-          const posterW = (18 / 2000) * segW;
-          const posterH = (23.5 / 562) * roomH;
-          const posterX = left + segW + (1137.5 / 2000) * segW - posterW * 0.5;
-          const posterY = top + (389 / 562) * roomH - posterH * 0.5;
-          this.bgKompleksPosterImgEl.style.width = `${posterW}px`;
-          this.bgKompleksPosterImgEl.style.height = `${posterH}px`;
-          this.bgKompleksPosterImgEl.style.transform = `translate3d(${posterX}px, ${posterY}px, 0)`;
+          const posterW = Math.round(((18 / 2000) * segW) * 10) / 10;
+          const posterH = Math.round(((23.5 / 562) * roomH) * 10) / 10;
+          const posterX = Math.round((left + segW + (1137.5 / 2000) * segW - posterW * 0.5) * 10) / 10;
+          const posterY = Math.round((top + (389 / 562) * roomH - posterH * 0.5) * 10) / 10;
+          applyRoomEl(this.bgKompleksPosterImgEl, posterW, posterH, posterX, posterY);
         }
         if (this.bgKompleksLorongDarkEl) {
-          const lorongW = (92 / 2000) * segW;
-          const lorongH = (128 / 562) * roomH;
-          const lorongX = left + segW + (659 / 2000) * segW;
-          const lorongY = top + (322 / 562) * roomH;
-          this.bgKompleksLorongDarkEl.style.width = `${lorongW}px`;
-          this.bgKompleksLorongDarkEl.style.height = `${lorongH}px`;
-          this.bgKompleksLorongDarkEl.style.transform = `translate3d(${lorongX}px, ${lorongY}px, 0)`;
+          const lorongW = Math.round(((92 / 2000) * segW) * 10) / 10;
+          const lorongH = Math.round(((128 / 562) * roomH) * 10) / 10;
+          const lorongX = Math.round((left + segW + (659 / 2000) * segW) * 10) / 10;
+          const lorongY = Math.round((top + (322 / 562) * roomH) * 10) / 10;
+          applyRoomEl(this.bgKompleksLorongDarkEl, lorongW, lorongH, lorongX, lorongY);
         }
         return;
       }

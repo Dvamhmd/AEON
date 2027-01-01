@@ -48,8 +48,182 @@
       return true;
     },
 
+    resetRunStowAnimSpeed() {
+      if (this.humanPistolSprite && this.humanPistolSprite.anims) {
+        this.humanPistolSprite.anims.timeScale = 1;
+      }
+      if (this.humanKnifeSprite && this.humanKnifeSprite.anims) {
+        this.humanKnifeSprite.anims.timeScale = 1;
+      }
+      if (this.knightSwordSprite && this.knightSwordSprite.anims) {
+        this.knightSwordSprite.anims.timeScale = 1;
+      }
+      if (this.humanPistolRunStowSprite && this.humanPistolRunStowSprite.anims) {
+        this.humanPistolRunStowSprite.anims.timeScale = 1;
+      }
+      if (this.humanKnifeRunStowSprite && this.humanKnifeRunStowSprite.anims) {
+        this.humanKnifeRunStowSprite.anims.timeScale = 1;
+      }
+    },
+
+    clearRunStow() {
+      this.resetRunStowAnimSpeed();
+      if (this.humanPistolRunStowSprite && this.humanPistolRunStowSprite.anims) {
+        this.humanPistolRunStowSprite.anims.stop();
+        this.humanPistolRunStowSprite.setFrame(0);
+      }
+      if (this.humanKnifeRunStowSprite && this.humanKnifeRunStowSprite.anims) {
+        this.humanKnifeRunStowSprite.anims.stop();
+        this.humanKnifeRunStowSprite.setFrame(0);
+      }
+      this.runStowedWeapon = null;
+      this.runStowedKnightWeapon = null;
+      this.runStowState = null;
+      this.runStowUseRunSprite = false;
+      this.runStowStopTimer = 0;
+    },
+
+    beginRunStowWeapon() {
+      if (this.runStowState === 'stowing') return true;
+      if (appState.form === 'knight') {
+        if (appState.knightWeapon !== 'sword') return false;
+        if (!this.beginKnightSwordSheathe('unarmed')) return false;
+        if (this.knightSwordSprite && this.knightSwordSprite.anims) {
+          this.knightSwordSprite.anims.timeScale = 1.45;
+        }
+        this.runStowedKnightWeapon = 'sword';
+        this.runStowedWeapon = null;
+        this.runStowState = 'stowing';
+        this.runStowUseRunSprite = false;
+        this.runStowStopTimer = 0;
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-unarmed');
+        return true;
+      }
+      if (appState.weapon === 'pistol') {
+        if (this.humanPistolRunStowSprite && this.anims.exists('pistol-run-holster')) {
+          if (this.cancelPistolAim) this.cancelPistolAim();
+          if (this.humanPistolSprite && this.humanPistolSprite.anims) {
+            this.humanPistolSprite.anims.stop();
+          }
+          this.pendingWeapon = 'unarmed';
+          this.humanPistolPhase = 'holstering';
+          this.shootAnimTimer = 0;
+          if (this.humanPistolRunStowSprite.anims) {
+            this.humanPistolRunStowSprite.anims.stop();
+            this.humanPistolRunStowSprite.anims.timeScale = 1;
+          }
+          this.humanPistolRunStowSprite.setFrame(0);
+          this.humanPistolRunStowSprite.play('pistol-run-holster', false);
+          this.runStowedWeapon = 'pistol';
+          this.runStowedKnightWeapon = null;
+          this.runStowState = 'stowing';
+          this.runStowUseRunSprite = true;
+          this.runStowStopTimer = 0;
+          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-unarmed');
+          return true;
+        }
+        if (!this.beginPistolHolster('unarmed')) return false;
+        if (this.humanPistolSprite && this.humanPistolSprite.anims) {
+          this.humanPistolSprite.anims.timeScale = 1.45;
+        }
+        this.runStowedWeapon = 'pistol';
+        this.runStowedKnightWeapon = null;
+        this.runStowState = 'stowing';
+        this.runStowUseRunSprite = false;
+        this.runStowStopTimer = 0;
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-unarmed');
+        return true;
+      }
+      if (appState.weapon === 'knife') {
+        const runSheatheKey = this.getKnifeAnimKey
+          ? this.getKnifeAnimKey('knife-run-sheathe')
+          : 'knife-run-sheathe';
+        if (this.humanKnifeRunStowSprite && this.anims.exists(runSheatheKey)) {
+          if (this.humanKnifeSprite && this.humanKnifeSprite.anims) {
+            this.humanKnifeSprite.anims.stop();
+          }
+          this.pendingWeapon = 'unarmed';
+          this.humanKnifePhase = 'sheathing';
+          this.shootAnimTimer = 0;
+          if (this.humanKnifeRunStowSprite.anims) {
+            this.humanKnifeRunStowSprite.anims.stop();
+            this.humanKnifeRunStowSprite.anims.timeScale = 1;
+          }
+          this.humanKnifeRunStowSprite.setFrame(0);
+          this.humanKnifeRunStowSprite.play(runSheatheKey, false);
+          this.runStowedWeapon = 'knife';
+          this.runStowedKnightWeapon = null;
+          this.runStowState = 'stowing';
+          this.runStowUseRunSprite = true;
+          this.runStowStopTimer = 0;
+          if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-unarmed');
+          return true;
+        }
+        if (!this.beginKnifeSheathe('unarmed')) return false;
+        if (this.humanKnifeSprite && this.humanKnifeSprite.anims) {
+          this.humanKnifeSprite.anims.timeScale = 1.45;
+        }
+        this.runStowedWeapon = 'knife';
+        this.runStowedKnightWeapon = null;
+        this.runStowState = 'stowing';
+        this.runStowUseRunSprite = false;
+        this.runStowStopTimer = 0;
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-unarmed');
+        return true;
+      }
+      return false;
+    },
+
+    redrawRunStowedWeapon() {
+      if (appState.form === 'knight') {
+        const w = this.runStowedKnightWeapon;
+        this.clearRunStow();
+        if (w !== 'sword' || appState.knightWeapon !== 'unarmed') return false;
+        appState.knightWeapon = 'sword';
+        if (!this.beginKnightSwordSummon()) {
+          this.knightSwordPhase = 'ready';
+        }
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-knife');
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+        return true;
+      }
+      const w = this.runStowedWeapon;
+      this.clearRunStow();
+      if (!w || appState.weapon !== 'unarmed') return false;
+      if (w === 'knife' && this.humanTeleportWeaponActive && this.humanTeleportWeaponDisarmed) {
+        return false;
+      }
+      if (w === 'pistol') {
+        appState.weapon = 'pistol';
+        if (this.humanPistolSprite && this.anims.exists('pistol-draw')) {
+          this.humanPistolPhase = 'drawing';
+          this.humanPistolSprite.play('pistol-draw', true);
+        } else {
+          this.humanPistolPhase = 'aiming';
+        }
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-pistol');
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+        return true;
+      }
+      if (w === 'knife') {
+        const drawKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-draw') : 'knife-draw';
+        appState.weapon = 'knife';
+        if (this.humanKnifeSprite && this.anims.exists(drawKey)) {
+          this.humanKnifePhase = 'drawing';
+          this.humanKnifeSprite.play(drawKey, true);
+        } else {
+          this.humanKnifePhase = 'ready';
+        }
+        if (PG.audio && PG.audio.playSfx) PG.audio.playSfx('switch-knife');
+        if (PG.hud && PG.hud.syncHud) PG.hud.syncHud();
+        return true;
+      }
+      return false;
+    },
+
     onWeaponChanged() {
       if (this.cancelPistolAim) this.cancelPistolAim();
+      if (this.clearRunStow) this.clearRunStow();
       this.shootAnimTimer = 0;
       this.fireCooldown = 0;
       this.isKnightFighting = false;
@@ -86,6 +260,7 @@
       if (this.cancelHumanPickup) this.cancelHumanPickup();
       if (this.clearHumanTeleportWeapon) this.clearHumanTeleportWeapon();
       if (this.cancelPistolAim) this.cancelPistolAim();
+      if (this.clearRunStow) this.clearRunStow();
       this.pendingWeapon = null;
       this.pendingKnightWeapon = null;
       this.humanPistolPhase = appState.weapon === 'pistol' ? 'aiming' : 'idle';
@@ -216,6 +391,7 @@
         this.humanPunchWalkSprite,
         this.humanBlockSprite,
         this.humanDashSprite,
+        this.humanDashStabSprite,
         this.humanThrowSprite,
         this.knightSprite,
         this.knightRunSprite,
@@ -590,6 +766,7 @@
       if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.clearTint();
       if (this.humanBlockSprite) this.humanBlockSprite.clearTint();
       if (this.humanDashSprite) this.humanDashSprite.clearTint();
+      if (this.humanDashStabSprite) this.humanDashStabSprite.clearTint();
       if (this.knightSprite) this.knightSprite.clearTint();
       if (this.knightRunSprite) this.knightRunSprite.clearTint();
       if (this.knightFightSprite) this.knightFightSprite.clearTint();
@@ -637,6 +814,7 @@
         if (this.humanPunchWalkSprite) this.humanPunchWalkSprite.clearTint();
       if (this.humanBlockSprite) this.humanBlockSprite.clearTint();
       if (this.humanDashSprite) this.humanDashSprite.clearTint();
+      if (this.humanDashStabSprite) this.humanDashStabSprite.clearTint();
         if (this.knightSprite) this.knightSprite.clearTint();
         if (this.knightRunSprite) this.knightRunSprite.clearTint();
         if (this.knightFightSprite) this.knightFightSprite.clearTint();
@@ -672,7 +850,7 @@
       if (
         (this.humanTeleportEmptyCooldown || 0) <= 0 &&
         Number.isFinite(this.humanTeleportCharges) &&
-        this.humanTeleportCharges < (C.HUMAN_TELEPORT_MAX_CHARGES || 6)
+        this.humanTeleportCharges < (C.HUMAN_TELEPORT_MAX_CHARGES || 7)
       ) {
         this.humanTeleportChargeTimer = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3.0;
         this.humanTeleportChargeWaiting = true;
@@ -711,10 +889,10 @@
       this.humanPunchResetTimer = 0.72;
 
       const comboSpec = isFinisher
-        ? { cooldown: 0.29, animTime: 0.27, lunge: 92, dmgMult: 2, reach: 48, sparks: 8 }
+        ? { cooldown: 0.29, animTime: 0.27, lunge: 92, dmgMult: 2, reach: 48, sparks: 6 }
         : comboStep === 1
-          ? { cooldown: 0.19, animTime: 0.20, lunge: 68, dmgMult: 1, reach: 45, sparks: 4 }
-          : { cooldown: 0.19, animTime: 0.20, lunge: 54, dmgMult: 1, reach: 44, sparks: 3 };
+          ? { cooldown: 0.19, animTime: 0.20, lunge: 68, dmgMult: 1, reach: 45, sparks: 3 }
+          : { cooldown: 0.19, animTime: 0.20, lunge: 54, dmgMult: 1, reach: 44, sparks: 2 };
 
       this.fireCooldown = comboSpec.cooldown;
       this.shootAnimTimer = comboSpec.animTime;
@@ -759,6 +937,7 @@
         this.facing,
         isCounter ? 0xfacc15 : isFinisher ? 0xfde68a : 0xffffff,
         isFinisher || isCounter ? 1.45 : 1,
+        { comboStep, isFinisher, isCounter },
       );
       this.checkMeleeHitMonster(comboSpec.reach, finalDmg, false, true, {
         isFinisher,
@@ -769,7 +948,7 @@
       PG.audio.playSfx('punch');
     },
 
-    spawnPunchImpact(hitX, hitY, facing, color = 0xffffff, sizeMult = 1) {
+    spawnPunchImpact(hitX, hitY, facing, color = 0xffffff, sizeMult = 1, meta = null) {
       if (!this.punchRingGfx) {
         this.punchRingGfx = this.add.graphics();
         this.punchRingGfx.setDepth(9);
@@ -779,26 +958,249 @@
         this.punchRingTween.stop();
         this.punchRingTween = null;
       }
+
+      const isCounter = Boolean(meta && meta.isCounter);
+      const isFinisher = Boolean(meta && meta.isFinisher) || sizeMult > 1.2;
+      const comboStep = meta && typeof meta.comboStep === 'number' ? meta.comboStep : isFinisher ? 2 : 0;
+      const heavy = isFinisher || isCounter || sizeMult > 1.05;
+
+      // Palet berlapis alami sesuai jenis pukulan
+      const outerColor = isCounter ? 0xea580c : isFinisher ? 0xf97316 : 0xfbbf24;
+      const midColor = isCounter ? 0xfacc15 : isFinisher ? 0xfde68a : color;
+      const coreColor = isCounter ? 0xfffbeb : 0xffffff;
+      const hazeColor = isCounter ? 0xfef08a : isFinisher ? 0xffedd5 : 0xf1f5f9;
+
+      // Seed per-pukulan agar gerakan halus & organik tanpa jitter antar-frame
+      const dirAng = facing >= 0 ? 0 : Math.PI;
+      const baseTilt = comboStep === 1 ? 0.22 : comboStep === 2 ? -0.07 : -0.14;
+      const arcTilt = facing * (baseTilt + (Math.random() - 0.5) * 0.14);
+      const starRot = arcTilt * 0.6 + (Math.random() - 0.5) * 0.22;
+      const smearFlip = comboStep === 1 ? -1 : 1;
+
+      const rayCount = heavy ? 4 : 3;
+      const rays = [];
+      for (let i = 0; i < rayCount; i += 1) {
+        const u = rayCount > 1 ? i / (rayCount - 1) : 0.5;
+        const spread = (u - 0.5) * (heavy ? 1.45 : 1.15) + (Math.random() - 0.5) * 0.16;
+        rays.push({
+          ang: dirAng + spread + arcTilt * 0.3,
+          len: (heavy ? 6.5 : 4.6) + Math.random() * (heavy ? 4.2 : 2.8),
+          dist: (heavy ? 7.2 : 5.4) + Math.random() * (heavy ? 4.8 : 3.2),
+          hw: 0.48 + Math.random() * (heavy ? 0.45 : 0.3),
+          isBright: i % 2 === 0,
+        });
+      }
+
+      const wispCount = heavy ? 3 : 2;
+      const wisps = [];
+      for (let i = 0; i < wispCount; i += 1) {
+        const ang = dirAng + (Math.random() - 0.5) * 1.4;
+        wisps.push({
+          ang,
+          startDist: 2 + Math.random() * 2.5,
+          travel: (heavy ? 9.5 : 6.8) + Math.random() * 4.5,
+          lift: 1.4 + Math.random() * 2.2,
+          rx: 0.95 + Math.random() * (heavy ? 0.85 : 0.55),
+          ry: 0.65 + Math.random() * 0.5,
+          warm: Math.random() < 0.5,
+        });
+      }
+
+      const drawSoftBloom = (cx, cy, rx, ry, alpha) => {
+        if (alpha <= 0.01) return;
+        const layers = [
+          { m: 1.0, c: outerColor, a: 0.18 },
+          { m: 0.48, c: coreColor, a: 0.42 },
+        ];
+        for (let i = 0; i < layers.length; i += 1) {
+          const l = layers[i];
+          fx.fillStyle(l.c, alpha * l.a);
+          fx.fillEllipse(cx, cy, rx * 2 * l.m, ry * 2 * l.m);
+        }
+      };
+
+      const drawTaperedRibbon = (pts, maxHalfW, fillCol, alpha) => {
+        if (alpha <= 0.01 || maxHalfW <= 0.06 || pts.length < 3) return;
+        const leftPts = [];
+        const rightPts = [];
+        const last = pts.length - 1;
+        for (let i = 0; i <= last; i += 1) {
+          const p0 = pts[Math.max(0, i - 1)];
+          const p1 = pts[Math.min(last, i + 1)];
+          const tx = p1.x - p0.x;
+          const ty = p1.y - p0.y;
+          const tLen = Math.hypot(tx, ty) || 1;
+          const nx = -ty / tLen;
+          const ny = tx / tLen;
+          const u = i / last;
+          const w = Math.pow(Math.sin(u * Math.PI), 0.78) * maxHalfW;
+          leftPts.push({ x: pts[i].x + nx * w, y: pts[i].y + ny * w });
+          rightPts.push({ x: pts[i].x - nx * w, y: pts[i].y - ny * w });
+        }
+        fx.fillStyle(fillCol, alpha);
+        fx.beginPath();
+        fx.moveTo(leftPts[0].x, leftPts[0].y);
+        for (let i = 1; i < leftPts.length; i += 1) {
+          fx.lineTo(leftPts[i].x, leftPts[i].y);
+        }
+        for (let i = rightPts.length - 1; i >= 0; i -= 1) {
+          fx.lineTo(rightPts[i].x, rightPts[i].y);
+        }
+        fx.closePath();
+        fx.fillPath();
+      };
+
+      const drawTaperedArc = (cx, cy, rx, ry, startAng, endAng, tilt, maxHalfW, fillCol, alpha, segs = 12) => {
+        if (alpha <= 0.01) return;
+        const ct = Math.cos(tilt);
+        const st = Math.sin(tilt);
+        const pts = [];
+        for (let i = 0; i <= segs; i += 1) {
+          const a = startAng + (endAng - startAng) * (i / segs);
+          const lx = Math.cos(a) * rx;
+          const ly = Math.sin(a) * ry;
+          pts.push({
+            x: cx + lx * ct - ly * st,
+            y: cy + lx * st + ly * ct,
+          });
+        }
+        drawTaperedRibbon(pts, maxHalfW, fillCol, alpha);
+      };
+
+      const drawTaperedNeedle = (cx, cy, ang, tailLen, tipLen, halfW, fillCol, alpha) => {
+        if (alpha <= 0.01 || tailLen + tipLen <= 0.25) return;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const px = -sa;
+        const py = ca;
+        fx.fillStyle(fillCol, alpha);
+        fx.beginPath();
+        fx.moveTo(cx + ca * tipLen, cy + sa * tipLen);
+        fx.lineTo(cx + px * halfW, cy + py * halfW);
+        fx.lineTo(cx - ca * tailLen, cy - sa * tailLen);
+        fx.lineTo(cx - px * halfW, cy - py * halfW);
+        fx.closePath();
+        fx.fillPath();
+      };
+
+      const drawOrganicStar = (cx, cy, hLen, vLen, rot, alpha) => {
+        if (alpha <= 0.01) return;
+        // Lapis luar hangat + tengah + inti putih tajam
+        drawTaperedNeedle(cx, cy, rot, hLen, hLen, 1.8 * alpha + 0.22, outerColor, alpha * 0.36);
+        drawTaperedNeedle(cx, cy, rot + Math.PI * 0.5, vLen, vLen, 1.45 * alpha + 0.18, outerColor, alpha * 0.36);
+        drawTaperedNeedle(cx, cy, rot, hLen * 0.84, hLen * 0.84, 1.0 * alpha + 0.16, midColor, alpha * 0.78);
+        drawTaperedNeedle(cx, cy, rot + Math.PI * 0.5, vLen * 0.84, vLen * 0.84, 0.82 * alpha + 0.14, midColor, alpha * 0.78);
+        drawTaperedNeedle(cx, cy, rot, hLen * 0.58, hLen * 0.58, 0.45 * alpha + 0.1, coreColor, alpha * 0.96);
+        drawTaperedNeedle(cx, cy, rot + Math.PI * 0.5, vLen * 0.58, vLen * 0.58, 0.38 * alpha + 0.08, coreColor, alpha * 0.96);
+      };
+
       const state = { t: 0 };
       this.punchRingTween = this.tweens.add({
         targets: state,
         t: 1,
-        duration: sizeMult > 1 ? 155 : 110,
-        ease: 'Quad.Out',
+        duration: isCounter ? 185 : heavy ? 175 : 130,
+        ease: 'Linear',
         onUpdate: () => {
           const p = state.t;
-          const cx = hitX + facing * (p * 5 * sizeMult);
-          const alpha = (1 - p) * 0.88;
+          const fastEase = 1 - Math.pow(1 - p, 3.3);
+          const midEase = 1 - Math.pow(1 - p, 2.2);
+          const slowEase = 1 - Math.pow(1 - p, 1.55);
+          const cx = hitX + facing * (midEase * (heavy ? 7.2 : 4.8));
+          const cy = hitY + smearFlip * (fastEase * 0.6);
+
           fx.clear();
-          fx.lineStyle(1.5 * Math.max(1, sizeMult * 0.85), color, alpha);
-          fx.strokeEllipse(cx, hitY, (6 + p * 16) * sizeMult, (4.5 + p * 11) * sizeMult);
-          if (sizeMult > 1.05) {
-            fx.fillStyle(color, alpha * 0.72);
-            const r = (5.5 + p * 7) * (1 - p * 0.45);
-            fx.fillTriangle(cx - r, hitY, cx, hitY - r * 0.28, cx, hitY + r * 0.28);
-            fx.fillTriangle(cx + r, hitY, cx, hitY - r * 0.28, cx, hitY + r * 0.28);
-            fx.fillTriangle(cx, hitY - r, cx - r * 0.25, hitY, cx + r * 0.25, hitY);
-            fx.fillTriangle(cx, hitY + r, cx - r * 0.25, hitY, cx + r * 0.25, hitY);
+
+          // 1. Pendar benturan lembut berlapis (tanpa pinggiran kotak)
+          if (p < 0.78) {
+            const bp = p / 0.78;
+            const ba = Math.pow(1 - bp, 1.45);
+            drawSoftBloom(
+              cx,
+              cy,
+              (5.2 + midEase * 7.8) * sizeMult,
+              (4.2 + midEase * 6.0) * sizeMult,
+              ba * (heavy ? 0.92 : 0.72),
+            );
+          }
+
+          // 2. Sapuan angin kepalan melengkung (Quadratic Bezier meruncing halus)
+          if (p < 0.72) {
+            const sp = p / 0.72;
+            const sa = Math.pow(1 - sp, 1.35);
+            const sweep = heavy ? 14 : 10.5;
+            const startX = hitX - facing * (3.5 + sp * 1.2);
+            const startY = hitY + smearFlip * (6.2 * sizeMult - sp * 1.4);
+            const ctrlX = hitX + facing * ((heavy ? 11.5 : 8.5) + fastEase * 5.2);
+            const ctrlY = hitY + smearFlip * (0.4 * sizeMult) + arcTilt * 5;
+            const endX = hitX + facing * (2.5 + fastEase * sweep * 0.45);
+            const endY = hitY - smearFlip * ((5.6 + sp * 2.2) * sizeMult);
+            const smearPts = [];
+            const steps = 10;
+            for (let i = 0; i <= steps; i += 1) {
+              const u = i / steps;
+              const inv = 1 - u;
+              smearPts.push({
+                x: inv * inv * startX + 2 * inv * u * ctrlX + u * u * endX,
+                y: inv * inv * startY + 2 * inv * u * ctrlY + u * u * endY,
+              });
+            }
+            drawTaperedRibbon(smearPts, (heavy ? 2.0 : 1.45) * sa + 0.14, midColor, sa * 0.42);
+            drawTaperedRibbon(smearPts, (heavy ? 0.85 : 0.6) * sa + 0.1, coreColor, sa * 0.86);
+          }
+
+          // 3. Gelombang kejut elips terpecah & meruncing (bukan lingkaran kaku)
+          const waveFade = Math.pow(1 - p, 1.45);
+          const rxFront = (4.2 + midEase * 10.8) * sizeMult;
+          const ryFront = (3.4 + midEase * 8.6) * sizeMult;
+          const frontHalfW = (heavy ? 1.3 : 0.95) * (1 - p * 0.72) + 0.12;
+          drawTaperedArc(cx, cy, rxFront, ryFront, dirAng - 1.12, dirAng + 1.12, arcTilt, frontHalfW, coreColor, waveFade * 0.78, 12);
+
+          if (heavy) {
+            const rxBack = (3.0 + slowEase * 8.4) * sizeMult;
+            const ryBack = (2.5 + slowEase * 6.8) * sizeMult;
+            drawTaperedArc(cx - facing * 1.2, cy, rxBack, ryBack, dirAng + Math.PI - 0.78, dirAng + Math.PI + 0.78, arcTilt, frontHalfW * 0.65, hazeColor, waveFade * 0.4, 8);
+          }
+
+          // 4. Sinar kinetik tipis melesat keluar dari titik hantaman
+          const rayFade = Math.pow(1 - p, 1.25);
+          for (let i = 0; i < rays.length; i += 1) {
+            const r = rays[i];
+            const dist = (1.5 + midEase * r.dist) * (0.85 + sizeMult * 0.18);
+            const rcx = hitX + Math.cos(r.ang) * dist;
+            const rcy = hitY + Math.sin(r.ang) * dist * 0.84;
+            const curLen = r.len * (1 - p * 0.62);
+            const curHw = r.hw * (1 - p * 0.68) + 0.08;
+            drawTaperedNeedle(
+              rcx,
+              rcy,
+              r.ang,
+              curLen * 0.42,
+              curLen * 0.68,
+              curHw,
+              r.isBright ? coreColor : midColor,
+              rayFade * (r.isBright ? 0.9 : 0.72),
+            );
+          }
+
+          // 5. Kilau bintang 4-ujung meruncing di pusat benturan
+          if (p < 0.56) {
+            const fp = p / 0.56;
+            const fa = Math.pow(1 - fp, 1.28);
+            const hLen = ((heavy ? 7.2 : 4.6) + fastEase * (heavy ? 7.5 : 4.0)) * (1 - fp * 0.35);
+            const vLen = ((heavy ? 5.6 : 3.4) + fastEase * (heavy ? 5.2 : 2.8)) * (1 - fp * 0.38);
+            drawOrganicStar(cx, cy, hLen, vLen, starRot, fa * (heavy ? 0.96 : 0.82));
+          }
+
+          // 6. Kepulan/percikan debu halus melayang naik mengikuti arus udara
+          const wispFade = Math.pow(1 - p, 1.15);
+          for (let i = 0; i < wisps.length; i += 1) {
+            const w = wisps[i];
+            const d = w.startDist + slowEase * w.travel * (0.85 + sizeMult * 0.16);
+            const wx = hitX + Math.cos(w.ang) * d;
+            const wy = hitY + Math.sin(w.ang) * d * 0.78 - slowEase * w.lift;
+            const scale = (1 - p * 0.45) * (0.7 + slowEase * 0.55);
+            fx.fillStyle(w.warm ? midColor : hazeColor, wispFade * (w.warm ? 0.56 : 0.42));
+            fx.fillEllipse(wx, wy, w.rx * 2 * scale, w.ry * 2 * scale);
           }
         },
         onComplete: () => {
@@ -913,10 +1315,6 @@
       if (!this.isPlaying || this.fireCooldown > 0) return;
       if (this.humanKnifePhase === 'sheathing' || this.humanKnifePhase === 'drawing') return;
 
-      this.fireCooldown = C.KNIFE_COOLDOWN;
-      this.shootAnimTimer = 0.22;
-      appState.shotsCount += 1;
-
       const isWalkingWithKnife =
         appState.form !== 'knight' &&
         appState.weapon === 'knife' &&
@@ -924,35 +1322,95 @@
         Boolean(this.isMoveInputHeld) &&
         Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
         Boolean(this.humanKnifeWalkSprite);
-      const slashKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-slash') : 'knife-slash';
+
+      // 3-hit hack-and-slash dagger combo saat berdiri:
+      // 0 = tebasan diagonal cepat, 1 = rising uppercut melompat, 2 = spinning forward lunge cleave (finisher)
+      const comboStep = isWalkingWithKnife ? 0 : (this.humanKnifeCombo || 0) % 3;
+      const comboCfg = [
+        {
+          baseAnim: 'knife-slash',
+          cooldown: Math.max(0.20, C.KNIFE_COOLDOWN),
+          animTimer: 0.24,
+          lunge: 58,
+          reach: 50,
+          bonusDmg: 0,
+          sparkCount: 3,
+          sparkY: -18,
+          extraKb: 0,
+          flareScale: 0,
+        },
+        {
+          baseAnim: 'knife-combo-2',
+          cooldown: 0.25,
+          animTimer: 0.27,
+          lunge: 82,
+          reach: 54,
+          bonusDmg: 1,
+          sparkCount: 5,
+          sparkY: -24,
+          extraKb: 3,
+          flareScale: 0.9,
+        },
+        {
+          baseAnim: 'knife-combo-3',
+          cooldown: 0.30,
+          animTimer: 0.32,
+          lunge: 132,
+          reach: 66,
+          bonusDmg: 4,
+          sparkCount: 8,
+          sparkY: -16,
+          extraKb: 11,
+          flareScale: 1.35,
+        },
+      ][comboStep];
+
+      this.fireCooldown = comboCfg.cooldown;
+      this.shootAnimTimer = comboCfg.animTimer;
+      appState.shotsCount += 1;
+
+      if (!isWalkingWithKnife) {
+        this.humanKnifeCombo = (comboStep + 1) % 3;
+        this.humanKnifeComboResetTimer = 0.72;
+      }
+
+      const rawSlashKey = this.getKnifeAnimKey ? this.getKnifeAnimKey(comboCfg.baseAnim) : comboCfg.baseAnim;
+      const fallbackSlashKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-slash') : 'knife-slash';
+      const slashKey = this.anims.exists(rawSlashKey) ? rawSlashKey : fallbackSlashKey;
       if (!isWalkingWithKnife && this.humanKnifeSprite && this.anims.exists(slashKey)) {
         this.humanKnifePhase = 'slashing';
         this.humanKnifeSprite.play(slashKey, true);
       }
 
-      // Dorongan langkah kecil ke depan agar ayunan pisau terasa natural
+      // Dorongan langkah / lunge mengikuti tahap kombo agar mengalir khas hack and slash
       const lungeVx = Phaser.Math.Clamp(
-        this.player.body.velocity.x + this.facing * 56,
-        -185,
-        185,
+        this.player.body.velocity.x + this.facing * comboCfg.lunge,
+        -220,
+        220,
       );
       this.player.setVelocityX(lungeVx);
 
-      // Kilatan tipis & percikan halus di ujung bilah (jejak tebasan sudah ada pada frame 5)
       const sparkEmitter = this.facing === 1 ? this.slashSparkRight : this.slashSparkLeft;
       if (sparkEmitter) {
         sparkEmitter.setDepth(7);
-        sparkEmitter.explode(3, this.player.x + this.facing * 18, this.player.y - 18);
+        sparkEmitter.explode(comboCfg.sparkCount, this.player.x + this.facing * (comboStep === 2 ? 24 : 18), this.player.y + comboCfg.sparkY);
       }
+      const isDagger = Boolean(this.isDaggerFormActive && this.isDaggerFormActive());
       const isCounter = (this.counterReadyTimer || 0) > 0;
-      const baseDmg = C.DAMAGE_TABLE.normal.knife;
+      const baseDmg = C.DAMAGE_TABLE.normal.knife + comboCfg.bonusDmg;
       const finalDmg = isCounter ? Math.max(baseDmg + 2, Math.round(baseDmg * 1.6)) : baseDmg;
-      if (isCounter && this.spawnCombatFlare) {
-        this.spawnCombatFlare(this.player.x + this.facing * 20, this.player.y - 18, 0xfacc15, 1.3);
+      if ((isCounter || comboCfg.flareScale > 0) && this.spawnCombatFlare) {
+        const flareColor = isCounter ? 0xfacc15 : isDagger ? 0xff4d6d : 0xe2e8f0;
+        this.spawnCombatFlare(
+          this.player.x + this.facing * (comboStep === 2 ? 26 : 20),
+          this.player.y + comboCfg.sparkY,
+          flareColor,
+          isCounter ? Math.max(1.3, comboCfg.flareScale) : comboCfg.flareScale,
+        );
       }
-      this.checkMeleeHitMonster(50, finalDmg, false, false, {
+      this.checkMeleeHitMonster(comboCfg.reach, finalDmg, false, false, {
         isCounter,
-        extraKnockback: isCounter ? 7 : 0,
+        extraKnockback: (isCounter ? 7 : 0) + comboCfg.extraKb,
       });
 
       PG.audio.playSfx('slash');
@@ -1025,10 +1483,18 @@
           bullet.setData('headshotTarget', aimHit.key);
         }
       } else {
+        // Tembakan tanpa aim (hipfire) meleset secara acak & damage hanya 1/3
+        const sign = Math.random() < 0.5 ? -1 : 1;
+        const spreadDeg = 10 + Math.random() * 14;
+        const shotAngle = (this.facing === 1 ? 0 : Math.PI) + (sign * spreadDeg * Math.PI) / 180;
         bullet.setDepth(4.5 + (this.playerGroundY - C.ROAD_MIN_Y) * 0.01);
-        bullet.setFlipX(this.facing === -1);
-        bullet.setRotation(0);
-        bullet.setVelocityX(this.facing * C.BULLET_SPEED);
+        bullet.setFlipX(false);
+        bullet.setRotation(shotAngle);
+        bullet.setVelocity(
+          Math.cos(shotAngle) * C.BULLET_SPEED,
+          Math.sin(shotAngle) * C.BULLET_SPEED,
+        );
+        bullet.setData('aimed', false);
       }
 
       // Jika memakai sprite pistol baru, kilatan api sudah tergambar tajam pada frame 3 & 5
@@ -1971,7 +2437,12 @@
         );
         if (!suppressTutorialDmg && this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
           checkDaggerHit('lorong-monster', this.lorongMonsterX, this.lorongMonsterY, 20, 56, () => {
-            this.damageLorongMonster(daggerDmg, daggerDir, false);
+            const curHp = this.lorongMonsterHp ?? (this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 135);
+            const effDmg =
+              this.inLorong && !this.inTrainingArena
+                ? Math.min(daggerDmg, Math.max(0, curHp - 1))
+                : daggerDmg;
+            if (effDmg > 0) this.damageLorongMonster(effDmg, daggerDir, false);
           });
         }
         if (!suppressTutorialDmg && this.extraLorongMonsters) {
@@ -1979,7 +2450,12 @@
             const m = this.extraLorongMonsters[i];
             if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
             checkDaggerHit(m, m.x, m.y, 20, 56, () => {
-              this.damageExtraLorongMonster(m, daggerDmg, daggerDir, false);
+              const curHp = m.hp ?? (m.maxHp || C.LORONG_MONSTER_MAX_HP || 135);
+              const effDmg =
+                this.inLorong && !this.inTrainingArena
+                  ? Math.min(daggerDmg, Math.max(0, curHp - 1))
+                  : daggerDmg;
+              if (effDmg > 0) this.damageExtraLorongMonster(m, effDmg, daggerDir, false);
             });
           }
         }
@@ -2184,7 +2660,7 @@
 
     updateHumanTeleportCharges(dt) {
       if (!(dt > 0)) return;
-      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 7;
       const chargeCd = C.HUMAN_TELEPORT_CHARGE_COOLDOWN || 3.0;
       if (!Number.isFinite(this.humanTeleportCharges)) {
         this.humanTeleportCharges = maxCharges;
@@ -2198,7 +2674,7 @@
           this.humanTeleportChargeTimer = chargeCd;
           this.humanTeleportChargeWaiting = this.isPlayerBusyForTeleportRecharge();
           if (this.showNotice && appState.form !== 'knight' && appState.weapon === 'knife') {
-            this.showNotice('Belati Teleport siap (1/6)');
+            this.showNotice(`Belati Teleport siap (1/${maxCharges})`);
           }
         }
         return;
@@ -2232,7 +2708,7 @@
     },
 
     consumeHumanTeleportCharge() {
-      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+      const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 7;
       if ((appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena) {
         this.humanTeleportCharges = maxCharges;
         this.humanTeleportChargeTimer = 0;
@@ -3586,9 +4062,25 @@
           }
         } else if (t.type === 'lorong-monster') {
           if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
+            let lorongStrikeDmg = dmg;
+            if (this.inLorong && !this.inTrainingArena && isKnife && !isKnightHit) {
+              const maxHp = this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 135;
+              const curHp = this.lorongMonsterHp ?? maxHp;
+              if (curHp >= maxHp && (this.lorongTeleportStrikeHits || 0) > 0) {
+                this.lorongTeleportStrikeHits = 0;
+              }
+              const hitCount = (this.lorongTeleportStrikeHits || 0) + 1;
+              this.lorongTeleportStrikeHits = hitCount;
+              const quarterDmg = Math.max(1, Math.ceil(maxHp / 4));
+              lorongStrikeDmg =
+                hitCount >= 4
+                  ? Math.max(dmg, curHp)
+                  : Math.min(Math.max(0, curHp - 1), quarterDmg);
+            }
             this.spawnTeleportSparks(this.lorongMonsterX, this.lorongMonsterY - 22, 6);
-            this.damageLorongMonster(dmg, strikeFacing, isKnightHit);
+            this.damageLorongMonster(lorongStrikeDmg, strikeFacing, isKnightHit);
             if (this.lorongMonsterState === 'death') {
+              this.lorongTeleportStrikeHits = 0;
               killedSumX += this.lorongMonsterX;
               killedCount += 1;
             }
@@ -3596,9 +4088,25 @@
         } else if (t.type === 'extra-lorong-monster') {
           const m = t.enemy;
           if (m && m.sprite && m.sprite.visible && m.state !== 'death' && (m.hp || 0) > 0) {
+            let extraStrikeDmg = dmg;
+            if (this.inLorong && !this.inTrainingArena && isKnife && !isKnightHit) {
+              const maxHp = m.maxHp || C.LORONG_MONSTER_MAX_HP || 135;
+              const curHp = m.hp ?? maxHp;
+              if (curHp >= maxHp && (m.teleportStrikeHits || 0) > 0) {
+                m.teleportStrikeHits = 0;
+              }
+              const hitCount = (m.teleportStrikeHits || 0) + 1;
+              m.teleportStrikeHits = hitCount;
+              const quarterDmg = Math.max(1, Math.ceil(maxHp / 4));
+              extraStrikeDmg =
+                hitCount >= 4
+                  ? Math.max(dmg, curHp)
+                  : Math.min(Math.max(0, curHp - 1), quarterDmg);
+            }
             this.spawnTeleportSparks(m.x, m.y - 22, 6);
-            this.damageExtraLorongMonster(m, dmg, strikeFacing, isKnightHit);
+            this.damageExtraLorongMonster(m, extraStrikeDmg, strikeFacing, isKnightHit);
             if (m.state === 'death') {
+              m.teleportStrikeHits = 0;
               killedSumX += m.x;
               killedCount += 1;
             }
@@ -4201,6 +4709,10 @@
       this.blockImpactTimer = 0;
       this.isDashing = false;
       this.dashTimer = 0;
+      this.dashIsDodge = false;
+      this.dashIsStab = false;
+      this.dashStabHitDone = false;
+      this.dashStabTarget = null;
       this.dashAutoRunTimer = 0;
       if (this.knightDashSprite) {
         this.knightDashSprite.anims.stop();
@@ -4209,6 +4721,10 @@
       if (this.humanDashSprite) {
         this.humanDashSprite.anims.stop();
         this.humanDashSprite.setFrame(0);
+      }
+      if (this.humanDashStabSprite) {
+        this.humanDashStabSprite.anims.stop();
+        this.humanDashStabSprite.setFrame(0);
       }
       this.isKnightFighting = false;
       this.knightPunchBuffered = false;

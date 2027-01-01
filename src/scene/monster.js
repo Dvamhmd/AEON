@@ -4,6 +4,35 @@
   const C = PG.constants;
   const DOM = PG.dom;
   const appState = PG.state;
+  const BEGAL_ANIM_MAP = {
+    celurit: {
+      idle: 'begal-idle',
+      walk: 'begal-celurit-walk',
+      windup: 'begal-celurit-attack-windup',
+      strike: 'begal-celurit-attack-strike',
+      recover: 'begal-celurit-attack-recover',
+      knockback: 'begal-celurit-knockback',
+      hurt: 'begal-celurit-hurt',
+    },
+    golok: {
+      idle: 'begal-golok-idle',
+      walk: 'begal-golok-walk',
+      windup: 'begal-golok-attack-windup',
+      strike: 'begal-golok-attack-strike',
+      recover: 'begal-golok-attack-recover',
+      knockback: 'begal-golok-knockback',
+      hurt: 'begal-golok-hurt',
+    },
+    bat: {
+      idle: 'begal-bat-idle',
+      walk: 'begal-bat-walk',
+      windup: 'begal-bat-attack-windup',
+      strike: 'begal-bat-attack-strike',
+      recover: 'begal-bat-attack-recover',
+      knockback: 'begal-bat-knockback',
+      hurt: 'begal-bat-hurt',
+    },
+  };
   PG.sceneMixins = PG.sceneMixins || {};
 
   PG.sceneMixins.monster = {
@@ -375,8 +404,12 @@
       }
       const maxHp = m.maxHp || C.LORONG_MONSTER_MAX_HP || 135;
       m.hp = Math.max(0, (m.hp ?? maxHp) - amount);
-      m.flashTimer = 0.09;
-      m.sprite.setTintFill(0xffffff);
+      m.flashTimer = 0.12;
+      if (this.applyEnemyYellowFlash) {
+        this.applyEnemyYellowFlash(m, 0xef4444, m.flashTimer, 0.42);
+      } else {
+        m.sprite.setTint(0xff6b6b);
+      }
       const minX = (this.inTrainingArena ? C.TRAINING_MIN_X : C.LORONG_MIN_X) + 18;
       const maxX = (this.inTrainingArena ? C.TRAINING_MAX_X : C.LORONG_MAX_X) - 20;
       const minY = this.inTrainingArena ? C.TRAINING_MIN_Y : C.LORONG_MIN_Y;
@@ -451,7 +484,8 @@
           const hitEmitter = bulletDir === 1 ? this.slashSparkRight : this.slashSparkLeft;
           if (hitEmitter) hitEmitter.explode(isHeadshot ? 8 : 4, bullet.x, bullet.y);
           bullet.destroy();
-          const dmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+          const baseDmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+          const dmg = isAimed ? baseDmg : Math.max(1, Math.round(baseDmg / 3));
           this.damageExtraLorongMonster(m, dmg, bulletDir, false, isHeadshot);
           return true;
         }
@@ -482,7 +516,13 @@
         if (dt > 0 && m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
         if (dt > 0 && m.flashTimer > 0) {
           m.flashTimer = Math.max(0, m.flashTimer - dt);
-          if (m.flashTimer <= 0) m.sprite.clearTint();
+          if (m.flashTimer <= 0) {
+            m.sprite.clearTint();
+            if (this.clearEnemyYellowFlash) this.clearEnemyYellowFlash(m);
+          }
+        }
+        if (m.yellowFlashOverlay && m.yellowFlashOverlay.visible && this.syncEnemyYellowFlash) {
+          this.syncEnemyYellowFlash(m);
         }
         const moveM = (nx, ny, dir = 0) => {
           const cx = Phaser.Math.Clamp(nx, minX, maxX);
@@ -610,7 +650,10 @@
                 absDy <= C.LORONG_MONSTER_ATTACK_RANGE_Y + 4 &&
                 this.damagePlayer
               ) {
-                const proxyAttacker = { sprite: { visible: true, x: m.x } };
+                const proxyAttacker = {
+                  sprite: { visible: true, x: m.x, y: m.y },
+                  facing: m.facing,
+                };
                 this.damagePlayer(C.LORONG_MONSTER_ATTACK_DAMAGE, proxyAttacker);
                 const pushDelta = proxyAttacker.sprite.x - m.x;
                 if (Math.abs(pushDelta) > 0.01) {
@@ -988,8 +1031,12 @@
       if (!m || !m.sprite || !m.sprite.visible || m.state === 'death') return;
       amount = this.applyParryDamageBuff(amount);
       m.hp = Math.max(0, m.hp - amount);
-      m.flashTimer = 0.09;
-      m.sprite.setTintFill(0xffffff);
+      m.flashTimer = 0.12;
+      if (this.applyEnemyYellowFlash) {
+        this.applyEnemyYellowFlash(m, 0xef4444, m.flashTimer, 0.42);
+      } else {
+        m.sprite.setTint(0xff6b6b);
+      }
       m.sprite.x += hitDir * (isKnightHit ? 5 : 2.5);
       const isParryBuffed = (this.parryDamageBuffTimer || 0) > 0;
       this.spawnDamageNumber(
@@ -1053,7 +1100,8 @@
           const hitEmitter = bulletDir === 1 ? this.slashSparkRight : this.slashSparkLeft;
           if (hitEmitter) hitEmitter.explode(isHeadshot ? 8 : 4, bullet.x, bullet.y);
           bullet.destroy();
-          const dmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+          const baseDmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+          const dmg = isAimed ? baseDmg : Math.max(1, Math.round(baseDmg / 3));
           this.damageExtraMonster(m, dmg, bulletDir, false, isHeadshot);
           return true;
         }
@@ -1102,9 +1150,15 @@
       }
       const maxHp = this.lorongMonsterMaxHp || C.LORONG_MONSTER_MAX_HP || 45;
       this.lorongMonsterHp = Math.max(0, (this.lorongMonsterHp ?? maxHp) - amount);
-      this.lorongMonsterFlashTimer = 0.09;
-      if (this.lorongMonsterSprite) {
-        this.lorongMonsterSprite.setTintFill(0xffffff);
+      this.lorongMonsterFlashTimer = 0.12;
+      if (this.lorongMonsterSprite && this.applyEnemyYellowFlash) {
+        this._lorongMonsterFlashProxy = this._lorongMonsterFlashProxy || {
+          sprite: this.lorongMonsterSprite,
+          yellowFlashOverlay: null,
+        };
+        this._lorongMonsterFlashProxy.sprite = this.lorongMonsterSprite;
+        this._lorongMonsterFlashProxy.flashTimer = this.lorongMonsterFlashTimer;
+        this.applyEnemyYellowFlash(this._lorongMonsterFlashProxy, 0xef4444, this.lorongMonsterFlashTimer, 0.42);
       }
       if (!this.inTrainingArena && this.onLorongDaggerHit && !isKnightHit) {
         this.onLorongDaggerHit();
@@ -1187,7 +1241,8 @@
       const hitEmitter = bulletDir === 1 ? this.slashSparkRight : this.slashSparkLeft;
       if (hitEmitter) hitEmitter.explode(isHeadshot ? 8 : 4, bullet.x, bullet.y);
       bullet.destroy();
-      const dmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+      const baseDmg = C.DAMAGE_TABLE.normal.pistol * (isHeadshot ? 2 : 1);
+      const dmg = isAimed ? baseDmg : Math.max(1, Math.round(baseDmg / 3));
       this.damageLorongMonster(dmg, bulletDir, false, isHeadshot);
       return true;
     },
@@ -1196,8 +1251,16 @@
       if (!this.monsterSprite || !this.monsterSprite.visible || this.monsterState === 'death') return;
       amount = this.applyParryDamageBuff(amount);
       this.monsterHp = Math.max(0, this.monsterHp - amount);
-      this.monsterFlashTimer = 0.09;
-      this.monsterSprite.setTintFill(0xffffff);
+      this.monsterFlashTimer = 0.12;
+      if (this.monsterSprite && this.applyEnemyYellowFlash) {
+        this._primaryMonsterFlashProxy = this._primaryMonsterFlashProxy || {
+          sprite: this.monsterSprite,
+          yellowFlashOverlay: null,
+        };
+        this._primaryMonsterFlashProxy.sprite = this.monsterSprite;
+        this._primaryMonsterFlashProxy.flashTimer = this.monsterFlashTimer;
+        this.applyEnemyYellowFlash(this._primaryMonsterFlashProxy, 0xef4444, this.monsterFlashTimer, 0.42);
+      }
       this.monsterSprite.x += hitDir * (isKnightHit ? 5 : 2.5);
       const isParryBuffed = (this.parryDamageBuffTimer || 0) > 0;
       this.spawnDamageNumber(
@@ -1250,7 +1313,7 @@
       }
       if (DOM.startBtnLabel) DOM.startBtnLabel.textContent = 'MAIN LAGI';
       else if (DOM.startBtn) DOM.startBtn.textContent = 'MAIN LAGI';
-      if (DOM.overlayLoadLabel) DOM.overlayLoadLabel.textContent = 'LOAD GAME TERAKHIR';
+      if (DOM.overlayLoadLabel) DOM.overlayLoadLabel.textContent = 'LOAD GAME';
       if (DOM.overlayLoadBtn) DOM.overlayLoadBtn.hidden = false;
       if (DOM.menuMainView) DOM.menuMainView.hidden = false;
       if (DOM.menuLoadView) DOM.menuLoadView.hidden = true;
@@ -1287,7 +1350,7 @@
               C.BEGAL_ENEMY_STATS[attacker.id] &&
               C.BEGAL_ENEMY_STATS[attacker.id].unblockable)),
       );
-      if ((this.dashIFrameTimer || 0) > 0 || this.isDashing) {
+      if (this.isDashing && this.dashIsDodge) {
         if (this.perfectDodgeTriggeredThisDash) return;
         const attackerInPerfect = Boolean(
           attacker &&
@@ -1309,7 +1372,6 @@
         this.perfectDodgeTriggeredThisDash = true;
         if (false) {
         } else {
-          this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, 0.16);
           if (this.spawnCombatFlare) {
             this.spawnCombatFlare(this.player.x, this.playerGroundY - 22, 0x38bdf8, 0.95);
           }
@@ -1321,7 +1383,8 @@
         PG.hud.syncHud();
         return;
       }
-      const cannotParryWeaponUnarmed = this.isPlayerUnarmed() && this.isArmedWeaponEnemy(attacker);
+      const cannotBlockArmedEnemy = this.isArmedWeaponEnemy(attacker);
+      let armedBlockReduced = false;
       if (isUnblockable && this.isBlocking && this.transformTimer <= 0) {
         this.isBlocking = false;
         this.blockImpactTimer = 0.22;
@@ -1331,19 +1394,21 @@
         if (this.triggerCombatShake) this.triggerCombatShake(0.006, 110);
         this.showNotice('TAK BISA DITANGKIS! Harus menghindar!');
         appState.actionLabel = 'TEMBUS!';
-      } else if (cannotParryWeaponUnarmed && this.isBlocking && this.transformTimer <= 0) {
+      } else if (cannotBlockArmedEnemy && this.isBlocking && this.transformTimer <= 0) {
         this.isBlocking = false;
         this.blockImpactTimer = 0.22;
+        armedBlockReduced = true;
         if (this.spawnCombatFlare) {
-          this.spawnCombatFlare(this.player.x + this.facing * 10, this.playerGroundY - 22, 0xff4d6d, 1.25);
+          this.spawnCombatFlare(this.player.x + this.facing * 10, this.playerGroundY - 22, 0xfb923c, 1.25);
         }
-        if (this.triggerCombatShake) this.triggerCombatShake(0.0055, 100);
-        this.showNotice('Tangan kosong tak bisa memparry senjata!');
+        if (this.triggerCombatShake) this.triggerCombatShake(0.005, 95);
+        this.showNotice('Tak bisa diblok penuh! Damage berkurang 1/3');
         appState.actionLabel = 'TEMBUS!';
       } else if (this.isBlocking && this.transformTimer <= 0) {
         const isPerfectParry = (this.blockElapsed || 0) <= (C.PERFECT_PARRY_WINDOW || 0.22);
         const parryKnockPx = C.PARRY_KNOCKBACK_PX || 30;
         const pushPx = isPerfectParry ? parryKnockPx : 12;
+        const attackerOrigX = attacker && attacker.sprite ? attacker.sprite.x : null;
         if (attacker && attacker.sprite && attacker.sprite.visible) {
           const dx = attacker.sprite.x - this.player.x;
           if (Math.abs(dx) > 2) this.facing = dx >= 0 ? 1 : -1;
@@ -1354,11 +1419,28 @@
             attacker.isParryStaggered = isPerfectParry;
             attacker.attackPhase = 'none';
             attacker.attackTimer = 0;
+            attacker.attackDealt = true;
             attacker.inPerfectDodgeWindow = false;
             attacker.flashTimer = isPerfectParry ? 0.18 : 0.08;
-            attacker.parryKnockbackTimer = isPerfectParry ? 0.18 : 0.08;
+            attacker.parryClashSwingTimer = isPerfectParry ? 0.13 : 0.18;
+            attacker.parryKnockbackTimer = isPerfectParry ? 0.2 : 0.1;
             attacker.parryKnockbackVx = (this.facing * pushPx) / (isPerfectParry ? 0.12 : 0.06);
-            if (isPerfectParry && attacker.sprite) attacker.sprite.setTintFill(0xfef08a);
+            if (attacker.sprite) {
+              const strikeKey = attacker.id ? `begal-${attacker.id}-strike` : null;
+              attacker.facing = -this.facing;
+              attacker.sprite.setFlipX(attacker.facing === 1);
+              attacker.sprite.setRotation(0);
+              attacker.sprite.setScale(attacker.baseScale);
+              if (strikeKey && this.anims.exists(strikeKey)) {
+                attacker.sprite.play(strikeKey, true);
+              } else if (isPerfectParry) {
+                const kbKey = attacker.id ? `begal-${attacker.id}-knockback` : null;
+                if (kbKey && this.anims.exists(kbKey)) attacker.sprite.play(kbKey, false);
+              }
+              if (isPerfectParry) {
+                this.applyEnemyYellowFlash(attacker, 0xfef08a, attacker.flashTimer, 0.35);
+              }
+            }
             if (attacker.telegraphGfx) attacker.telegraphGfx.clear();
           } else {
             attacker.sprite.x += this.facing * pushPx;
@@ -1387,15 +1469,59 @@
           sparkEmitter.explode(isPerfectParry ? 12 : 6, contactX, contactY);
         }
         if (isPerfectParry) {
-          this.hitstopTimer = Math.max(this.hitstopTimer || 0, 0.075);
+          let stunCount = attacker && attacker.sprite && attacker.sprite.visible ? 1 : 0;
+          const extraCandidates = this.getActiveThreatEntries
+            ? this.getActiveThreatEntries({
+                includeStrike: true,
+                ignoreDismissed: true,
+                skipUnblockable: true,
+                maxDxBonus: 34,
+                maxDyBonus: 14,
+              })
+            : [];
+          const isUnarmedNow = this.isPlayerUnarmed ? this.isPlayerUnarmed() : false;
+          for (let i = 0; i < extraCandidates.length; i += 1) {
+            const entry = extraCandidates[i];
+            if (attacker && entry.target && entry.target === attacker) continue;
+            const isSameNonBegalAttacker = Boolean(
+              attacker &&
+                attackerOrigX !== null &&
+                attacker.hurtTimer === undefined &&
+                entry.kind !== 'begal' &&
+                Math.abs(entry.x - attackerOrigX) < 1,
+            );
+            if (isUnarmedNow && entry.isArmed) continue;
+            const awayDir = entry.x >= this.player.x ? 1 : -1;
+            this.stunEnemyFromParry(
+              entry,
+              awayDir,
+              pushPx + (isSameNonBegalAttacker ? 0 : 6),
+              C.PARRY_STAGGER_DURATION || 1.0,
+              true,
+            );
+            if (!isSameNonBegalAttacker) stunCount += 1;
+          }
+          if (stunCount >= 2) {
+            this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, 0.34);
+          }
+          this.hitstopTimer = Math.max(this.hitstopTimer || 0, stunCount >= 2 ? 0.095 : 0.075);
           this.parryDamageBuffTimer = C.PARRY_DAMAGE_BUFF_DURATION || 2.0;
           if (this.restoreOneHumanTeleportCharge) this.restoreOneHumanTeleportCharge();
           if (this.spawnCombatFlare) {
-            this.spawnCombatFlare(contactX, contactY, 0xfacc15, 1.65);
+            this.spawnCombatFlare(contactX, contactY, 0xfacc15, stunCount >= 2 ? 1.95 : 1.65);
           }
-          if (this.triggerCombatShake) this.triggerCombatShake(0.0065, 120);
-          this.showNotice('PERFECT PARRY! DMG 1.5× selama 2 detik!');
-          appState.actionLabel = 'PARRY!';
+          if (this.triggerCombatShake) {
+            this.triggerCombatShake(stunCount >= 2 ? 0.0085 : 0.0065, stunCount >= 2 ? 150 : 120);
+          }
+          if (this.updatePlayerThreatSense) {
+            this.updatePlayerThreatSense(this.time ? this.time.now * 0.001 : 0);
+          }
+          this.showNotice(
+            stunCount >= 2
+              ? `PERFECT PARRY ×${stunCount}! Semua musuh STUN!`
+              : 'PERFECT PARRY! DMG 1.5× selama 2 detik!',
+          );
+          appState.actionLabel = stunCount >= 2 ? `PARRY ×${stunCount}!` : 'PARRY!';
           if (this.onBegalCombatTutorialEvent) {
             this.onBegalCombatTutorialEvent('parried');
           }
@@ -1424,11 +1550,14 @@
       }
       const isKnight = appState.form === 'knight';
       const isBegalAttacker = Boolean(attacker && attacker.hurtTimer !== undefined);
-      const finalDamage = isKnight
+      const baseFinalDamage = isKnight
         ? isBegalAttacker
           ? C.BEGAL_VS_KNIGHT_DAMAGE
           : Math.max(1, Math.round(amount * C.KNIGHT_DAMAGE_MULT))
         : amount;
+      const finalDamage = armedBlockReduced
+        ? Math.max(1, Math.round(baseFinalDamage * (2 / 3)))
+        : baseFinalDamage;
       appState.hp = Math.max(0, appState.hp - finalDamage);
       if (isKnight) {
         appState.knightHp = appState.hp;
@@ -1559,7 +1688,14 @@
         this.monsterFlashTimer = Math.max(0, this.monsterFlashTimer - dt);
         if (this.monsterFlashTimer === 0) {
           this.monsterSprite.clearTint();
+          if (this._primaryMonsterFlashProxy && this.clearEnemyYellowFlash) {
+            this.clearEnemyYellowFlash(this._primaryMonsterFlashProxy);
+          }
         }
+      }
+      if (this._primaryMonsterFlashProxy && this._primaryMonsterFlashProxy.yellowFlashOverlay && this._primaryMonsterFlashProxy.yellowFlashOverlay.visible && this.syncEnemyYellowFlash) {
+        this._primaryMonsterFlashProxy.flashTimer = this.monsterFlashTimer || 0;
+        this.syncEnemyYellowFlash(this._primaryMonsterFlashProxy);
       }
 
       if (this.monsterState === 'death') {
@@ -1701,7 +1837,13 @@
 
         if (m.flashTimer > 0) {
           m.flashTimer = Math.max(0, m.flashTimer - dt);
-          if (m.flashTimer === 0) m.sprite.clearTint();
+          if (m.flashTimer === 0) {
+            m.sprite.clearTint();
+            if (this.clearEnemyYellowFlash) this.clearEnemyYellowFlash(m);
+          }
+        }
+        if (m.yellowFlashOverlay && m.yellowFlashOverlay.visible && this.syncEnemyYellowFlash) {
+          this.syncEnemyYellowFlash(m);
         }
 
         if (m.state === 'death') {
@@ -1845,6 +1987,10 @@
           if (e.weaponShadow) {
             e.weaponShadow.destroy();
             e.weaponShadow = null;
+          }
+          if (e.yellowFlashOverlay) {
+            e.yellowFlashOverlay.destroy();
+            e.yellowFlashOverlay = null;
           }
           if (e.isSummoned) {
             if (e.sprite) e.sprite.destroy();
@@ -2452,71 +2598,245 @@
       this.hidePlayerThreatSense();
     },
 
-    getActivePlayerThreatType() {
-      if (!this.player) return null;
-      let threat = null;
-      const setPriority = (next) => {
-        if (next === 'red') threat = 'red';
-        else if (next === 'yellow' && threat !== 'red') threat = 'yellow';
-        else if (next === 'blue' && !threat) threat = 'blue';
-      };
+    isLorongInPerfectSenseWindow(attackTimer, attackFrame) {
+      const fIdx = attackFrame || 0;
+      if (fIdx === 2) return true;
+      if (fIdx !== 1) return false;
+      const fps = C.LORONG_MONSTER_ATTACK_FPS || 11.5;
+      return (attackTimer || 0) >= 1.4 / fps;
+    },
+
+    getAreaWalkBoundsX() {
+      if (this.inBedroom) return { minX: C.BEDROOM_MIN_X, maxX: C.BEDROOM_MAX_X };
+      if (this.inTrainingArena) return { minX: C.TRAINING_MIN_X, maxX: C.TRAINING_MAX_X };
+      if (this.inLorong) return { minX: C.LORONG_MIN_X, maxX: C.LORONG_MAX_X };
+      if (this.inKompleks) return { minX: C.KOMPLEKS_MIN_X, maxX: C.KOMPLEKS_MAX_X };
+      const leash = this.getRiderDialogueLeash ? this.getRiderDialogueLeash() : null;
+      if (leash) return { minX: leash.minX, maxX: leash.maxX };
+      return { minX: -Infinity, maxX: Infinity };
+    },
+
+    getActiveThreatEntries(options = {}) {
+      if (!this.player) return [];
+      const includeStrike = Boolean(options.includeStrike);
+      const ignoreDismissed = Boolean(options.ignoreDismissed);
+      const skipUnblockable = Boolean(options.skipUnblockable);
+      const maxDxBonus = options.maxDxBonus ?? 90;
+      const maxDyBonus = options.maxDyBonus ?? 28;
+      const lorongDxBonus = options.maxDxBonus !== undefined ? options.maxDxBonus : 64;
+      const lorongDyBonus = options.maxDyBonus !== undefined ? options.maxDyBonus : 24;
+      const entries = [];
+
       if (this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
           const e = this.begalEnemies[i];
-          if (!e || !e.sprite || !e.sprite.visible || e.state !== 'attack' || e.attackPhase !== 'windup' || e.senseDismissed) continue;
+          if (!e || !e.sprite || !e.sprite.visible || e.state !== 'attack') continue;
+          const phaseOk = includeStrike
+            ? e.attackPhase === 'windup' || e.attackPhase === 'strike'
+            : e.attackPhase === 'windup';
+          if (!phaseOk) continue;
+          if (!ignoreDismissed && e.senseDismissed) continue;
+          if (skipUnblockable && e.isUnblockable) continue;
           const absDx = Math.abs(e.sprite.x - this.player.x);
           const absDy = Math.abs(e.sprite.y - this.playerGroundY);
-          if (absDx > (e.attackRange || 35) + 90 || absDy > (C.LANE_HIT_TOLERANCE || 16) + 28) continue;
-          if (e.isUnblockable) setPriority('red');
-          else if (e.inPerfectDodgeWindow) setPriority('yellow');
-          else setPriority('blue');
+          if (absDx > (e.attackRange || 35) + maxDxBonus || absDy > (C.LANE_HIT_TOLERANCE || 16) + maxDyBonus) {
+            continue;
+          }
+          entries.push({
+            kind: 'begal',
+            target: e,
+            x: e.sprite.x,
+            y: e.sprite.y,
+            facing: e.facing || (this.player.x >= e.sprite.x ? 1 : -1),
+            absDx,
+            isPerfect: Boolean(e.inPerfectDodgeWindow),
+            isUnblockable: Boolean(e.isUnblockable),
+            isArmed: Boolean(this.isArmedWeaponEnemy && this.isArmedWeaponEnemy(e)),
+          });
         }
       }
       if (
         this.lorongMonsterSprite &&
         this.lorongMonsterSprite.visible &&
         this.lorongMonsterState === 'attacking' &&
-        !this.lorongMonsterAttackHitDealt &&
-        !this.lorongMonsterSenseDismissed
+        (includeStrike || !this.lorongMonsterAttackHitDealt) &&
+        (ignoreDismissed || !this.lorongMonsterSenseDismissed)
       ) {
         const absDx = Math.abs(this.lorongMonsterX - this.player.x);
         const absDy = Math.abs(this.lorongMonsterY - this.playerGroundY);
         const fIdx = this.lorongMonsterAttackFrame || 0;
-        if (absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 64 && absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 24) {
-          if (fIdx === 2) setPriority('yellow');
-          else if (fIdx <= 1) setPriority('blue');
-        }
-      }
-      if (this.monsterSprite && this.monsterSprite.visible && this.monsterState === 'attack' && !this.monsterAttackDealt && !this.monsterSenseDismissed) {
-        const absDx = Math.abs(this.monsterSprite.x - this.player.x);
-        const absDy = Math.abs(this.monsterSprite.y - this.playerGroundY);
-        const curFrame = this.monsterSprite.anims && this.monsterSprite.anims.currentFrame;
-        if (curFrame && absDx <= 78 && absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18) {
-          if (curFrame.textureFrame === 11) setPriority('blue');
-          else if (curFrame.textureFrame === 12) setPriority('yellow');
+        if (
+          absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + lorongDxBonus &&
+          absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + lorongDyBonus
+        ) {
+          entries.push({
+            kind: 'lorong-main',
+            target: null,
+            x: this.lorongMonsterX,
+            y: this.lorongMonsterY,
+            facing: this.lorongMonsterFacing || (this.player.x >= this.lorongMonsterX ? 1 : -1),
+            absDx,
+            isPerfect: this.isLorongInPerfectSenseWindow(this.lorongMonsterAttackTimer, fIdx),
+            isUnblockable: false,
+            isArmed: false,
+          });
         }
       }
       if (this.extraLorongMonsters) {
         for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
           const m = this.extraLorongMonsters[i];
           if (!m || !m.sprite || !m.sprite.visible) continue;
-          const absDx = Math.abs((m.x ?? m.sprite.x) - this.player.x);
-          const absDy = Math.abs((m.y ?? m.sprite.y) - this.playerGroundY);
-          if (m.senseDismissed) continue;
-          if (m.state === 'attacking' && !m.attackHitDealt) {
+          if (!ignoreDismissed && m.senseDismissed) continue;
+          const mx = m.x ?? m.sprite.x;
+          const my = m.y ?? m.sprite.y;
+          const absDx = Math.abs(mx - this.player.x);
+          const absDy = Math.abs(my - this.playerGroundY);
+          if (m.state === 'attacking' && (includeStrike || !m.attackHitDealt)) {
             const fIdx = m.attackFrame || 0;
-            if (absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 64 && absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 24) {
-              if (fIdx === 2) setPriority('yellow');
-              else if (fIdx <= 1) setPriority('blue');
+            if (
+              absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + lorongDxBonus &&
+              absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + lorongDyBonus
+            ) {
+              entries.push({
+                kind: 'lorong-extra',
+                target: m,
+                x: mx,
+                y: my,
+                facing: m.facing || (this.player.x >= mx ? 1 : -1),
+                absDx,
+                isPerfect: this.isLorongInPerfectSenseWindow(m.attackTimer, fIdx),
+                isUnblockable: false,
+                isArmed: false,
+              });
             }
-          } else if (m.state === 'attack' && !m.attackDealt) {
+          } else if (m.state === 'attack' && (includeStrike || !m.attackDealt)) {
             const curFrame = m.sprite.anims && m.sprite.anims.currentFrame;
-            if (curFrame && absDx <= 78 && absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18) {
-              if (curFrame.textureFrame === 11) setPriority('blue');
-              else if (curFrame.textureFrame === 12) setPriority('yellow');
+            if (
+              curFrame &&
+              (curFrame.textureFrame === 11 || curFrame.textureFrame === 12) &&
+              absDx <= 78 &&
+              absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18
+            ) {
+              entries.push({
+                kind: 'lorong-extra-anim',
+                target: m,
+                x: mx,
+                y: my,
+                facing: this.player.x >= mx ? 1 : -1,
+                absDx,
+                isPerfect: curFrame.textureFrame === 12,
+                isUnblockable: false,
+                isArmed: false,
+              });
             }
           }
         }
+      }
+      if (
+        this.monsterSprite &&
+        this.monsterSprite.visible &&
+        this.monsterState === 'attack' &&
+        (includeStrike || !this.monsterAttackDealt) &&
+        (ignoreDismissed || !this.monsterSenseDismissed)
+      ) {
+        const curFrame = this.monsterSprite.anims && this.monsterSprite.anims.currentFrame;
+        const absDx = Math.abs(this.monsterSprite.x - this.player.x);
+        const absDy = Math.abs(this.monsterSprite.y - this.playerGroundY);
+        if (
+          curFrame &&
+          (curFrame.textureFrame === 11 || curFrame.textureFrame === 12) &&
+          absDx <= 78 &&
+          absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18
+        ) {
+          entries.push({
+            kind: 'street-monster',
+            target: null,
+            x: this.monsterSprite.x,
+            y: this.monsterSprite.y,
+            facing: this.player.x >= this.monsterSprite.x ? 1 : -1,
+            absDx,
+            isPerfect: curFrame.textureFrame === 12,
+            isUnblockable: false,
+            isArmed: false,
+          });
+        }
+      }
+      return entries;
+    },
+
+    stunEnemyFromParry(entry, pushDir, pushPx, staggerSec, isPerfect) {
+      if (!entry) return;
+      const { minX, maxX } = this.getAreaWalkBoundsX();
+      const dir = pushDir >= 0 ? 1 : -1;
+      if (entry.kind === 'begal') {
+        const e = entry.target;
+        if (!e) return;
+        e.state = 'hurt';
+        e.hurtTimer = staggerSec;
+        e.attackCooldown = Math.max(e.attackCooldown || 0, staggerSec);
+        e.isParryStaggered = isPerfect;
+        e.attackPhase = 'none';
+        e.attackTimer = 0;
+        e.attackDealt = true;
+        e.inPerfectDodgeWindow = false;
+        e.flashTimer = isPerfect ? 0.18 : 0.08;
+        e.parryClashSwingTimer = isPerfect ? 0.13 : 0.18;
+        e.parryKnockbackTimer = isPerfect ? 0.2 : 0.1;
+        e.parryKnockbackVx = (dir * pushPx) / (isPerfect ? 0.12 : 0.06);
+        if (e.sprite) {
+          const strikeKey = e.id ? `begal-${e.id}-strike` : null;
+          e.facing = -dir;
+          e.sprite.setFlipX(e.facing === 1);
+          e.sprite.setRotation(0);
+          e.sprite.setScale(e.baseScale);
+          if (strikeKey && this.anims.exists(strikeKey)) {
+            e.sprite.play(strikeKey, true);
+          } else if (isPerfect) {
+            const kbKey = e.id ? `begal-${e.id}-knockback` : null;
+            if (kbKey && this.anims.exists(kbKey)) e.sprite.play(kbKey, false);
+          }
+          if (isPerfect) {
+            this.applyEnemyYellowFlash(e, 0xfef08a, e.flashTimer, 0.35);
+          }
+        }
+        if (e.telegraphGfx) e.telegraphGfx.clear();
+      } else if (entry.kind === 'lorong-main') {
+        this.lorongMonsterState = 'hurt';
+        this.lorongMonsterHurtTimer = staggerSec;
+        this.lorongMonsterAttackCooldown = Math.max(this.lorongMonsterAttackCooldown || 0, staggerSec);
+        this.lorongMonsterAttackTimer = 0;
+        this.lorongMonsterAttackFrame = 0;
+        this.lorongMonsterAttackHitDealt = false;
+        this.lorongMonsterFlashTimer = isPerfect ? 0.18 : 0.08;
+        this.lorongMonsterX = Phaser.Math.Clamp(this.lorongMonsterX + dir * pushPx, minX, maxX);
+      } else if (entry.kind === 'lorong-extra' || entry.kind === 'lorong-extra-anim') {
+        const m = entry.target;
+        if (!m) return;
+        m.state = 'hurt';
+        m.hurtTimer = staggerSec;
+        m.attackCooldown = Math.max(m.attackCooldown || 0, staggerSec);
+        m.attackTimer = 0;
+        m.attackFrame = 0;
+        m.attackHitDealt = false;
+        m.attackDealt = false;
+        m.flashTimer = isPerfect ? 0.18 : 0.08;
+        m.x = Phaser.Math.Clamp((m.x ?? m.sprite.x) + dir * pushPx, minX, maxX);
+        if (m.sprite) m.sprite.x = m.x;
+      } else if (entry.kind === 'street-monster' && this.monsterSprite) {
+        this.monsterSprite.x = Phaser.Math.Clamp(this.monsterSprite.x + dir * pushPx, minX, maxX);
+      }
+    },
+
+    getActivePlayerThreatType() {
+      if (!this.player) return null;
+      const entries = this.getActiveThreatEntries();
+      if (!entries.length) return null;
+      let threat = null;
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        if (entry.isUnblockable) return 'red';
+        if (entry.isPerfect) threat = 'yellow';
+        else if (!threat) threat = 'blue';
       }
       return threat;
     },
@@ -2612,14 +2932,14 @@
         this.lorongMonsterState === 'attacking' &&
         !this.lorongMonsterAttackHitDealt &&
         !this.lorongMonsterSenseDismissed &&
-        (this.lorongMonsterAttackFrame || 0) === 2
+        this.isLorongInPerfectSenseWindow(this.lorongMonsterAttackTimer, this.lorongMonsterAttackFrame)
       ) {
         const absDx = Math.abs(this.lorongMonsterX - this.player.x);
         const absDy = Math.abs(this.lorongMonsterY - this.playerGroundY);
         if (absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 64 && absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 24) {
           return {
             sprite: { visible: true, x: this.lorongMonsterX, y: this.lorongMonsterY },
-            facing: this.lorongMonsterFacing || (this.player.x >= this.lorongMonsterX ? -1 : 1),
+            facing: this.lorongMonsterFacing || (this.player.x >= this.lorongMonsterX ? 1 : -1),
           };
         }
       }
@@ -2635,19 +2955,19 @@
             !m.senseDismissed &&
             m.state === 'attacking' &&
             !m.attackHitDealt &&
-            (m.attackFrame || 0) === 2 &&
+            this.isLorongInPerfectSenseWindow(m.attackTimer, m.attackFrame) &&
             absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 64 &&
             absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 24
           ) {
             return {
               sprite: { visible: true, x: mx, y: my },
-              facing: m.facing || (this.player.x >= mx ? -1 : 1),
+              facing: m.facing || (this.player.x >= mx ? 1 : -1),
             };
           }
           if (m.state === 'attack' && !m.attackDealt) {
             const curFrame = m.sprite.anims && m.sprite.anims.currentFrame;
             if (curFrame && curFrame.textureFrame === 12 && absDx <= 78 && absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18) {
-              return { sprite: m.sprite, facing: this.player.x >= m.sprite.x ? -1 : 1 };
+              return { sprite: m.sprite, facing: this.player.x >= m.sprite.x ? 1 : -1 };
             }
           }
         }
@@ -2657,7 +2977,7 @@
         const absDx = Math.abs(this.monsterSprite.x - this.player.x);
         const absDy = Math.abs(this.monsterSprite.y - this.playerGroundY);
         if (curFrame && curFrame.textureFrame === 12 && absDx <= 78 && absDy <= (C.LANE_HIT_TOLERANCE || 16) + 18) {
-          return { sprite: this.monsterSprite, facing: this.player.x >= this.monsterSprite.x ? -1 : 1 };
+          return { sprite: this.monsterSprite, facing: this.player.x >= this.monsterSprite.x ? 1 : -1 };
         }
       }
       return null;
@@ -2672,24 +2992,73 @@
       if (attacker && attacker.sprite && attacker.sprite.visible) {
         refX = attacker.sprite.x;
         refY = Number.isFinite(attacker.sprite.y) ? attacker.sprite.y : null;
-        enemyFacing = attacker.facing || (this.player.x >= refX ? -1 : 1);
+        enemyFacing = attacker.facing || (this.player.x >= refX ? 1 : -1);
       } else if (this.lorongMonsterSprite && this.lorongMonsterSprite.visible && this.lorongMonsterState === 'attacking') {
         refX = this.lorongMonsterX;
         refY = this.lorongMonsterY;
-        enemyFacing = this.lorongMonsterFacing || (this.player.x >= refX ? -1 : 1);
+        enemyFacing = this.lorongMonsterFacing || (this.player.x >= refX ? 1 : -1);
       } else if (this.monsterSprite && this.monsterSprite.visible) {
         refX = this.monsterSprite.x;
         refY = this.monsterSprite.y;
-        enemyFacing = this.player.x >= refX ? -1 : 1;
+        enemyFacing = this.player.x >= refX ? 1 : -1;
       }
+      let multiDodgeCount = 1;
       if (refX !== null && this.player) {
         const originX = this.player.x;
         const originY = this.playerGroundY - 20;
         const isBigMonster = Boolean(!attacker || attacker.hurtTimer === undefined);
-        const behindDist = isBigMonster ? 28 : 22;
-        const targetX = refX - enemyFacing * behindDist;
-        const minX = this.worldMinX ?? 12;
-        const maxX = (this.worldWidth || 320) - 12;
+        const { minX, maxX } = this.getAreaWalkBoundsX();
+        const concurrent = this.getActiveThreatEntries({
+          includeStrike: true,
+          ignoreDismissed: true,
+          maxDxBonus: 90,
+          maxDyBonus: 28,
+        });
+        let hasRefInCluster = false;
+        let clusterMinX = refX;
+        let clusterMaxX = refX;
+        for (let i = 0; i < concurrent.length; i += 1) {
+          const cx = concurrent[i].x;
+          if (cx < clusterMinX) clusterMinX = cx;
+          if (cx > clusterMaxX) clusterMaxX = cx;
+          if (Math.abs(cx - refX) < 1 && concurrent[i].target === (attacker && attacker.hurtTimer !== undefined ? attacker : concurrent[i].target)) {
+            hasRefInCluster = true;
+          }
+        }
+        multiDodgeCount = concurrent.length + (hasRefInCluster ? 0 : 1);
+        const isMultiAttack = multiDodgeCount >= 2;
+        let targetX;
+        if (isMultiAttack) {
+          const multiEscapeDist = multiDodgeCount >= 3 ? 66 : 56;
+          const leftCandidate = Phaser.Math.Clamp(
+            Math.min(clusterMinX - multiEscapeDist, this.player.x - 48),
+            minX,
+            maxX,
+          );
+          const rightCandidate = Phaser.Math.Clamp(
+            Math.max(clusterMaxX + multiEscapeDist, this.player.x + 48),
+            minX,
+            maxX,
+          );
+          const leftClear = clusterMinX - leftCandidate;
+          const rightClear = rightCandidate - clusterMaxX;
+          const centerX = (clusterMinX + clusterMaxX) * 0.5;
+          const preferLeft = this.player.x <= centerX;
+          if (preferLeft) {
+            targetX = leftClear >= 28 || leftClear >= rightClear ? leftCandidate : rightCandidate;
+          } else {
+            targetX = rightClear >= 28 || rightClear >= leftClear ? rightCandidate : leftCandidate;
+          }
+        } else {
+          const behindDist = isBigMonster ? 28 : 22;
+          const blinkFromFacing =
+            Math.abs(this.player.x - refX) > 2
+              ? this.player.x >= refX
+                ? 1
+                : -1
+              : enemyFacing;
+          targetX = refX - blinkFromFacing * behindDist;
+        }
         const clampedX = Phaser.Math.Clamp(targetX, minX, maxX);
         const dxShift = clampedX - this.player.x;
         this.player.x = clampedX;
@@ -2709,12 +3078,18 @@
                 : this.inKompleks
                   ? C.KOMPLEKS_MAX_Y
                   : C.ROAD_MAX_Y;
+          const prevY = this.player.y;
           this.playerGroundY = Phaser.Math.Clamp(refY, minY, maxY);
           this.player.y = this.playerGroundY - (this.playerJumpZ || 0);
+          if (this.player.body) {
+            const dyShift = this.player.y - prevY;
+            this.player.body.y += dyShift;
+            this.player.body.prev.y += dyShift;
+          }
         }
         this.facing = refX >= this.player.x ? 1 : -1;
         if (this.spawnCombatFlare && Math.abs(dxShift) > 8) {
-          this.spawnCombatFlare(originX, originY, 0x38bdf8, 0.85);
+          this.spawnCombatFlare(originX, originY, 0x38bdf8, multiDodgeCount >= 2 ? 1.15 : 0.85);
         }
       }
       if (this.isDashing) {
@@ -2752,18 +3127,21 @@
           false,
         );
       }
-      this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, 0.28);
-      this.hitstopTimer = Math.max(this.hitstopTimer || 0, 0.06);
-      this.perfectDodgeSlowTimer = 0.24;
+      this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, multiDodgeCount >= 2 ? 0.38 : 0.28);
+      this.hitstopTimer = Math.max(this.hitstopTimer || 0, multiDodgeCount >= 2 ? 0.075 : 0.06);
+      this.perfectDodgeSlowTimer = multiDodgeCount >= 2 ? 0.30 : 0.24;
       this.counterReadyTimer = C.COUNTER_WINDOW_DURATION || 1.6;
       if (this.restoreOneHumanTeleportCharge) this.restoreOneHumanTeleportCharge();
       if (this.spawnCombatFlare) {
-        this.spawnCombatFlare(this.player.x, this.playerGroundY - 22, 0xfacc15, 1.45);
+        this.spawnCombatFlare(this.player.x, this.playerGroundY - 22, 0xfacc15, multiDodgeCount >= 2 ? 1.75 : 1.45);
       }
-      if (this.triggerCombatShake) this.triggerCombatShake(0.004, 90);
-      PG.audio.playSfx('block');
-      appState.actionLabel = 'PERFECT DODGE!';
-      this.showNotice('PERFECT DODGE! +2 HP & di belakang musuh!');
+      if (this.triggerCombatShake) this.triggerCombatShake(multiDodgeCount >= 2 ? 0.0055 : 0.004, multiDodgeCount >= 2 ? 110 : 90);
+      appState.actionLabel = multiDodgeCount >= 2 ? `PERFECT DODGE ×${multiDodgeCount}!` : 'PERFECT DODGE!';
+      this.showNotice(
+        multiDodgeCount >= 2
+          ? `PERFECT DODGE ×${multiDodgeCount}! Menghindar jauh & +2 HP!`
+          : 'PERFECT DODGE! +2 HP & di belakang musuh!',
+      );
       if (this.onBegalCombatTutorialEvent) {
         this.onBegalCombatTutorialEvent('perfect-dodge');
       }
@@ -2780,14 +3158,93 @@
       return this.getActivePlayerThreatType() === 'yellow';
     },
 
+    playParryClashSwing(isPerfect = false) {
+      if (!this.player) return;
+      const lungeVx = (amt) =>
+        Phaser.Math.Clamp(this.player.body.velocity.x + this.facing * amt, -210, 210);
+      if (appState.form === 'knight') {
+        if (appState.knightWeapon === 'sword' && this.knightSwordSprite) {
+          const combos = ['knight-sword-forward', 'knight-sword-upward', 'knight-sword-sideways'];
+          const idx = (this.knightSwordCombo || 0) % combos.length;
+          this.knightSwordCombo = (idx + 1) % combos.length;
+          this.knightSwordPhase = 'slashing';
+          this.shootAnimTimer = isPerfect ? 0.30 : 0.26;
+          if (this.anims.exists(combos[idx])) {
+            this.knightSwordSprite.play(combos[idx], true);
+          }
+          this.player.setVelocityX(lungeVx(48));
+        } else {
+          this.isKnightFighting = true;
+          this.shootAnimTimer = 0.22;
+          const idx = (this.knightFightCombo || 0) % 4;
+          this.knightFightCombo = (idx + 1) % 4;
+          this.knightFightResetTimer = 0.6;
+          if (this.knightFightSprite) {
+            this.knightFightSprite.setFrame(idx);
+          }
+          this.player.setVelocityX(lungeVx(44));
+        }
+        return;
+      }
+      if (appState.weapon === 'knife') {
+        const isWalkingWithKnife =
+          this.playerJumpZ <= 0.5 &&
+          Boolean(this.isMoveInputHeld) &&
+          Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+          Boolean(this.humanKnifeWalkSprite);
+        const comboStep = isWalkingWithKnife ? 0 : (this.humanKnifeCombo || 0) % 3;
+        const baseAnim = ['knife-slash', 'knife-combo-2', 'knife-combo-3'][comboStep];
+        const rawKey = this.getKnifeAnimKey ? this.getKnifeAnimKey(baseAnim) : baseAnim;
+        const fallbackKey = this.getKnifeAnimKey ? this.getKnifeAnimKey('knife-slash') : 'knife-slash';
+        const slashKey = this.anims.exists(rawKey) ? rawKey : fallbackKey;
+        this.shootAnimTimer = comboStep === 2 ? 0.30 : comboStep === 1 ? 0.26 : 0.22;
+        if (!isWalkingWithKnife) {
+          this.humanKnifeCombo = (comboStep + 1) % 3;
+          this.humanKnifeComboResetTimer = 0.72;
+          if (this.humanKnifeSprite && this.anims.exists(slashKey)) {
+            this.humanKnifePhase = 'slashing';
+            this.humanKnifeSprite.play(slashKey, true);
+          }
+        }
+        this.player.setVelocityX(lungeVx(48));
+        return;
+      }
+      // Human unarmed punch
+      const comboStep = (this.humanPunchCombo || 0) % 3;
+      this.humanPunchCombo = (comboStep + 1) % 3;
+      this.humanPunchResetTimer = 0.72;
+      this.shootAnimTimer = 0.20;
+      const isWalkingUnarmed =
+        this.playerJumpZ <= 0.5 &&
+        Boolean(this.isMoveInputHeld) &&
+        Math.hypot(this.player.body.velocity.x, this.playerVy || 0) > 8 &&
+        Boolean(this.humanPunchWalkSprite);
+      if (!isWalkingUnarmed && this.humanPunchSprite && this.anims.exists('punch-combo-a')) {
+        this.isPunching = true;
+        this.punchComboAlt = comboStep === 0;
+        this.humanPunchSprite.play(comboStep === 1 ? 'punch-combo-b' : 'punch-combo-a', true);
+      }
+      this.player.setVelocityX(lungeVx(42));
+    },
+
     tryAttackClashParry() {
       if (!this.player || !this.isPlaying || this.isPaused || this.isPlayerDying || this.isTeleporting) {
         return false;
       }
       const isUnarmedPlayer = this.isPlayerUnarmed();
-      // Cari serangan musuh yang bisa ditangkis (bukan merah / unblockable) di jangkauan benturan melee
+      // Cari semua serangan musuh yang bisa ditangkis (bukan merah / unblockable) di jangkauan benturan melee
+      const rawEntries = this.getActiveThreatEntries({
+        ignoreDismissed: true,
+        skipUnblockable: true,
+        maxDxBonus: 34,
+        maxDyBonus: 14,
+      });
+      const candidates = [];
       let matched = null;
-      const consider = (candidate) => {
+      for (let i = 0; i < rawEntries.length; i += 1) {
+        const candidate = rawEntries[i];
+        if (isUnarmedPlayer && candidate.isArmed) continue;
+        candidates.push(candidate);
         if (!matched) {
           matched = candidate;
         } else if (candidate.isPerfect && !matched.isPerfect) {
@@ -2795,118 +3252,57 @@
         } else if (candidate.isPerfect === matched.isPerfect && candidate.absDx < matched.absDx) {
           matched = candidate;
         }
-      };
-      if (this.begalEnemies) {
-        for (let i = 0; i < this.begalEnemies.length; i += 1) {
-          const e = this.begalEnemies[i];
-          if (!e || !e.sprite || !e.sprite.visible || e.state !== 'attack' || e.attackPhase !== 'windup' || e.isUnblockable) {
-            continue;
-          }
-          if (isUnarmedPlayer && this.isArmedWeaponEnemy(e)) {
-            continue;
-          }
-          const absDx = Math.abs(e.sprite.x - this.player.x);
-          const absDy = Math.abs(e.sprite.y - this.playerGroundY);
-          if (absDx <= (e.attackRange || 35) + 34 && absDy <= (C.LANE_HIT_TOLERANCE || 16) + 14) {
-            consider({ kind: 'begal', target: e, x: e.sprite.x, y: e.sprite.y, absDx, isPerfect: Boolean(e.inPerfectDodgeWindow) });
-          }
-        }
-      }
-      if (
-        this.lorongMonsterSprite &&
-        this.lorongMonsterSprite.visible &&
-        this.lorongMonsterState === 'attacking' &&
-        !this.lorongMonsterAttackHitDealt
-      ) {
-        const absDx = Math.abs(this.lorongMonsterX - this.player.x);
-        const absDy = Math.abs(this.lorongMonsterY - this.playerGroundY);
-        const fIdx = this.lorongMonsterAttackFrame || 0;
-        if (absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 30 && absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 14) {
-          consider({ kind: 'lorong-main', target: null, x: this.lorongMonsterX, y: this.lorongMonsterY, absDx, isPerfect: fIdx === 2 });
-        }
-      }
-      if (this.extraLorongMonsters) {
-        for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
-          const m = this.extraLorongMonsters[i];
-          if (!m || !m.sprite || !m.sprite.visible || m.state !== 'attacking' || m.attackHitDealt) continue;
-          const mx = m.x ?? m.sprite.x;
-          const my = m.y ?? m.sprite.y;
-          const absDx = Math.abs(mx - this.player.x);
-          const absDy = Math.abs(my - this.playerGroundY);
-          const fIdx = m.attackFrame || 0;
-          if (absDx <= (C.LORONG_MONSTER_ATTACK_RANGE_X || 36) + 30 && absDy <= (C.LORONG_MONSTER_ATTACK_RANGE_Y || 18) + 14) {
-            consider({ kind: 'lorong-extra', target: m, x: mx, y: my, absDx, isPerfect: fIdx === 2 });
-          }
-        }
       }
       if (!matched) return false;
 
       const isPerfect = matched.isPerfect;
       const dx = matched.x - this.player.x;
       if (Math.abs(dx) > 1) this.facing = dx >= 0 ? 1 : -1;
-      const pushPx = isPerfect ? (C.PARRY_KNOCKBACK_PX || 30) : 14;
+      // Pastikan player tetap melakukan ayunan tebasan / pukulan saat parry benturan
+      this.playParryClashSwing(isPerfect);
       const staggerSec = isPerfect ? (C.PARRY_STAGGER_DURATION || 1.0) : 0.34;
-      const minX = this.worldMinX ?? 12;
-      const maxX = (this.worldWidth || 320) - 12;
-
-      if (matched.kind === 'begal') {
-        const e = matched.target;
-        e.state = 'hurt';
-        e.hurtTimer = staggerSec;
-        e.attackCooldown = Math.max(e.attackCooldown || 0, staggerSec);
-        e.isParryStaggered = isPerfect;
-        e.attackPhase = 'none';
-        e.attackTimer = 0;
-        e.attackDealt = false;
-        e.inPerfectDodgeWindow = false;
-        e.flashTimer = isPerfect ? 0.18 : 0.08;
-        e.parryKnockbackTimer = isPerfect ? 0.18 : 0.08;
-        e.parryKnockbackVx = (this.facing * pushPx) / (isPerfect ? 0.12 : 0.06);
-        if (isPerfect && e.sprite) e.sprite.setTintFill(0xfef08a);
-        if (e.telegraphGfx) e.telegraphGfx.clear();
-      } else if (matched.kind === 'lorong-main') {
-        this.lorongMonsterState = 'hurt';
-        this.lorongMonsterHurtTimer = staggerSec;
-        this.lorongMonsterAttackCooldown = Math.max(this.lorongMonsterAttackCooldown || 0, staggerSec);
-        this.lorongMonsterAttackTimer = 0;
-        this.lorongMonsterAttackFrame = 0;
-        this.lorongMonsterAttackHitDealt = false;
-        this.lorongMonsterFlashTimer = isPerfect ? 0.18 : 0.08;
-        this.lorongMonsterX = Phaser.Math.Clamp(this.lorongMonsterX + this.facing * pushPx, minX, maxX);
-      } else if (matched.kind === 'lorong-extra') {
-        const m = matched.target;
-        m.state = 'hurt';
-        m.hurtTimer = staggerSec;
-        m.attackCooldown = Math.max(m.attackCooldown || 0, staggerSec);
-        m.attackTimer = 0;
-        m.attackFrame = 0;
-        m.attackHitDealt = false;
-        m.flashTimer = isPerfect ? 0.18 : 0.08;
-        m.x = Phaser.Math.Clamp((m.x ?? m.sprite.x) + this.facing * pushPx, minX, maxX);
-        if (m.sprite) m.sprite.x = m.x;
+      const targetsToStun = isPerfect ? candidates : [matched];
+      const stunCount = targetsToStun.length;
+      const pushPx = isPerfect ? (C.PARRY_KNOCKBACK_PX || 30) + (stunCount >= 2 ? 6 : 0) : 14;
+      for (let i = 0; i < targetsToStun.length; i += 1) {
+        const entry = targetsToStun[i];
+        const awayDir = Math.abs(entry.x - this.player.x) > 1 ? (entry.x >= this.player.x ? 1 : -1) : this.facing;
+        this.stunEnemyFromParry(entry, awayDir, pushPx, staggerSec, isPerfect);
       }
 
       const contactX = this.player.x + this.facing * 12;
       const contactY = this.playerGroundY - (this.playerJumpZ || 0) - 21;
       const sparkEmitter = this.facing === 1 ? this.slashSparkRight : this.slashSparkLeft;
       if (sparkEmitter) {
-        sparkEmitter.explode(isPerfect ? 14 : 7, contactX, contactY);
+        sparkEmitter.explode(isPerfect ? (stunCount >= 2 ? 20 : 14) : 7, contactX, contactY);
       }
       if (this.spawnCombatFlare) {
-        this.spawnCombatFlare(contactX, contactY, isPerfect ? 0xfacc15 : 0x38bdf8, isPerfect ? 1.75 : 1.15);
+        this.spawnCombatFlare(
+          contactX,
+          contactY,
+          isPerfect ? 0xfacc15 : 0x38bdf8,
+          isPerfect ? (stunCount >= 2 ? 2.0 : 1.75) : 1.15,
+        );
       }
       if (this.triggerCombatShake) {
-        this.triggerCombatShake(isPerfect ? 0.007 : 0.0035, isPerfect ? 130 : 75);
+        this.triggerCombatShake(
+          isPerfect ? (stunCount >= 2 ? 0.009 : 0.007) : 0.0035,
+          isPerfect ? (stunCount >= 2 ? 155 : 130) : 75,
+        );
       }
       PG.audio.playSfx(isPerfect ? 'perfect-parry' : 'parry');
-      this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, isPerfect ? 0.28 : 0.16);
-      this.hitstopTimer = Math.max(this.hitstopTimer || 0, isPerfect ? 0.08 : 0.045);
-      this.fireCooldown = 0.18;
+      this.playerInvulnTimer = Math.max(this.playerInvulnTimer || 0, isPerfect ? (stunCount >= 2 ? 0.34 : 0.28) : 0.16);
+      this.hitstopTimer = Math.max(this.hitstopTimer || 0, isPerfect ? (stunCount >= 2 ? 0.095 : 0.08) : 0.045);
+      this.fireCooldown = 0.22;
       if (isPerfect) {
         this.parryDamageBuffTimer = C.PARRY_DAMAGE_BUFF_DURATION || 2.0;
         if (this.restoreOneHumanTeleportCharge) this.restoreOneHumanTeleportCharge();
-        this.showNotice('PERFECT PARRY! DMG 1.5× selama 2 detik!');
-        appState.actionLabel = 'PERFECT PARRY!';
+        this.showNotice(
+          stunCount >= 2
+            ? `PERFECT PARRY ×${stunCount}! Semua musuh STUN!`
+            : 'PERFECT PARRY! DMG 1.5× selama 2 detik!',
+        );
+        appState.actionLabel = stunCount >= 2 ? `PERFECT PARRY ×${stunCount}!` : 'PERFECT PARRY!';
         if (this.onBegalCombatTutorialEvent) this.onBegalCombatTutorialEvent('parried');
       } else {
         appState.actionLabel = 'PARRY!';
@@ -2979,6 +3375,57 @@
       return true;
     },
 
+    applyEnemyYellowFlash(enemy, color = 0xfef08a, duration = 0.16, maxAlpha = 0.35) {
+      if (!enemy || !enemy.sprite || !enemy.sprite.visible) return;
+      enemy.sprite.clearTint();
+      if (!enemy.yellowFlashOverlay || !enemy.yellowFlashOverlay.scene) {
+        enemy.yellowFlashOverlay = this.add.sprite(
+          enemy.sprite.x,
+          enemy.sprite.y,
+          enemy.sprite.texture.key,
+          enemy.sprite.frame ? enemy.sprite.frame.name : 0,
+        );
+      }
+      enemy.yellowFlashColor = color;
+      enemy.yellowFlashDuration = Math.max(0.05, duration || 0.16);
+      enemy.yellowFlashMaxAlpha = maxAlpha;
+      this.syncEnemyYellowFlash(enemy);
+    },
+
+    syncEnemyYellowFlash(enemy) {
+      const ov = enemy && enemy.yellowFlashOverlay;
+      if (!ov) return;
+      const spr = enemy.sprite;
+      if (!spr || !spr.visible || (enemy.flashTimer || 0) <= 0) {
+        ov.setVisible(false);
+        return;
+      }
+      const texKey = spr.texture ? spr.texture.key : null;
+      const frameName = spr.frame ? spr.frame.name : 0;
+      if (texKey && ov.texture && ov.texture.key !== texKey) {
+        ov.setTexture(texKey, frameName);
+      } else if (ov.frame && ov.frame.name !== frameName) {
+        ov.setFrame(frameName);
+      }
+      ov.setOrigin(spr.originX, spr.originY);
+      ov.setPosition(spr.x, spr.y);
+      ov.setScale(spr.scaleX, spr.scaleY);
+      ov.setFlipX(spr.flipX);
+      ov.setFlipY(spr.flipY);
+      ov.setRotation(spr.rotation);
+      ov.setDepth(spr.depth + 0.0002);
+      ov.setTintFill(enemy.yellowFlashColor || 0xfef08a);
+      const ratio = Math.min(1, enemy.flashTimer / Math.max(0.05, enemy.yellowFlashDuration || 0.16));
+      ov.setAlpha((enemy.yellowFlashMaxAlpha ?? 0.35) * ratio);
+      ov.setVisible(true);
+    },
+
+    clearEnemyYellowFlash(enemy) {
+      if (enemy && enemy.yellowFlashOverlay) {
+        enemy.yellowFlashOverlay.setVisible(false);
+      }
+    },
+
     damageBegal(enemy, amount, hitDir, isKnightHit, isHeadshot = false, hitMeta = null) {
       if (!enemy || !enemy.sprite || !enemy.sprite.visible || enemy.state === 'death') return;
       const isParryBuffed = (this.parryDamageBuffTimer || 0) > 0;
@@ -2988,8 +3435,12 @@
       const extraKb = (hitMeta && hitMeta.extraKnockback) || 0;
       enemy.sprite.setAlpha(1);
       enemy.hp = Math.max(0, enemy.hp - amount);
-      enemy.flashTimer = isCounter || isFinisher ? 0.12 : 0.09;
-      enemy.sprite.setTintFill(isCounter ? 0xfef08a : 0xffffff);
+      enemy.flashTimer = isCounter || isFinisher ? 0.16 : 0.13;
+      if (isCounter) {
+        this.applyEnemyYellowFlash(enemy, 0xfef08a, enemy.flashTimer, 0.36);
+      } else {
+        this.applyEnemyYellowFlash(enemy, 0xef4444, enemy.flashTimer, 0.42);
+      }
       enemy.sprite.x += hitDir * ((isKnightHit ? 5 : 2.5) + extraKb);
       const topY = enemy.sprite.y - enemy.frameH * enemy.baseScale;
       this.spawnDamageNumber(
@@ -3047,7 +3498,15 @@
         enemy.state = 'hurt';
         enemy.attackPhase = 'none';
         enemy.isParryStaggered = false;
-        enemy.hurtTimer = isCounter ? 0.34 : isFinisher ? 0.28 : 0.16;
+        enemy.parryClashSwingTimer = 0;
+        enemy.hurtTimer = isCounter ? 0.34 : isFinisher ? 0.30 : 0.28;
+        const hurtKey = enemy.id ? `begal-${enemy.id}-hurt` : null;
+        if (hurtKey && this.anims.exists(hurtKey) && enemy.sprite) {
+          enemy.sprite.setRotation(0);
+          enemy.sprite.setScale(enemy.baseScale);
+          enemy.sprite.setFlipX(enemy.facing === 1);
+          enemy.sprite.play(hurtKey, false);
+        }
       }
     },
 
@@ -3092,7 +3551,8 @@
       const hitEmitter = bulletDir === 1 ? this.slashSparkRight : this.slashSparkLeft;
       if (hitEmitter) hitEmitter.explode(targetHeadshot ? 8 : 4, bullet.x, bullet.y);
       bullet.destroy();
-      const dmg = C.DAMAGE_TABLE.normal.pistol * (targetHeadshot ? 2 : 1);
+      const baseDmg = C.DAMAGE_TABLE.normal.pistol * (targetHeadshot ? 2 : 1);
+      const dmg = isAimed ? baseDmg : Math.max(1, Math.round(baseDmg / 3));
       this.damageBegal(target, dmg, bulletDir, false, targetHeadshot);
       return true;
     },
@@ -3449,7 +3909,7 @@
         const ae = this.begalEnemies[k];
         if (ae && ae.sprite && ae.sprite.visible && ae.state === 'attack') activeAttackers += 1;
       }
-      const maxAttackers = C.MAX_BEGAL_CONCURRENT_ATTACKERS || 1;
+      const maxAttackers = C.MAX_BEGAL_CONCURRENT_ATTACKERS ?? 3;
 
       for (let i = 0; i < this.begalEnemies.length; i += 1) {
         const e = this.begalEnemies[i];
@@ -3458,21 +3918,28 @@
 
         if (e.flashTimer > 0) {
           e.flashTimer = Math.max(0, e.flashTimer - dt);
-          if (e.flashTimer === 0) e.sprite.clearTint();
+          if (e.flashTimer === 0) {
+            e.sprite.clearTint();
+            this.clearEnemyYellowFlash(e);
+          }
+        }
+        if (e.yellowFlashOverlay && e.yellowFlashOverlay.visible) {
+          this.syncEnemyYellowFlash(e);
         }
 
         if (e.state === 'death') {
-          e.deathTimer = Math.max(0, e.deathTimer - dt);
-          e.sprite.setAlpha(1);
-          e.sprite.setRotation(0);
-          e.sprite.setScale(e.baseScale);
-          const depthOffset = (e.sprite.y - C.ROAD_MIN_Y) * 0.01;
-          e.sprite.setDepth(4 + depthOffset);
-          this.applyBegalKoShadow(e, 1 - e.deathTimer / 0.65);
-
+          this.clearEnemyYellowFlash(e);
           if (!e.deathDone) {
+            e.deathTimer = Math.max(0, e.deathTimer - dt);
+            e.sprite.setAlpha(1);
+            e.sprite.setRotation(0);
+            e.sprite.setScale(e.baseScale);
+            const depthOffset = (e.sprite.y - C.ROAD_MIN_Y) * 0.01;
+            e.sprite.setDepth(4 + depthOffset);
+            this.applyBegalKoShadow(e, 1 - e.deathTimer / 0.65);
             if (!e.sprite.anims.isPlaying || e.deathTimer <= 0) {
               e.deathDone = true;
+              this.applyBegalKoShadow(e, 1);
             } else {
               hasPendingDeath = true;
             }
@@ -3484,30 +3951,7 @@
         e.attackCooldown = Math.max(0, e.attackCooldown - dt);
         e.dodgeCooldown = Math.max(0, e.dodgeCooldown - dt);
 
-        const animMap = {
-          celurit: {
-            idle: 'begal-idle',
-            walk: 'begal-celurit-walk',
-            windup: 'begal-celurit-attack-windup',
-            strike: 'begal-celurit-attack-strike',
-            recover: 'begal-celurit-attack-recover',
-          },
-          golok: {
-            idle: 'begal-golok-idle',
-            walk: 'begal-golok-walk',
-            windup: 'begal-golok-attack-windup',
-            strike: 'begal-golok-attack-strike',
-            recover: 'begal-golok-attack-recover',
-          },
-          bat: {
-            idle: 'begal-bat-idle',
-            walk: 'begal-bat-walk',
-            windup: 'begal-bat-attack-windup',
-            strike: 'begal-bat-attack-strike',
-            recover: 'begal-bat-attack-recover',
-          },
-        };
-        const bAnim = animMap[e.id];
+        const bAnim = BEGAL_ANIM_MAP[e.id];
         const playLoop = (key) => {
           if (!key || !this.anims.exists(key)) return false;
           if (e.sprite.anims.currentAnim?.key !== key || !e.sprite.anims.isPlaying) {
@@ -3555,14 +3999,40 @@
           }
         } else if (e.state === 'hurt') {
           if (e.telegraphGfx) e.telegraphGfx.clear();
-          if (bAnim) playLoop(bAnim.idle);
+          const useParryStrikeAnim = Boolean(
+            (e.parryClashSwingTimer || 0) > 0 && bAnim && bAnim.strike && this.anims.exists(bAnim.strike),
+          );
+          const useParryKnockbackAnim = Boolean(
+            !useParryStrikeAnim && e.isParryStaggered && bAnim && bAnim.knockback && this.anims.exists(bAnim.knockback),
+          );
+          const useHurtAnim = Boolean(
+            !useParryStrikeAnim && !useParryKnockbackAnim && bAnim && bAnim.hurt && this.anims.exists(bAnim.hurt),
+          );
+          if ((e.parryClashSwingTimer || 0) > 0) {
+            e.parryClashSwingTimer = Math.max(0, e.parryClashSwingTimer - dt);
+          }
+          if (useParryStrikeAnim) {
+            e.sprite.setFlipX(e.facing === 1);
+            playOnce(bAnim.strike);
+          } else if (useParryKnockbackAnim) {
+            e.sprite.setFlipX(e.facing === 1);
+            playOnce(bAnim.knockback);
+          } else if (useHurtAnim) {
+            e.sprite.setFlipX(e.facing === 1);
+            playOnce(bAnim.hurt);
+          } else if (bAnim) {
+            playLoop(bAnim.idle);
+          }
           if ((e.parryKnockbackTimer || 0) > 0) {
             e.parryKnockbackTimer = Math.max(0, e.parryKnockbackTimer - dt);
             e.sprite.x += (e.parryKnockbackVx || 0) * dt;
             e.parryKnockbackVx = (e.parryKnockbackVx || 0) * Math.pow(0.08, dt);
           }
           e.hurtTimer = Math.max(0, e.hurtTimer - dt);
-          if (e.isParryStaggered) {
+          if (useParryStrikeAnim || useParryKnockbackAnim || useHurtAnim) {
+            e.sprite.setRotation(0);
+            e.sprite.setScale(e.baseScale);
+          } else if (e.isParryStaggered) {
             const wobble = Math.sin(timeSec * 22 + e.phase) * 0.14;
             e.sprite.setRotation(-e.facing * 0.24 + wobble);
             e.sprite.setScale(e.baseScale * 0.94, e.baseScale * 1.05);
@@ -3573,7 +4043,9 @@
           if (e.hurtTimer <= 0) {
             e.state = 'approach';
             e.isParryStaggered = false;
+            e.parryClashSwingTimer = 0;
             e.sprite.setRotation(0);
+            e.sprite.setScale(e.baseScale);
           }
         } else if (e.state === 'attack') {
           const bStats = (C.BEGAL_ENEMY_STATS && C.BEGAL_ENEMY_STATS[e.id]) || {};
@@ -3593,7 +4065,7 @@
             }
             const progress = windupDur > 0 ? 1 - e.attackTimer / windupDur : 1;
             e.isUnblockable = Boolean(bStats.unblockable);
-            e.inPerfectDodgeWindow = !e.isUnblockable && progress >= 0.74;
+            e.inPerfectDodgeWindow = !e.isUnblockable && progress >= 0.66;
             this.drawBegalTelegraphFx(e, progress, teleColor, timeSec);
             if (e.attackTimer <= 0) {
               if (e.telegraphGfx) e.telegraphGfx.clear();
@@ -3642,7 +4114,7 @@
               e.state = 'approach';
               e.attackPhase = 'none';
               e.attackCooldown = e.baseCooldown + Math.random() * 0.18;
-              this.begalGlobalAttackGap = C.BEGAL_ATTACK_GAP_MIN || 0.30;
+              this.begalGlobalAttackGap = C.BEGAL_ATTACK_GAP_MIN ?? 0;
               activeAttackers = Math.max(0, activeAttackers - 1);
               e.sprite.setRotation(0);
               if (bAnim) playLoop(bAnim.idle);
@@ -3750,6 +4222,9 @@
         const ey = Math.round(e.sprite.y);
         const depthOffset = (e.sprite.y - C.ROAD_MIN_Y) * 0.01;
         e.sprite.setDepth(4 + depthOffset);
+        if (e.yellowFlashOverlay && e.yellowFlashOverlay.visible) {
+          this.syncEnemyYellowFlash(e);
+        }
         if (e.shadow) {
           e.shadow.setPosition(ex, ey + 1);
           e.shadow.setDepth(3 + depthOffset);

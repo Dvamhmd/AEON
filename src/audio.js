@@ -14,6 +14,7 @@
   const TELEPORT_SFX_PATH = 'assets/sound/teleport.mp3';
   const DODGE_SFX_PATH = 'assets/sound/dodge.mp3';
   const DODGE_POOL_SIZE = 2;
+  const DOOR_LOCK_SFX_PATH = 'assets/sound/door-lock.mp3';
   const PARRY_SFX_PATH = 'assets/sound/parry.mp3';
   const PARRY_POOL_SIZE = 3;
   // Irisan presisi dari hasil analisis frame MP3 assets/sound/parry.mp3 (12.696s, 10 klip terpisah):
@@ -31,6 +32,13 @@
   const TELEPORT_SFX_OFFSET = 0.85;
   const TELEPORT_SFX_DUR = 1.45;
   const TELEPORT_POOL_SIZE = 2;
+  const GUN_SFX_PATH = 'assets/sound/gun.mp3';
+  const GUN_POOL_SIZE = 4;
+  // Irisan presisi dari hasil analisis frame MP3 assets/sound/gun.mp3 (4.598s, 44.1kHz):
+  // Draw/kokang: dipercepat (rate 2.15) agar ketukan "chk-clack" pas dengan animasi pistol-draw (3 frame @ 12fps = 0.25s)
+  // Gunshot: 2.22s - 3.66s (stop sebelum spike selongsong/tick di 3.736s)
+  const GUN_DRAW_CLIP = { offset: 0.32, dur: 0.78, rate: 2.15, fadeOut: 0.06 };
+  const GUN_SHOOT_CLIP = { offset: 2.22, dur: 1.44, rate: 1, fadeOut: 0.28 };
   const RADIO_SFX_PATH = 'assets/sound/radio.mp3';
   const INTRO_BGM_PATH = 'assets/sound/intro-bgm.mp3';
   // First 4.05s of the track is digital silence; start right on the opening gamelan gong
@@ -59,6 +67,9 @@
   let dodgePoolCursor = 0;
   let dodgeBuffer = null;
   let dodgeBufferLoading = false;
+  let doorLockAudio = null;
+  let doorLockBuffer = null;
+  let doorLockBufferLoading = false;
   let parryAudioPool = null;
   let parryPoolTimers = [];
   let parryPoolCursor = 0;
@@ -88,6 +99,17 @@
   let swordPoolCursor = [0, 0];
   let swordBuffers = [null, null];
   let swordBuffersLoading = false;
+  let gunBuffer = null;
+  let gunDrawBuffer = null;
+  let gunShootBuffer = null;
+  let gunBufferLoading = false;
+  let gunBufferFetchFailed = false;
+  let gunShootPool = null;
+  let gunShootPoolTimers = null;
+  let gunShootPoolCursor = 0;
+  let gunDrawPool = null;
+  let gunDrawPoolTimers = null;
+  let gunDrawPoolCursor = 0;
   let knightSlashCounter = 0;
   let knifeSlashCounter = 0;
   let monsterAttackCounter = 0;
@@ -607,6 +629,56 @@
     if (p && typeof p.catch === 'function') p.catch(() => {});
   }
 
+  function loadDoorLockBuffer(ac) {
+    if (doorLockBuffer || doorLockBufferLoading) return;
+    const ctx = ac || audioCtx;
+    if (!ctx || typeof fetch !== 'function') return;
+    doorLockBufferLoading = true;
+    fetch(DOOR_LOCK_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        if (decoded) doorLockBuffer = decoded;
+      })
+      .catch(() => {})
+      .finally(() => {
+        doorLockBufferLoading = false;
+      });
+  }
+
+  function getDoorLockAudio() {
+    if (!doorLockAudio && typeof Audio === 'function') {
+      doorLockAudio = new Audio(DOOR_LOCK_SFX_PATH);
+      doorLockAudio.preload = 'auto';
+      doorLockAudio.volume = 0.85;
+    }
+    return doorLockAudio;
+  }
+
+  function playDoorLockSfx(volume = 0.85) {
+    if (!appState.soundEnabled) return;
+    const ac = ensureAudio();
+    loadDoorLockBuffer(ac);
+    if (doorLockBuffer && ac) {
+      const src = ac.createBufferSource();
+      src.buffer = doorLockBuffer;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(Math.min(1, volume), ac.currentTime);
+      src.connect(gain);
+      gain.connect(ac.destination);
+      src.start(ac.currentTime);
+      return;
+    }
+    const sfx = getDoorLockAudio();
+    if (!sfx) return;
+    sfx.volume = Math.min(1, volume);
+    try {
+      sfx.currentTime = 0;
+    } catch (_) {}
+    const p = sfx.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+
   function loadParryBuffer() {
     if (parryBuffer || parryBufferLoading) return;
     const ac = ensureAudio();
@@ -884,7 +956,11 @@
     if (!appState.soundEnabled) return null;
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioContextClass();
+      try {
+        audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+      } catch (_) {
+        audioCtx = new AudioContextClass();
+      }
     }
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
@@ -895,6 +971,9 @@
     if (!teleportBufferLoading && audioCtx) {
       loadTeleportBuffer(audioCtx);
     }
+    if (!gunBufferLoading && !gunBuffer && !gunBufferFetchFailed && audioCtx) {
+      loadGunBuffer(audioCtx);
+    }
     if (!radioBufferLoading && audioCtx) {
       loadRadioBuffer(audioCtx);
     }
@@ -903,6 +982,12 @@
     }
     if (!eyeShineAudio && !eyeShineBuffer) {
       getEyeShineAudio();
+    }
+    if (!doorLockBufferLoading && !doorLockBuffer && audioCtx) {
+      loadDoorLockBuffer(audioCtx);
+    }
+    if (!doorLockAudio && !doorLockBuffer) {
+      getDoorLockAudio();
     }
     if (!teleportPool && !teleportBuffer) {
       getTeleportPool();
@@ -1264,6 +1349,147 @@
     src.start(now, 0, duration);
   }
 
+  function sliceAudioBufferTight(ac, srcBuf, offsetSec, durSec, threshold = 0.03) {
+    const sr = srcBuf.sampleRate;
+    const rawStart = Math.max(0, Math.floor(offsetSec * sr));
+    const rawEnd = Math.min(srcBuf.length, Math.floor((offsetSec + durSec) * sr));
+    if (rawEnd <= rawStart + 64) return null;
+    // Pangkas keheningan awal agar transien tembakan/kokang langsung berbunyi di 0ms
+    const ch0 = srcBuf.getChannelData(0);
+    let trimStart = rawStart;
+    const scanLimit = Math.min(rawEnd, rawStart + Math.floor(0.2 * sr));
+    for (let i = rawStart; i < scanLimit; i += 1) {
+      if (Math.abs(ch0[i]) >= threshold) {
+        trimStart = Math.max(rawStart, i - Math.floor(0.002 * sr));
+        break;
+      }
+    }
+    const len = rawEnd - trimStart;
+    if (len <= 64) return null;
+    const out = ac.createBuffer(srcBuf.numberOfChannels, len, sr);
+    for (let ch = 0; ch < srcBuf.numberOfChannels; ch += 1) {
+      out.getChannelData(ch).set(srcBuf.getChannelData(ch).subarray(trimStart, rawEnd));
+    }
+    return out;
+  }
+
+  function loadGunBuffer(ac) {
+    if (gunBuffer || gunBufferLoading || gunBufferFetchFailed) return;
+    if (!ac || typeof fetch !== 'function') return;
+    gunBufferLoading = true;
+    fetch(GUN_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? ac.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        if (decoded) {
+          gunBuffer = decoded;
+          gunDrawBuffer = sliceAudioBufferTight(ac, decoded, GUN_DRAW_CLIP.offset, GUN_DRAW_CLIP.dur, 0.02);
+          gunShootBuffer = sliceAudioBufferTight(ac, decoded, GUN_SHOOT_CLIP.offset, GUN_SHOOT_CLIP.dur, 0.04);
+        } else {
+          gunBufferFetchFailed = true;
+        }
+      })
+      .catch(() => {
+        gunBufferFetchFailed = true;
+      })
+      .finally(() => {
+        gunBufferLoading = false;
+      });
+  }
+
+  function makeGunAudioPool(offset, size) {
+    const pool = Array.from({ length: size }, () => {
+      const audio = new Audio(GUN_SFX_PATH);
+      audio.preload = 'auto';
+      audio.addEventListener(
+        'loadedmetadata',
+        () => {
+          try {
+            audio.currentTime = offset;
+          } catch (_) {}
+        },
+        { once: true },
+      );
+      return audio;
+    });
+    return { pool, timers: new Array(size).fill(null) };
+  }
+
+  function playGunClip(clip, volume = 0.72, pitchJitter = 0) {
+    const ac = ensureAudio();
+    if (ac && !gunBuffer && !gunBufferFetchFailed) {
+      loadGunBuffer(ac);
+    }
+    const isShoot = clip === GUN_SHOOT_CLIP;
+    const baseRate = clip.rate || 1;
+    const slicedBuf = isShoot ? gunShootBuffer : gunDrawBuffer;
+    if (ac && (slicedBuf || gunBuffer)) {
+      if (ac.state === 'suspended') {
+        ac.resume().catch(() => {});
+      }
+      const now = ac.currentTime;
+      const src = ac.createBufferSource();
+      src.buffer = slicedBuf || gunBuffer;
+      const rate = pitchJitter > 0 ? baseRate * (1 + (Math.random() * 2 - 1) * pitchJitter) : baseRate;
+      src.playbackRate.setValueAtTime(rate, now);
+      const gain = ac.createGain();
+      const peak = Math.min(1, volume);
+      const safeDur = slicedBuf
+        ? slicedBuf.duration
+        : Math.max(0.05, Math.min(clip.dur, gunBuffer.duration - clip.offset));
+      const realDur = safeDur / rate;
+      const fadeOutSec = Math.min(realDur * 0.6, clip.fadeOut || 0.045);
+      const fadeOutStart = Math.max(0.01, realDur - fadeOutSec);
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.setValueAtTime(peak, now + fadeOutStart);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + realDur);
+      src.connect(gain);
+      gain.connect(ac.destination);
+      if (slicedBuf) {
+        src.start(now);
+      } else {
+        src.start(now, clip.offset, safeDur);
+      }
+      return;
+    }
+    if (typeof Audio !== 'function') return;
+    if (isShoot) {
+      if (!gunShootPool) {
+        const created = makeGunAudioPool(clip.offset, GUN_POOL_SIZE);
+        gunShootPool = created.pool;
+        gunShootPoolTimers = created.timers;
+      }
+    } else if (!gunDrawPool) {
+      const created = makeGunAudioPool(clip.offset, 2);
+      gunDrawPool = created.pool;
+      gunDrawPoolTimers = created.timers;
+    }
+    const pool = isShoot ? gunShootPool : gunDrawPool;
+    const timers = isShoot ? gunShootPoolTimers : gunDrawPoolTimers;
+    const idx = (isShoot ? gunShootPoolCursor++ : gunDrawPoolCursor++) % pool.length;
+    const sfx = pool[idx];
+    if (timers[idx]) {
+      clearTimeout(timers[idx]);
+      timers[idx] = null;
+    }
+    sfx.volume = Math.min(1, volume);
+    sfx.playbackRate = baseRate;
+    if (Math.abs(sfx.currentTime - clip.offset) > 0.03) {
+      try {
+        sfx.currentTime = clip.offset;
+      } catch (_) {}
+    }
+    const p = sfx.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    timers[idx] = setTimeout(() => {
+      sfx.pause();
+      try {
+        sfx.currentTime = clip.offset;
+      } catch (_) {}
+      timers[idx] = null;
+    }, Math.ceil((clip.dur / baseRate) * 1000));
+  }
+
   function playKnifeSlashSfx() {
     const ac = ensureAudio();
     if (!ac) return;
@@ -1414,8 +1640,7 @@
   function playSfx(kind, option) {
     if (!appState.soundEnabled) return;
     if (kind === 'shoot') {
-      playNoiseBurst(0.065, 0.07);
-      playTone(220, 0.07, 'sawtooth', 0.05, 75);
+      playGunClip(GUN_SHOOT_CLIP, 0.78, 0.03);
     } else if (kind === 'slash') {
       playKnifeSlashSfx();
     } else if (kind === 'punch') {
@@ -1428,7 +1653,7 @@
     } else if (kind === 'switch-knife') {
       playTone(620, 0.06, 'triangle', 0.04, 1180);
     } else if (kind === 'switch-pistol') {
-      playTone(340, 0.05, 'square', 0.035, 190);
+      playGunClip(GUN_DRAW_CLIP, 0.58, 0.02);
     } else if (kind === 'jump') {
       playTone(250, 0.11, 'square', 0.045, 520);
     } else if (kind === 'armor-break') {
@@ -1480,15 +1705,7 @@
       playNoiseBurst(0.11, 0.045, 720);
       playTone(150, 0.12, 'triangle', 0.04, 82);
     } else if (kind === 'door-lock') {
-      // Suara kunci pintu logam "cek-rek" dua ketukan rapat
-      playNoiseBurst(0.028, 0.055, 2400);
-      playTone(1450, 0.032, 'triangle', 0.045, 620);
-      window.setTimeout(() => {
-        if (!appState.soundEnabled) return;
-        playNoiseBurst(0.038, 0.075, 1950);
-        playTone(980, 0.048, 'square', 0.04, 340);
-        playTone(290, 0.055, 'triangle', 0.05, 110);
-      }, 92);
+      playDoorLockSfx();
     }
   }
 

@@ -89,7 +89,7 @@
     const scene = PG.activeScene;
     const isTrainingArena = Boolean(scene && scene.inTrainingArena);
     const isUnlimitedDev = Boolean((appState.devMode && appState.devUnlimitedResources) || isTrainingArena);
-    const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+    const maxCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 7;
     const daggerCharges = isUnlimitedDev
       ? maxCharges
       : showDaggerCharges && scene && Number.isFinite(scene.humanTeleportCharges)
@@ -366,6 +366,7 @@
               ? 'unarmed'
               : 'sword';
       if (nextKnightWeapon === appState.knightWeapon) return;
+      if (PG.activeScene && PG.activeScene.clearRunStow) PG.activeScene.clearRunStow();
       if (nextKnightWeapon === 'unarmed') {
         if (PG.activeScene && PG.activeScene.beginKnightSwordSheathe && PG.activeScene.beginKnightSwordSheathe('unarmed')) {
           playSfx('switch-unarmed');
@@ -420,6 +421,7 @@
       nextWeapon = noPistolHere ? 'unarmed' : 'pistol';
     }
     if (nextWeapon === appState.weapon) return;
+    if (PG.activeScene && PG.activeScene.clearRunStow) PG.activeScene.clearRunStow();
 
     const prevWeapon = appState.weapon;
     if (PG.activeScene && prevWeapon === 'pistol' && nextWeapon !== 'pistol' && PG.activeScene.beginPistolHolster) {
@@ -589,7 +591,7 @@
           PG.activeScene.humanTeleportEmptyCooldown = 0;
           PG.activeScene.humanTeleportChargeTimer = 0;
           PG.activeScene.humanTeleportChargeWaiting = false;
-          PG.activeScene.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 6;
+          PG.activeScene.humanTeleportCharges = C.HUMAN_TELEPORT_MAX_CHARGES || 7;
         }
       }
       notice = appState.devUnlimitedResources

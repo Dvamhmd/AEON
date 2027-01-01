@@ -28,7 +28,7 @@
   const KNIGHT_MIN_TRANSFORM_HP = 100;
   const KNIGHT_TRANSFORM_MAX_HUMAN_HP = 30;
   const KNIGHT_TELEPORT_COOLDOWN = 0.35;
-  const HUMAN_TELEPORT_MAX_CHARGES = 6;
+  const HUMAN_TELEPORT_MAX_CHARGES = 7;
   const HUMAN_TELEPORT_CHARGE_COOLDOWN = 3.0;
   const HUMAN_TELEPORT_EMPTY_COOLDOWN = 15.0;
   const DASH_DOUBLE_TAP_MS = 260;
@@ -36,6 +36,13 @@
   const DASH_SPEED = 245;
   const DASH_COOLDOWN = 0.32;
   const DASH_AUTO_RUN_DURATION = 2.0;
+  const DASH_STAB_TRIGGER_MAX_DX = 52;
+  const DASH_STAB_TRIGGER_MAX_DY = 14;
+  const DASH_STAB_DURATION = 0.44;
+  const DASH_STAB_HIT_PROGRESS = 0.36;
+  const DASH_STAB_REACH = 56;
+  const DASH_STAB_DAMAGE = 9;
+  const DASH_STAB_STOP_DIST = 24;
   const MONSTER_ENABLED = false; // Sementara disembunyikan untuk dijadikan final boss
   const MONSTER_BASE_HP = 72; // 3x HP semula (24 * 3)
   const MONSTER_ATTACK_DMG = 54; // 1.5x damage sebelumnya (36 * 1.5)
@@ -53,16 +60,16 @@
   const BEGAL_DODGE_CHANCE = 0.25;
   const BEGAL_DODGE_COOLDOWN = 1.8;
   const BEGAL_DODGE_DURATION = 0.24;
-  const PLAYER_DODGE_IFRAME = 0.40;
-  const PERFECT_PARRY_WINDOW = 0.22;
+  const PLAYER_DODGE_IFRAME = 0;
+  const PERFECT_PARRY_WINDOW = 0.26;
   const PARRY_STAGGER_DURATION = 1.0;
   const PARRY_KNOCKBACK_PX = 30;
   const PARRY_DAMAGE_BUFF_DURATION = 2.0;
   const PARRY_DAMAGE_BUFF_MULT = 1.5;
   const ATTACK_BUFFER_WINDOW = 0.16;
   const COUNTER_WINDOW_DURATION = 1.6;
-  const MAX_BEGAL_CONCURRENT_ATTACKERS = 1;
-  const BEGAL_ATTACK_GAP_MIN = 0.30;
+  const MAX_BEGAL_CONCURRENT_ATTACKERS = 3;
+  const BEGAL_ATTACK_GAP_MIN = 0;
   const BEGAL_ENEMY_STATS = {
     celurit: {
       hp: 18,
@@ -221,11 +228,17 @@
   const TRAINING_MAX_X = 398;
   const TRAINING_MIN_Y = 186;
   const TRAINING_MAX_Y = 234;
+  const TRAINING_GATE_X = 143;
+  const TRAINING_GATE_PROMPT_Y = 138;
+  const TRAINING_GATE_TRIGGER_DX = 28;
+  const TRAINING_GATE_MAX_Y = 202;
   const DAMAGE_TABLE = {
     normal: { unarmed: 1, knife: 5, pistol: 12 },
     knight: { unarmed: 8, sword: 15 },
   };
   const SAVE_KEY = 'pixelGunner_save_v1';
+  const SAVES_LIST_KEY = 'pixelGunner_saves_v1';
+  const MAX_SAVE_SLOTS = 8;
   const DEV_MODE_KEY = 'pixelGunner_devMode_v1';
   const DEV_OPTIONS_KEY = 'pixelGunner_devOptions_v1';
   const SELECTED_SUMMON_KEY = 'pixelGunner_selectedSummon_v1';
@@ -265,6 +278,13 @@
     DASH_SPEED,
     DASH_COOLDOWN,
     DASH_AUTO_RUN_DURATION,
+    DASH_STAB_TRIGGER_MAX_DX,
+    DASH_STAB_TRIGGER_MAX_DY,
+    DASH_STAB_DURATION,
+    DASH_STAB_HIT_PROGRESS,
+    DASH_STAB_REACH,
+    DASH_STAB_DAMAGE,
+    DASH_STAB_STOP_DIST,
     MONSTER_ENABLED,
     MONSTER_BASE_HP,
     MONSTER_ATTACK_DMG,
@@ -410,8 +430,14 @@
     TRAINING_MAX_X,
     TRAINING_MIN_Y,
     TRAINING_MAX_Y,
+    TRAINING_GATE_X,
+    TRAINING_GATE_PROMPT_Y,
+    TRAINING_GATE_TRIGGER_DX,
+    TRAINING_GATE_MAX_Y,
     DAMAGE_TABLE,
     SAVE_KEY,
+    SAVES_LIST_KEY,
+    MAX_SAVE_SLOTS,
     DEV_MODE_KEY,
     DEV_OPTIONS_KEY,
     SELECTED_SUMMON_KEY,
@@ -460,6 +486,7 @@
   const menuTrainingBtn = document.getElementById('menu-training-btn');
   const menuDevModeBtn = document.getElementById('menu-dev-mode-btn');
   const saveSlotCard = document.getElementById('save-slot-card');
+  const saveSlotList = document.getElementById('save-slot-list');
   const saveSlotEmpty = document.getElementById('save-slot-empty');
   const saveSlotPortrait = document.getElementById('save-slot-portrait');
   const saveSlotLocation = document.getElementById('save-slot-location');
@@ -535,6 +562,7 @@
     menuTrainingBtn,
     menuDevModeBtn,
     saveSlotCard,
+    saveSlotList,
     saveSlotEmpty,
     saveSlotPortrait,
     saveSlotLocation,

@@ -638,6 +638,16 @@ body {
   transition: opacity 1400ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.bedroom-fade.is-arena-fade {
+  z-index: 40;
+  background: #000000;
+  transition: opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bedroom-fade.is-arena-fade.is-arena-fade-out {
+  transition: opacity 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .game-stage canvas {
   position: relative;
   z-index: 1;
@@ -3470,6 +3480,67 @@ html.is-dev-autoload #overlay-screen {
   color: #94a3b8;
 }
 
+.save-slot-list {
+  display: grid;
+  gap: 0.35rem;
+  max-block-size: 9.5rem;
+  overflow-y: auto;
+  padding-inline-end: 0.15rem;
+}
+
+.save-slot-list[hidden] {
+  display: none;
+}
+
+.save-slot-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  inline-size: 100%;
+  padding: 0.42rem 0.6rem;
+  border-radius: 0;
+  border: 2px solid #334155;
+  background: rgb(15 20 34 / 0.9);
+  color: #cbd5e1;
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 90ms ease, background-color 90ms ease, color 90ms ease;
+}
+
+.save-slot-item:hover,
+.save-slot-item:focus-visible {
+  border-color: #94a3b8;
+  color: #f8fafc;
+  outline: none;
+}
+
+.save-slot-item.is-selected {
+  border-color: #facc15;
+  background: rgb(42 36 18 / 0.92);
+  color: #fef08a;
+}
+
+.save-slot-item__main {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.save-slot-item__meta {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.save-slot-item.is-selected .save-slot-item__meta {
+  color: #fde68a;
+}
+
 .save-slot {
   display: grid;
   grid-template-columns: 4.5rem 1fr;
@@ -3761,6 +3832,10 @@ html.is-dev-autoload #overlay-screen {
   background: rgb(6 8 14 / 0.14);
   backdrop-filter: grayscale(1) contrast(1.06) brightness(0.72);
   -webkit-backdrop-filter: grayscale(1) contrast(1.06) brightness(0.72);
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
   opacity: 0;
   transition: opacity 260ms ease;
   will-change: opacity;
@@ -3778,7 +3853,7 @@ html.is-dev-autoload #overlay-screen {
   display: inline-flex;
   align-items: center;
   gap: 11px;
-  max-width: min(92vw, 500px);
+  max-width: min(92vw, 540px);
   padding: 9px 15px 9px 11px;
   border: 2px solid #facc15;
   border-radius: 0;
@@ -3937,6 +4012,19 @@ html.is-dev-autoload #overlay-screen {
   opacity: 0.4;
 }
 
+.teleport-tutorial.is-key-only {
+  padding-left: 15px;
+}
+
+.teleport-tutorial.is-key-only .teleport-tutorial__mouse {
+  display: none;
+}
+
+.teleport-tutorial.is-key-only.is-urgent .teleport-tutorial__rmb {
+  fill: transparent;
+  animation: none;
+}
+
 .teleport-tutorial__lmb,
 .teleport-tutorial__rmb {
   fill: transparent;
@@ -3966,7 +4054,7 @@ html.is-dev-autoload #overlay-screen {
 .teleport-tutorial__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .teleport-tutorial__step {
@@ -4021,6 +4109,34 @@ html.is-dev-autoload #overlay-screen {
   font-weight: 600;
   color: #e2e8f0;
   text-shadow: 0 2px 0 #05080f;
+}
+
+.teleport-tutorial__tip {
+  font-size: clamp(10px, 1.48vh, 11.8px);
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.3;
+  text-shadow: 0 1px 0 #05080f;
+}
+
+.teleport-tutorial__tip:empty {
+  display: none;
+}
+
+.tut-c-yellow {
+  color: #fde047;
+}
+
+.tut-c-red {
+  color: #ff6b81;
+}
+
+.tut-c-blue {
+  color: #7dd3fc;
+}
+
+.tut-c-green {
+  color: #86efac;
 }
 
 @keyframes teleportTutIn {
