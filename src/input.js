@@ -327,6 +327,15 @@ window.addEventListener('keydown', (event) => {
       PG.activeScene.closeCityIntroPopup();
       return;
     }
+    if (
+      PG.activeScene &&
+      PG.activeScene.isBegalTutorialDonePopupOpen &&
+      PG.activeScene.isBegalTutorialDonePopupOpen()
+    ) {
+      event.preventDefault();
+      PG.activeScene.closeBegalTutorialDonePopup();
+      return;
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) {
       event.preventDefault();
       if (
@@ -399,6 +408,21 @@ window.addEventListener('keydown', (event) => {
     if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
       event.preventDefault();
       PG.activeScene.closeCityIntroPopup();
+    } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  // Nonaktifkan semua tombol gerak & aksi player saat pop-up tutorial bertarung selesai terbuka
+  if (
+    PG.activeScene &&
+    PG.activeScene.isBegalTutorialDonePopupOpen &&
+    PG.activeScene.isBegalTutorialDonePopupOpen()
+  ) {
+    if (!event.repeat && (code === 'Enter' || key === 'enter' || code === 'Space' || key === ' ')) {
+      event.preventDefault();
+      PG.activeScene.closeBegalTutorialDonePopup();
     } else if (code.startsWith('Arrow') || code === 'Tab' || key === 'tab') {
       event.preventDefault();
     }
@@ -515,7 +539,12 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (code === 'KeyA' || key === 'a' || code === 'ArrowLeft' || key === 'arrowleft') {
-      if (!event.repeat && (code === 'KeyA' || key === 'a') && PG.activeScene.isTutorialActionAllowed('dodge')) {
+      if (
+        !event.repeat &&
+        (code === 'KeyA' || key === 'a') &&
+        (PG.activeScene.isTutorialActionAllowed('dodge') ||
+          PG.activeScene.isTutorialActionAllowed('stab-left'))
+      ) {
         const now = performance.now();
         if (now - lastDashTapLeft <= DASH_DOUBLE_TAP_MS) {
           lastDashTapLeft = 0;
@@ -530,7 +559,12 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (code === 'KeyD' || key === 'd' || code === 'ArrowRight' || key === 'arrowright') {
-      if (!event.repeat && (code === 'KeyD' || key === 'd') && PG.activeScene.isTutorialActionAllowed('dodge')) {
+      if (
+        !event.repeat &&
+        (code === 'KeyD' || key === 'd') &&
+        (PG.activeScene.isTutorialActionAllowed('dodge') ||
+          PG.activeScene.isTutorialActionAllowed('stab-right'))
+      ) {
         const now = performance.now();
         if (now - lastDashTapRight <= DASH_DOUBLE_TAP_MS) {
           lastDashTapRight = 0;

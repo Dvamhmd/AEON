@@ -1523,7 +1523,7 @@
           );
           appState.actionLabel = stunCount >= 2 ? `PARRY ×${stunCount}!` : 'PARRY!';
           if (this.onBegalCombatTutorialEvent) {
-            this.onBegalCombatTutorialEvent('parried');
+            this.onBegalCombatTutorialEvent('perfect-parried');
           }
         } else {
           appState.actionLabel = 'TANGKIS';
@@ -3303,7 +3303,7 @@
             : 'PERFECT PARRY! DMG 1.5× selama 2 detik!',
         );
         appState.actionLabel = stunCount >= 2 ? `PERFECT PARRY ×${stunCount}!` : 'PERFECT PARRY!';
-        if (this.onBegalCombatTutorialEvent) this.onBegalCombatTutorialEvent('parried');
+        if (this.onBegalCombatTutorialEvent) this.onBegalCombatTutorialEvent('perfect-parried');
       } else {
         appState.actionLabel = 'PARRY!';
         if (this.onBegalCombatTutorialEvent) this.onBegalCombatTutorialEvent('parried');
@@ -3433,8 +3433,19 @@
       const isFinisher = Boolean(hitMeta && hitMeta.isFinisher);
       const isCounter = Boolean((hitMeta && hitMeta.isCounter) || isParryBuffed);
       const extraKb = (hitMeta && hitMeta.extraKnockback) || 0;
+      const isTutorialProtect = Boolean(
+        !appState.begalCombatTutorialDone &&
+          !this.inTrainingArena &&
+          !this.inBedroom &&
+          !this.inKompleks &&
+          !this.inLorong &&
+          appState.location === 'city' &&
+          this.begalCombatActive,
+      );
       enemy.sprite.setAlpha(1);
-      enemy.hp = Math.max(0, enemy.hp - amount);
+      if (!isTutorialProtect) {
+        enemy.hp = Math.max(0, enemy.hp - amount);
+      }
       enemy.flashTimer = isCounter || isFinisher ? 0.16 : 0.13;
       if (isCounter) {
         this.applyEnemyYellowFlash(enemy, 0xfef08a, enemy.flashTimer, 0.36);
@@ -3446,10 +3457,18 @@
       this.spawnDamageNumber(
         enemy.sprite.x + (Math.random() - 0.5) * 10,
         topY - 4,
-        amount,
-        isCounter ? '#facc15' : isKnightHit ? '#38bdf8' : isFinisher ? '#fb923c' : '#fde68a',
-        isHeadshot,
-        isParryBuffed ? 'CRITICAL!' : null,
+        isTutorialProtect ? 0 : amount,
+        isTutorialProtect
+          ? '#cbd5e1'
+          : isCounter
+            ? '#facc15'
+            : isKnightHit
+              ? '#38bdf8'
+              : isFinisher
+                ? '#fb923c'
+                : '#fde68a',
+        !isTutorialProtect && isHeadshot,
+        isTutorialProtect ? 'LATIHAN' : isParryBuffed ? 'CRITICAL!' : null,
       );
       if (isCounter || isFinisher) {
         this.hitstopTimer = Math.max(
@@ -4064,9 +4083,13 @@
               e.sprite.setScale(e.baseScale * 1.03, e.baseScale * 0.95);
             }
             const progress = windupDur > 0 ? 1 - e.attackTimer / windupDur : 1;
+            const prevPerfectWindow = Boolean(e.inPerfectDodgeWindow);
             e.isUnblockable = Boolean(bStats.unblockable);
             e.inPerfectDodgeWindow = !e.isUnblockable && progress >= 0.66;
             this.drawBegalTelegraphFx(e, progress, teleColor, timeSec);
+            if (e.inPerfectDodgeWindow && !prevPerfectWindow && this.onBegalCombatTutorialEvent) {
+              this.onBegalCombatTutorialEvent('begal-perfect-window', e);
+            }
             if (e.attackTimer <= 0) {
               if (e.telegraphGfx) e.telegraphGfx.clear();
               e.inPerfectDodgeWindow = !e.isUnblockable;
