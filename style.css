@@ -416,6 +416,22 @@ body {
   outline: none;
 }
 
+.training-summon-btn.is-selected {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #4b3d14 0%, #2d240b 100%);
+  color: #fef08a;
+  box-shadow:
+    inset 0 1px 0 rgb(254 240 138 / 0.35),
+    0 0 8px rgb(250 204 21 / 0.45);
+}
+
+.training-summon-btn.is-selected:hover,
+.training-summon-btn.is-selected:focus-visible {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #5c4b18 0%, #372c0e 100%);
+  color: #fef9c3;
+}
+
 .training-summon-btn:active {
   transform: translateY(1px);
 }
@@ -637,6 +653,40 @@ body {
 .game-stage:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: -2px;
+}
+
+.game-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 76% 68% at center,
+    rgb(0 0 0 / 0) 24%,
+    rgb(6 12 28 / 0.32) 52%,
+    rgb(3 6 16 / 0.72) 78%,
+    rgb(1 2 8 / 0.95) 100%
+  );
+  box-shadow: inset 0 0 90px rgb(2 6 18 / 0.72);
+  transition: opacity 260ms ease-out;
+}
+
+.game-stage.is-air-slowmo::after {
+  opacity: 1;
+  transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: airSlowMoVignettePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes airSlowMoVignettePulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(0.9);
+  }
 }
 
 .game-stage.is-pistol-aiming,

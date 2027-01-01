@@ -53,9 +53,12 @@
   const BEGAL_DODGE_CHANCE = 0.25;
   const BEGAL_DODGE_COOLDOWN = 1.8;
   const BEGAL_DODGE_DURATION = 0.24;
-  const PLAYER_DODGE_IFRAME = 0.22;
+  const PLAYER_DODGE_IFRAME = 0.40;
   const PERFECT_PARRY_WINDOW = 0.22;
-  const PARRY_STAGGER_DURATION = 0.85;
+  const PARRY_STAGGER_DURATION = 1.0;
+  const PARRY_KNOCKBACK_PX = 30;
+  const PARRY_DAMAGE_BUFF_DURATION = 2.0;
+  const PARRY_DAMAGE_BUFF_MULT = 1.5;
   const ATTACK_BUFFER_WINDOW = 0.16;
   const COUNTER_WINDOW_DURATION = 1.6;
   const MAX_BEGAL_CONCURRENT_ATTACKERS = 1;
@@ -64,23 +67,23 @@
     celurit: {
       hp: 18,
       damage: 15,
-      speed: 68,
+      speed: 44,
       range: 35,
-      cooldown: 0.62,
-      windup: 0.30,
-      strike: 0.12,
-      recover: 0.34,
+      cooldown: 0.72,
+      windup: 0.72,
+      strike: 0.14,
+      recover: 0.36,
       telegraphColor: 0xfacc15,
       laneOffset: 0,
     },
     golok: {
       hp: 15,
       damage: 13,
-      speed: 62,
+      speed: 40,
       range: 33,
-      cooldown: 0.72,
-      windup: 0.42,
-      strike: 0.14,
+      cooldown: 0.82,
+      windup: 0.86,
+      strike: 0.16,
       recover: 0.45,
       telegraphColor: 0xfacc15,
       laneOffset: -10,
@@ -88,13 +91,13 @@
     bat: {
       hp: 14,
       damage: 11,
-      speed: 58,
+      speed: 36,
       range: 33,
-      cooldown: 0.80,
-      windup: 0.50,
-      strike: 0.15,
+      cooldown: 0.90,
+      windup: 0.96,
+      strike: 0.16,
       recover: 0.52,
-      telegraphColor: 0xff4d6d,
+      telegraphColor: 0xfacc15,
       laneOffset: 10,
     },
   };
@@ -225,6 +228,7 @@
   const SAVE_KEY = 'pixelGunner_save_v1';
   const DEV_MODE_KEY = 'pixelGunner_devMode_v1';
   const DEV_OPTIONS_KEY = 'pixelGunner_devOptions_v1';
+  const SELECTED_SUMMON_KEY = 'pixelGunner_selectedSummon_v1';
 
   PG.constants = {
     BASE_HEIGHT,
@@ -281,6 +285,9 @@
     PLAYER_DODGE_IFRAME,
     PERFECT_PARRY_WINDOW,
     PARRY_STAGGER_DURATION,
+    PARRY_KNOCKBACK_PX,
+    PARRY_DAMAGE_BUFF_DURATION,
+    PARRY_DAMAGE_BUFF_MULT,
     ATTACK_BUFFER_WINDOW,
     COUNTER_WINDOW_DURATION,
     MAX_BEGAL_CONCURRENT_ATTACKERS,
@@ -407,6 +414,7 @@
     SAVE_KEY,
     DEV_MODE_KEY,
     DEV_OPTIONS_KEY,
+    SELECTED_SUMMON_KEY,
   };
 
   const actionEl = document.getElementById('action-value');
@@ -437,6 +445,7 @@
   const devUnlockWeaponsBtn = document.getElementById('dev-unlock-weapons-btn');
   const devMasterTransformBtn = document.getElementById('dev-master-transform-btn');
   const devUnlimitedBtn = document.getElementById('dev-unlimited-btn');
+  const devAlwaysDaggerBtn = document.getElementById('dev-always-dagger-btn');
 
   const overlayScreen = document.getElementById('overlay-screen');
   const startBtn = document.getElementById('start-btn');
@@ -512,6 +521,7 @@
     devUnlockWeaponsBtn,
     devMasterTransformBtn,
     devUnlimitedBtn,
+    devAlwaysDaggerBtn,
     overlayScreen,
     startBtn,
     startBtnLabel,
@@ -558,16 +568,23 @@
     locationToggleBtn,
   };
 
+  const VALID_SUMMON_KINDS = ['monster', 'lorong-monster', 'bat', 'celurit', 'golok'];
+  let savedSelectedSummon = '';
   let savedDevMode = false;
   let savedDevOpts = {
     unlockAllWeapons: false,
     masterTransform: false,
     unlimitedResources: false,
+    alwaysDagger: false,
   };
   try {
     savedDevMode = Boolean(
       window.localStorage && window.localStorage.getItem(DEV_MODE_KEY) === '1',
     );
+    const rawSummon = window.localStorage && window.localStorage.getItem(SELECTED_SUMMON_KEY);
+    if (rawSummon && VALID_SUMMON_KINDS.includes(rawSummon)) {
+      savedSelectedSummon = rawSummon;
+    }
     const rawOpts = window.localStorage && window.localStorage.getItem(DEV_OPTIONS_KEY);
     if (rawOpts) {
       const parsed = JSON.parse(rawOpts);
@@ -576,6 +593,7 @@
           unlockAllWeapons: Boolean(parsed.unlockAllWeapons),
           masterTransform: Boolean(parsed.masterTransform),
           unlimitedResources: Boolean(parsed.unlimitedResources),
+          alwaysDagger: Boolean(parsed.alwaysDagger),
         };
       }
     }
@@ -609,6 +627,8 @@
     devUnlockAllWeapons: Boolean(savedDevOpts.unlockAllWeapons),
     devMasterTransform: Boolean(savedDevOpts.masterTransform),
     devUnlimitedResources: Boolean(savedDevOpts.unlimitedResources),
+    devAlwaysDagger: Boolean(savedDevOpts.alwaysDagger),
+    selectedSummonEnemy: savedSelectedSummon,
     masterControl: savedDevMode && Boolean(savedDevOpts.masterTransform),
     location: 'city',
     keyLeft: false,

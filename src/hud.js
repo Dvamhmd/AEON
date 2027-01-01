@@ -491,6 +491,7 @@
             unlockAllWeapons: Boolean(appState.devUnlockAllWeapons),
             masterTransform: Boolean(appState.devMasterTransform),
             unlimitedResources: Boolean(appState.devUnlimitedResources),
+            alwaysDagger: Boolean(appState.devAlwaysDagger),
           }),
         );
       }
@@ -529,6 +530,7 @@
     syncOpt(DOM.devUnlockWeaponsBtn, appState.devUnlockAllWeapons, 'SEMUA SENJATA: ON', 'SEMUA SENJATA: OFF');
     syncOpt(DOM.devMasterTransformBtn, appState.devMasterTransform, 'MASTER TRANSFORM: ON', 'MASTER TRANSFORM: OFF');
     syncOpt(DOM.devUnlimitedBtn, appState.devUnlimitedResources, 'PELURU & TP ∞: ON', 'PELURU & TP ∞: OFF');
+    syncOpt(DOM.devAlwaysDaggerBtn, appState.devAlwaysDagger, 'BELATI TP SELALU: ON', 'BELATI TP SELALU: OFF');
   }
 
   function toggleDevMode() {
@@ -593,6 +595,11 @@
       notice = appState.devUnlimitedResources
         ? 'DEV: Peluru & Teleport tak terbatas aktif'
         : 'DEV: Peluru & Teleport kembali normal';
+    } else if (optionKey === 'alwaysDagger') {
+      appState.devAlwaysDagger = !appState.devAlwaysDagger;
+      notice = appState.devAlwaysDagger
+        ? 'DEV: Belati Teleport selalu aktif'
+        : 'DEV: Belati Teleport kembali normal (aktif saat ada monster)';
     } else {
       return;
     }

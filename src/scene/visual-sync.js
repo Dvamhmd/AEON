@@ -317,6 +317,9 @@
       if (this.humanMaskEquipSprite && this.humanMaskEquipSprite.visible) {
         return this.humanMaskEquipSprite;
       }
+      if (this.humanAirThrowSprite && this.humanAirThrowSprite.visible) {
+        return this.humanAirThrowSprite;
+      }
       if (this.humanThrowSprite && this.humanThrowSprite.visible) {
         return this.humanThrowSprite;
       }
@@ -349,6 +352,9 @@
       }
       if (this.humanTransformIdleSprite && this.humanTransformIdleSprite.visible) {
         return this.humanTransformIdleSprite;
+      }
+      if (this.humanDodgeBackSprite && this.humanDodgeBackSprite.visible) {
+        return this.humanDodgeBackSprite;
       }
       if (this.humanDashSprite && this.humanDashSprite.visible) {
         return this.humanDashSprite;
@@ -589,7 +595,7 @@
         !useHumanDrinkSheet &&
         !useHumanMaskEquipSheet &&
         !useHumanPickupSheet &&
-        Boolean(this.humanThrowSprite) &&
+        Boolean(this.humanThrowSprite || this.humanAirThrowSprite) &&
         this.isHumanThrowing;
       const useHumanFallSheet =
         !isKnight &&
@@ -630,7 +636,7 @@
         !useHumanDeathSheet &&
         !useHumanDrinkSheet &&
         !useHumanThrowSheet &&
-        Boolean(this.humanDashSprite) &&
+        Boolean(this.humanDashSprite || this.humanDodgeBackSprite) &&
         this.isDashing;
       const useHumanBlockSheet =
         !isKnight &&
@@ -827,7 +833,9 @@
                 : useHumanPickupSheet
                 ? this.humanPickupSprite
                 : useHumanThrowSheet
-                  ? this.humanThrowSprite
+                  ? this.humanAirThrowActive && this.humanAirThrowSprite
+                    ? this.humanAirThrowSprite
+                    : this.humanThrowSprite
                 : useHumanFallSheet
                   ? this.humanFallSprite
                   : useHumanJumpUpSheet
@@ -835,7 +843,9 @@
                   : useHumanJumpSheet
                     ? this.humanJumpSprite
                   : useHumanDashSheet
-            ? this.humanDashSprite
+            ? this.dashIsBackward && this.humanDodgeBackSprite
+              ? this.humanDodgeBackSprite
+              : this.humanDashSprite
             : useHumanBlockSheet
               ? useHumanBlockMaskSheet
                 ? this.humanBlockMaskSprite
@@ -906,10 +916,12 @@
         if (this.humanBlockSprite) this.humanBlockSprite.setVisible(false);
         if (this.humanBlockMaskSprite) this.humanBlockMaskSprite.setVisible(false);
         if (this.humanDashSprite) this.humanDashSprite.setVisible(false);
+        if (this.humanDodgeBackSprite) this.humanDodgeBackSprite.setVisible(false);
         if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(false);
         if (this.humanMaskEquipSprite) this.humanMaskEquipSprite.setVisible(false);
         if (this.humanPickupSprite) this.humanPickupSprite.setVisible(false);
         if (this.humanThrowSprite) this.humanThrowSprite.setVisible(false);
+        if (this.humanAirThrowSprite) this.humanAirThrowSprite.setVisible(false);
         if (this.humanFallSprite) this.humanFallSprite.setVisible(false);
         if (this.humanJumpSprite) this.humanJumpSprite.setVisible(false);
         if (this.humanJumpUpSprite) this.humanJumpUpSprite.setVisible(false);
@@ -996,10 +1008,12 @@
       if (this.humanBlockSprite) this.humanBlockSprite.setVisible(activeSprite === this.humanBlockSprite);
       if (this.humanBlockMaskSprite) this.humanBlockMaskSprite.setVisible(activeSprite === this.humanBlockMaskSprite);
       if (this.humanDashSprite) this.humanDashSprite.setVisible(activeSprite === this.humanDashSprite);
+      if (this.humanDodgeBackSprite) this.humanDodgeBackSprite.setVisible(activeSprite === this.humanDodgeBackSprite);
       if (this.humanDrinkSprite) this.humanDrinkSprite.setVisible(activeSprite === this.humanDrinkSprite);
       if (this.humanMaskEquipSprite) this.humanMaskEquipSprite.setVisible(activeSprite === this.humanMaskEquipSprite);
       if (this.humanPickupSprite) this.humanPickupSprite.setVisible(activeSprite === this.humanPickupSprite);
       if (this.humanThrowSprite) this.humanThrowSprite.setVisible(activeSprite === this.humanThrowSprite);
+      if (this.humanAirThrowSprite) this.humanAirThrowSprite.setVisible(activeSprite === this.humanAirThrowSprite);
       if (this.humanFallSprite) this.humanFallSprite.setVisible(activeSprite === this.humanFallSprite);
       if (this.humanJumpSprite) this.humanJumpSprite.setVisible(activeSprite === this.humanJumpSprite);
       if (this.humanJumpUpSprite) this.humanJumpUpSprite.setVisible(activeSprite === this.humanJumpUpSprite);
@@ -1042,6 +1056,8 @@
         activeSprite === this.humanJumpSprite ||
         activeSprite === this.humanJumpUpSprite ||
         activeSprite === this.humanDeathSprite ||
+        activeSprite === this.humanDodgeBackSprite ||
+        activeSprite === this.humanAirThrowSprite ||
         activeSprite === this.knightSprite ||
         activeSprite === this.knightRunSprite ||
         activeSprite === this.knightFightSprite ||
@@ -1262,7 +1278,10 @@
           }
           activeSprite.setFrame(jumpFrame);
         } else if (useHumanThrowSheet) {
-          activeSprite.anims.timeScale = 1;
+          activeSprite.anims.timeScale =
+            activeSprite === this.humanAirThrowSprite
+              ? 1 / Math.max(0.2, (this.anims && this.anims.globalTimeScale) || 1)
+              : 1;
           this.humanRunPhase = 'idle';
           if (this.humanRunSprite) {
             this.humanRunSprite.anims.stop();
@@ -1316,7 +1335,7 @@
             this.humanSprite.setFrame(1);
           }
         } else if (useHumanDashSheet) {
-          offsetX = -this.facing * 4;
+          offsetX = this.dashIsBackward ? 0 : -this.facing * 4;
           activeSprite.anims.timeScale = 1;
           this.humanRunPhase = 'idle';
           if (this.humanRunSprite) {
@@ -1894,7 +1913,7 @@
         fallFrameIdx <= 7 &&
         appState.weapon === 'knife';
       const showHeldThrowDagger =
-        ((useHumanThrowSheet && throwFrame >= 0 && throwFrame <= 3) || isFallDagger) &&
+        ((useHumanThrowSheet && !this.humanAirThrowActive && throwFrame >= 0 && throwFrame <= 3) || isFallDagger) &&
         !this.humanTeleportWeaponActive &&
         Boolean(this.ensureHumanThrowHeldDaggerSprites && this.ensureHumanThrowHeldDaggerSprites()) &&
         Boolean(this.humanThrowHeldDaggerSprite);
@@ -1904,24 +1923,31 @@
         let rot = 0;
         let flipY = this.facing === -1;
         if (isFallDagger) {
-          // Koordinat genggaman tangan depan pada human_fall 80x100 (default hadap kiri, pusat x=40, kaki y=100)
+          // Koordinat genggaman telapak tangan depan pada human_fall 80x100 (default hadap kiri, pusat x=40, kaki y=100)
           const fallGrips = [
-            { gx: 67, gy: 36, deg: -32 },
-            { gx: 71, gy: 49, deg: -5 },
-            { gx: 68, gy: 60, deg: 38 },
-            { gx: 71, gy: 66, deg: 50 },
+            { gx: 12, gy: 43, deg: 148 },
+            { gx: 11, gy: 52, deg: 155 },
+            { gx: 13, gy: 62, deg: 162 },
+            { gx: 12, gy: 68, deg: 168 },
             { gx: 68, gy: 70, deg: 35 },
             { gx: 63, gy: 75, deg: 22 },
-            { gx: 46, gy: 59, deg: -148 },
-            { gx: 46, gy: 55, deg: -155 },
+            { gx: 17, gy: 69, deg: 160 },
+            { gx: 16, gy: 63, deg: 160 },
           ];
           const fg = fallGrips[fallFrameIdx];
           localX = -this.facing * (fg.gx - 40) * scaleX;
           localY = (fg.gy - 100) * scaleY;
-          rot = Phaser.Math.DegToRad(
-            this.facing === -1 ? fg.deg + angle : 180 - fg.deg + angle,
-          );
-          flipY = this.facing === 1;
+          if (this.isTeleportAiming && fallFrameIdx <= 3 && Number.isFinite(this.teleportAimX) && Number.isFinite(this.teleportAimY)) {
+            const aimHx = this.player.x + offsetX + localX;
+            const aimHy = this.player.y + offsetY + localY;
+            rot = Math.atan2(this.teleportAimY - aimHy, this.teleportAimX - aimHx);
+            flipY = this.facing === -1;
+          } else {
+            rot = Phaser.Math.DegToRad(
+              this.facing === -1 ? fg.deg + angle : 180 - fg.deg + angle,
+            );
+            flipY = this.facing === 1;
+          }
         } else {
           // Posisi genggaman (relatif terhadap pusat frame x=42, kaki y=100) & sudut bilah per frame
           const grips = [

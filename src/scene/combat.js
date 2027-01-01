@@ -683,6 +683,10 @@
       if (this.onBegalCombatTutorialEvent) {
         this.onBegalCombatTutorialEvent('attacked');
       }
+      const isMeleeMode = appState.form === 'knight' || appState.weapon !== 'pistol';
+      if (isMeleeMode && this.tryAttackClashParry && this.tryAttackClashParry()) {
+        return;
+      }
       if (appState.form === 'knight') {
         if (appState.knightWeapon === 'sword') {
           this.tryKnightSwordSlash();
@@ -1110,6 +1114,26 @@
           y: this.humanKnifeWalkSprite.y - 44.0 * scY,
         };
       }
+      if (this.humanFallSprite && this.humanFallSprite.visible) {
+        const scX = Math.abs(this.humanFallSprite.scaleX || defaultScale);
+        const scY = Math.abs(this.humanFallSprite.scaleY || defaultScale);
+        const fIdx = Math.min(7, Math.max(0, Number(this.humanFallSprite.frame?.name ?? 0)));
+        const fallGrips = [
+          { gx: 12, gy: 43 },
+          { gx: 11, gy: 52 },
+          { gx: 13, gy: 62 },
+          { gx: 12, gy: 68 },
+          { gx: 68, gy: 70 },
+          { gx: 63, gy: 75 },
+          { gx: 17, gy: 69 },
+          { gx: 16, gy: 63 },
+        ];
+        const fg = fallGrips[fIdx];
+        return {
+          x: this.humanFallSprite.x - this.facing * ((fg.gx - 40) * scX),
+          y: this.humanFallSprite.y + (fg.gy - 100) * scY,
+        };
+      }
       const baseY = this.playerGroundY - (this.playerJumpZ || 0);
       return {
         x: this.player.x + this.facing * 9.8,
@@ -1314,6 +1338,8 @@
 
     cancelHumanThrow() {
       this.isHumanThrowing = false;
+      this.humanAirThrowActive = false;
+      this.humanAirThrowFacing = 0;
       this.humanThrowTimer = 0;
       this.humanThrowElapsed = 0;
       this.pendingHumanTeleportThrow = null;
@@ -1322,6 +1348,11 @@
         this.humanThrowSprite.anims.stop();
         this.humanThrowSprite.setFrame(0);
         this.humanThrowSprite.setVisible(false);
+      }
+      if (this.humanAirThrowSprite) {
+        this.humanAirThrowSprite.anims.stop();
+        this.humanAirThrowSprite.setFrame(0);
+        this.humanAirThrowSprite.setVisible(false);
       }
     },
 
@@ -1462,6 +1493,9 @@
 
       const hadKnife = appState.weapon === 'knife';
       const throwDir = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
+      if ((this.playerJumpZ || 0) > 0.5) {
+        this.humanAirThrowFacing = throwDir;
+      }
       this.humanTeleportWeapon = {
         x: startX,
         y: startY,
@@ -1548,9 +1582,43 @@
       const dy = clamped.y - origin.y;
       const dist = Math.hypot(dx, dy);
       const ux = dist >= 6 ? dx / dist : this.facing;
+      const uy = dist >= 6 ? dy / dist : 0;
       this.facing = ux < -0.05 ? -1 : ux > 0.05 ? 1 : this.facing;
+      if ((this.playerJumpZ || 0) > 0.5) {
+        this.humanAirThrowFacing = this.facing;
+      }
+
+      const useAirThrow =
+        (this.playerJumpZ || 0) > 0.5 &&
+        this.humanAirThrowSprite &&
+        this.anims.exists('human-air-throw-mid');
+      if (useAirThrow) {
+        const animKey =
+          uy < -0.32
+            ? 'human-air-throw-up'
+            : uy > 0.32
+              ? 'human-air-throw-down'
+              : 'human-air-throw-mid';
+        this.pendingHumanTeleportThrow = { targetX: clamped.x, targetY: clamped.y };
+        this.isHumanThrowing = true;
+        this.humanAirThrowActive = true;
+        this.humanThrowElapsed = 0;
+        this.humanThrowDuration = this.humanAirThrowDuration || 0.304;
+        this.humanThrowTimer = this.humanThrowDuration + 0.12;
+        this.isPunching = false;
+        this.shootAnimTimer = 0;
+        this.humanAirThrowSprite.setFlipX(this.facing === 1);
+        this.humanAirThrowSprite.setVisible(true);
+        this.humanAirThrowSprite.play(animKey, true);
+        this.humanTeleportHangTimer = 0;
+        this.playerJumpVz = Math.max(this.playerJumpVz || 0, -55);
+        appState.actionLabel = 'LEMPAR';
+        PG.hud.syncHud();
+        return true;
+      }
 
       if (this.humanThrowSprite && this.anims.exists('human-throw')) {
+        this.humanAirThrowActive = false;
         if (this.ensureHumanThrowHeldDaggerSprites) {
           this.ensureHumanThrowHeldDaggerSprites();
         }
@@ -1565,6 +1633,10 @@
         this.humanThrowSprite.setVisible(true);
         this.humanThrowSprite.setFrame(0);
         this.humanThrowSprite.play('human-throw', true);
+        if ((this.playerJumpZ || 0) > 0.5) {
+          this.humanTeleportHangTimer = 0;
+          this.playerJumpVz = Math.max(this.playerJumpVz || 0, -55);
+        }
         appState.actionLabel = 'LEMPAR';
         PG.hud.syncHud();
         return true;
@@ -1902,6 +1974,15 @@
             this.damageLorongMonster(daggerDmg, daggerDir, false);
           });
         }
+        if (!suppressTutorialDmg && this.extraLorongMonsters) {
+          for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
+            const m = this.extraLorongMonsters[i];
+            if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
+            checkDaggerHit(m, m.x, m.y, 20, 56, () => {
+              this.damageExtraLorongMonster(m, daggerDmg, daggerDir, false);
+            });
+          }
+        }
         if (this.begalCombatActive && this.begalEnemies) {
           for (let i = 0; i < this.begalEnemies.length; i += 1) {
             const e = this.begalEnemies[i];
@@ -2062,7 +2143,7 @@
     canUseTeleport() {
       if (appState.form === 'knight') return true;
       if (appState.weapon !== 'knife' || this.isDrinking) return false;
-      return Boolean(appState.humanTeleportUnlocked || (appState.devMode && appState.devUnlimitedResources) || this.inTrainingArena);
+      return Boolean(appState.humanTeleportUnlocked || (appState.devMode && (appState.devUnlimitedResources || appState.devAlwaysDagger)) || this.inTrainingArena);
     },
 
     isPlayerBusyForTeleportRecharge() {
@@ -2550,6 +2631,13 @@
       if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
         testBox(this.getEnemyHitBoxes('lorongMonster', this.lorongMonsterSprite).body);
       }
+      if (this.extraLorongMonsters) {
+        for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
+          const m = this.extraLorongMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
+          testBox(this.getEnemyHitBoxes('lorongMonster', m.sprite).body);
+        }
+      }
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
           const e = this.begalEnemies[i];
@@ -2675,6 +2763,13 @@
           this.lorongMonsterY,
           this.getEnemyHitBoxes('lorongMonster', this.lorongMonsterSprite),
         );
+      }
+      if (this.extraLorongMonsters) {
+        for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
+          const m = this.extraLorongMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
+          consider(m, m.y, this.getEnemyHitBoxes('lorongMonster', m.sprite));
+        }
       }
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
@@ -2938,6 +3033,19 @@
         if (dist < bestDist) {
           bestDist = dist;
           bestDx = dx;
+        }
+      }
+      if (this.extraLorongMonsters) {
+        for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
+          const m = this.extraLorongMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
+          const dx = m.x - fromX;
+          const dy = m.y - fromY;
+          const dist = Math.hypot(dx, dy * 1.4);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDx = dx;
+          }
         }
       }
 
@@ -3370,6 +3478,13 @@
       if (this.isLorongMonsterTargetable && this.isLorongMonsterTargetable()) {
         consider('lorong-monster', null, this.lorongMonsterX, this.lorongMonsterY);
       }
+      if (this.extraLorongMonsters) {
+        for (let i = 0; i < this.extraLorongMonsters.length; i += 1) {
+          const m = this.extraLorongMonsters[i];
+          if (!m || !m.sprite || !m.sprite.visible || m.state === 'death' || (m.hp || 0) <= 0) continue;
+          consider('extra-lorong-monster', m, m.x, m.y);
+        }
+      }
 
       if (this.begalCombatActive && this.begalEnemies) {
         for (let i = 0; i < this.begalEnemies.length; i += 1) {
@@ -3475,6 +3590,16 @@
             this.damageLorongMonster(dmg, strikeFacing, isKnightHit);
             if (this.lorongMonsterState === 'death') {
               killedSumX += this.lorongMonsterX;
+              killedCount += 1;
+            }
+          }
+        } else if (t.type === 'extra-lorong-monster') {
+          const m = t.enemy;
+          if (m && m.sprite && m.sprite.visible && m.state !== 'death' && (m.hp || 0) > 0) {
+            this.spawnTeleportSparks(m.x, m.y - 22, 6);
+            this.damageExtraLorongMonster(m, dmg, strikeFacing, isKnightHit);
+            if (m.state === 'death') {
+              killedSumX += m.x;
               killedCount += 1;
             }
           }

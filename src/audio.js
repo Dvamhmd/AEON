@@ -12,6 +12,22 @@
   const EYE_SHINE_SFX_OFFSET = 0.026;
   const EYE_SHINE_DEFAULT_DUR = 0.8;
   const TELEPORT_SFX_PATH = 'assets/sound/teleport.mp3';
+  const DODGE_SFX_PATH = 'assets/sound/dodge.mp3';
+  const DODGE_POOL_SIZE = 2;
+  const PARRY_SFX_PATH = 'assets/sound/parry.mp3';
+  const PARRY_POOL_SIZE = 3;
+  // Irisan presisi dari hasil analisis frame MP3 assets/sound/parry.mp3 (12.696s, 10 klip terpisah):
+  // Normal parry: singkat, tajam, responsif | Perfect parry: paling berat, keras & bergema panjang
+  const PARRY_NORMAL_CLIPS = [
+    { offset: 2.86, dur: 0.57 },  // Clip 3 (0.55s) - snappy clang
+    { offset: 6.78, dur: 0.72 },  // Clip 6 (0.71s) - sharp deflect
+    { offset: 10.44, dur: 0.46 }, // Clip 9 (0.44s) - crisp tap
+  ];
+  const PARRY_PERFECT_CLIPS = [
+    { offset: 7.93, dur: 0.90 },  // Clip 7 (0.89s, loudness & complexity tertinggi)
+    { offset: 3.85, dur: 1.30 },  // Clip 4 (1.28s, resonansi terpanjang)
+    { offset: 1.37, dur: 1.06 },  // Clip 2 (1.05s, benturan logam berat)
+  ];
   const TELEPORT_SFX_OFFSET = 0.85;
   const TELEPORT_SFX_DUR = 1.45;
   const TELEPORT_POOL_SIZE = 2;
@@ -39,6 +55,17 @@
   let teleportPoolCursor = 0;
   let teleportBuffer = null;
   let teleportBufferLoading = false;
+  let dodgeAudioPool = null;
+  let dodgePoolCursor = 0;
+  let dodgeBuffer = null;
+  let dodgeBufferLoading = false;
+  let parryAudioPool = null;
+  let parryPoolTimers = [];
+  let parryPoolCursor = 0;
+  let parryNormalCursor = 0;
+  let parryPerfectCursor = 0;
+  let parryBuffer = null;
+  let parryBufferLoading = false;
   let radioAudioPool = null;
   let radioAudioTimer = null;
   let radioFadeTimer = null;
@@ -522,6 +549,137 @@
     gain.connect(ac.destination);
     src.start(now, TELEPORT_SFX_OFFSET, dur);
     return true;
+  }
+
+  function loadDodgeBuffer() {
+    if (dodgeBuffer || dodgeBufferLoading) return;
+    const ac = ensureAudio();
+    if (!ac || typeof fetch !== 'function') return;
+    dodgeBufferLoading = true;
+    fetch(DODGE_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? ac.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        if (decoded) dodgeBuffer = decoded;
+      })
+      .catch(() => {})
+      .finally(() => {
+        dodgeBufferLoading = false;
+      });
+  }
+
+  function getDodgePool() {
+    if (!dodgeAudioPool && typeof Audio === 'function') {
+      dodgeAudioPool = Array.from({ length: DODGE_POOL_SIZE }, () => {
+        const audio = new Audio(DODGE_SFX_PATH);
+        audio.preload = 'auto';
+        audio.volume = 0.72;
+        return audio;
+      });
+    }
+    return dodgeAudioPool;
+  }
+
+  function playDodgeSfx(volume = 0.72) {
+    loadDodgeBuffer();
+    if (dodgeBuffer) {
+      const ac = ensureAudio();
+      if (ac) {
+        const src = ac.createBufferSource();
+        src.buffer = dodgeBuffer;
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(Math.min(1, volume), ac.currentTime);
+        src.connect(gain);
+        gain.connect(ac.destination);
+        src.start(ac.currentTime);
+        return;
+      }
+    }
+    const pool = getDodgePool();
+    if (!pool) return;
+    const sfx = pool[dodgePoolCursor % pool.length];
+    dodgePoolCursor += 1;
+    sfx.volume = Math.min(1, volume);
+    try {
+      sfx.currentTime = 0;
+    } catch (_) {}
+    const p = sfx.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+
+  function loadParryBuffer() {
+    if (parryBuffer || parryBufferLoading) return;
+    const ac = ensureAudio();
+    if (!ac || typeof fetch !== 'function') return;
+    parryBufferLoading = true;
+    fetch(PARRY_SFX_PATH)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf ? ac.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        if (decoded) parryBuffer = decoded;
+      })
+      .catch(() => {})
+      .finally(() => {
+        parryBufferLoading = false;
+      });
+  }
+
+  function getParryPool() {
+    if (!parryAudioPool && typeof Audio === 'function') {
+      parryAudioPool = Array.from({ length: PARRY_POOL_SIZE }, () => {
+        const audio = new Audio(PARRY_SFX_PATH);
+        audio.preload = 'auto';
+        audio.volume = 0.85;
+        return audio;
+      });
+      parryPoolTimers = new Array(PARRY_POOL_SIZE).fill(null);
+    }
+    return parryAudioPool;
+  }
+
+  function playParrySfx(isPerfect = false, volume) {
+    loadParryBuffer();
+    const list = isPerfect ? PARRY_PERFECT_CLIPS : PARRY_NORMAL_CLIPS;
+    const clip = isPerfect
+      ? list[parryPerfectCursor++ % list.length]
+      : list[parryNormalCursor++ % list.length];
+    const effVol = Math.min(1, typeof volume === 'number' ? volume : isPerfect ? 0.92 : 0.78);
+    if (parryBuffer) {
+      const ac = ensureAudio();
+      if (ac) {
+        const now = ac.currentTime;
+        const src = ac.createBufferSource();
+        src.buffer = parryBuffer;
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(effVol, now);
+        // Fade out halus 45ms di akhir klip agar bebas klik
+        const fadeStart = now + Math.max(0.05, clip.dur - 0.045);
+        gain.gain.setValueAtTime(effVol, fadeStart);
+        gain.gain.linearRampToValueAtTime(0.0001, now + clip.dur);
+        src.connect(gain);
+        gain.connect(ac.destination);
+        src.start(now, clip.offset, clip.dur);
+        return;
+      }
+    }
+    const pool = getParryPool();
+    if (!pool) return;
+    const idx = parryPoolCursor++ % pool.length;
+    const sfx = pool[idx];
+    if (parryPoolTimers[idx]) {
+      clearTimeout(parryPoolTimers[idx]);
+      parryPoolTimers[idx] = null;
+    }
+    sfx.volume = effVol;
+    try {
+      sfx.currentTime = clip.offset;
+    } catch (_) {}
+    const p = sfx.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    parryPoolTimers[idx] = setTimeout(() => {
+      sfx.pause();
+      parryPoolTimers[idx] = null;
+    }, Math.ceil(clip.dur * 1000) + 18);
   }
 
   function playTeleportSfx(volume = 0.8) {
@@ -1291,6 +1449,8 @@
       playEyeShineSfx(option);
     } else if (kind === 'teleport') {
       playTeleportSfx();
+    } else if (kind === 'dodge') {
+      playDodgeSfx();
     } else if (kind === 'knight-slash') {
       playKnightSlashSfx(option);
     } else if (kind === 'monster-attack') {
@@ -1304,6 +1464,12 @@
       playNoiseBurst(0.07, 0.075, 1900);
       playTone(320, 0.08, 'triangle', 0.06, 120);
       playTone(880, 0.05, 'sine', 0.035, 420);
+    } else if (kind === 'parry') {
+      playParrySfx(false, typeof option === 'number' ? option : undefined);
+    } else if (kind === 'perfect-parry') {
+      playParrySfx(true, typeof option === 'number' ? option : undefined);
+    } else if (kind === 'sword-clash') {
+      playParrySfx(true, typeof option === 'number' ? option : undefined);
     } else if (kind === 'monster-death') {
       stopMonsterAttackSfx();
       playNoiseBurst(0.24, 0.1, 480);

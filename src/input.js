@@ -6,6 +6,76 @@
   const DASH_DOUBLE_TAP_MS = (PG.constants && PG.constants.DASH_DOUBLE_TAP_MS) || 260;
   let lastDashTapLeft = 0;
   let lastDashTapRight = 0;
+  let lastDashTapUp = 0;
+  let lastDashTapDown = 0;
+
+function getRandomDodgeDir(scene) {
+  const C = PG.constants || {};
+  const minY = scene && scene.getWalkMinY ? scene.getWalkMinY() : 196;
+  const maxY =
+    scene && scene.inTrainingArena
+      ? C.TRAINING_MAX_Y
+      : scene && scene.inBedroom
+        ? C.BEDROOM_MAX_Y
+        : scene && scene.inLorong
+          ? C.LORONG_MAX_Y
+          : scene && scene.inKompleks
+            ? C.KOMPLEKS_MAX_Y
+            : C.ROAD_MAX_Y || 236;
+  const cam = scene && scene.cameras && scene.cameras.main;
+  const wv = cam && cam.worldView;
+  const worldMinX = scene && Number.isFinite(scene.worldMinX) ? scene.worldMinX : 0;
+  const worldMaxX = scene && Number.isFinite(scene.worldWidth) ? scene.worldWidth : 320;
+  const viewMinX = wv && wv.width > 0 ? Math.max(worldMinX, wv.x) : worldMinX;
+  const viewMaxX = wv && wv.width > 0 ? Math.min(worldMaxX, wv.right) : worldMaxX;
+  const px = scene && scene.player && Number.isFinite(scene.player.x) ? scene.player.x : (viewMinX + viewMaxX) * 0.5;
+  const py = scene && Number.isFinite(scene.playerGroundY) ? scene.playerGroundY : (minY + maxY) * 0.5;
+
+  const leftSpace = px - (viewMinX + 14);
+  const rightSpace = viewMaxX - 14 - px;
+  const upSpace = py - minY;
+  const downSpace = maxY - py;
+
+  const HORIZ_NEED = 34;
+  const VERT_NEED = 9;
+  const canDir = (dx, dy) => {
+    if (dx < 0 && leftSpace < HORIZ_NEED) return false;
+    if (dx > 0 && rightSpace < HORIZ_NEED) return false;
+    if (dy < 0 && upSpace < VERT_NEED) return false;
+    if (dy > 0 && downSpace < VERT_NEED) return false;
+    return true;
+  };
+
+  // Dodge biasa Q: selalu prioritaskan menjauh dari musuh, lalu sesuaikan ruang gerak bila sisi itu penuh
+  const enemy = scene && scene.getNearestCombatEnemy ? scene.getNearestCombatEnemy() : null;
+  const awayX = enemy && Number.isFinite(enemy.x)
+    ? (enemy.x >= px ? -1 : 1)
+    : -(scene && scene.facing ? scene.facing : 1);
+  const oppX = -awayX;
+
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const awayCandidates = [
+    [awayX, 0],
+    [awayX, -1],
+    [awayX, 1],
+  ].filter(([dx, dy]) => canDir(dx, dy));
+  if (awayCandidates.length > 0) return pick(awayCandidates);
+
+  const oppCandidates = [
+    [oppX, 0],
+    [oppX, -1],
+    [oppX, 1],
+  ].filter(([dx, dy]) => canDir(dx, dy));
+  if (oppCandidates.length > 0) return pick(oppCandidates);
+
+  const vertCandidates = [
+    [0, -1],
+    [0, 1],
+  ].filter(([dx, dy]) => canDir(dx, dy));
+  if (vertCandidates.length > 0) return pick(vertCandidates);
+
+  return [leftSpace >= rightSpace ? -1 : 1, 0];
+}
 
 function clearBlockInput() {
   appState.keyBlock = false;
@@ -31,6 +101,8 @@ function syncBlockKeyFromEvent(event, isAltEvent) {
 function clearAllInputs() {
   lastDashTapLeft = 0;
   lastDashTapRight = 0;
+  lastDashTapUp = 0;
+  lastDashTapDown = 0;
   appState.keyLeft = false;
   appState.keyRight = false;
   appState.keyUp = false;
@@ -400,6 +472,17 @@ window.addEventListener('keydown', (event) => {
     }
     if (code === 'KeyW' || key === 'w' || code === 'ArrowUp' || key === 'arrowup') {
       if (PG.activeScene.isTutorialActionAllowed('dodge')) {
+        if (!event.repeat && (code === 'KeyW' || key === 'w')) {
+          const now = performance.now();
+          if (now - lastDashTapUp <= DASH_DOUBLE_TAP_MS) {
+            lastDashTapUp = 0;
+            const dirX = (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0);
+            if (PG.activeScene.startDash) PG.activeScene.startDash(dirX, -1);
+          } else {
+            lastDashTapUp = now;
+            lastDashTapDown = 0;
+          }
+        }
         appState.keyUp = true;
       }
       event.preventDefault();
@@ -407,6 +490,17 @@ window.addEventListener('keydown', (event) => {
     }
     if (code === 'KeyS' || key === 's' || code === 'ArrowDown' || key === 'arrowdown') {
       if (PG.activeScene.isTutorialActionAllowed('dodge')) {
+        if (!event.repeat && (code === 'KeyS' || key === 's')) {
+          const now = performance.now();
+          if (now - lastDashTapDown <= DASH_DOUBLE_TAP_MS) {
+            lastDashTapDown = 0;
+            const dirX = (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0);
+            if (PG.activeScene.startDash) PG.activeScene.startDash(dirX, 1);
+          } else {
+            lastDashTapDown = now;
+            lastDashTapUp = 0;
+          }
+        }
         appState.keyDown = true;
       }
       event.preventDefault();
@@ -414,10 +508,7 @@ window.addEventListener('keydown', (event) => {
     }
     if (!event.repeat && (code === 'KeyQ' || key === 'q')) {
       if (PG.activeScene.isTutorialActionAllowed('dodge') && PG.activeScene.startDash) {
-        const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
-        const dirX =
-          (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0) ||
-          (PG.activeScene.facing || 1);
+        const [dirX, dirY] = getRandomDodgeDir(PG.activeScene);
         PG.activeScene.startDash(dirX, dirY);
         event.preventDefault();
       }
@@ -428,7 +519,8 @@ window.addEventListener('keydown', (event) => {
         const now = performance.now();
         if (now - lastDashTapLeft <= DASH_DOUBLE_TAP_MS) {
           lastDashTapLeft = 0;
-          if (PG.activeScene.startDash) PG.activeScene.startDash(-1, 0);
+          const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+          if (PG.activeScene.startDash) PG.activeScene.startDash(-1, dirY);
         } else {
           lastDashTapLeft = now;
           lastDashTapRight = 0;
@@ -442,7 +534,8 @@ window.addEventListener('keydown', (event) => {
         const now = performance.now();
         if (now - lastDashTapRight <= DASH_DOUBLE_TAP_MS) {
           lastDashTapRight = 0;
-          if (PG.activeScene.startDash) PG.activeScene.startDash(1, 0);
+          const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+          if (PG.activeScene.startDash) PG.activeScene.startDash(1, dirY);
         } else {
           lastDashTapRight = now;
           lastDashTapLeft = 0;
@@ -518,10 +611,7 @@ window.addEventListener('keydown', (event) => {
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (!event.repeat && (code === 'KeyQ' || key === 'q')) {
     if (PG.activeScene && PG.activeScene.startDash) {
-      const dirX =
-        (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0) ||
-        (PG.activeScene.facing || 1);
-      const dirY = (appState.keyDown ? 1 : 0) - (appState.keyUp ? 1 : 0);
+      const [dirX, dirY] = getRandomDodgeDir(PG.activeScene);
       if (PG.activeScene.startDash(dirX, dirY)) {
         event.preventDefault();
       }
@@ -529,10 +619,48 @@ window.addEventListener('keydown', (event) => {
   } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
     appState.keyRun = true;
   } else if (code === 'ArrowUp' || code === 'KeyW' || key === 'w' || key === 'arrowup') {
+    const wasUpDown = appState.keyUp;
     appState.keyUp = true;
+    if (
+      !event.repeat &&
+      !wasUpDown &&
+      (code === 'KeyW' || key === 'w') &&
+      PG.activeScene &&
+      PG.activeScene.isPlaying &&
+      PG.activeScene.startDash
+    ) {
+      const now = performance.now();
+      if (now - lastDashTapUp <= DASH_DOUBLE_TAP_MS) {
+        lastDashTapUp = 0;
+        const dirX = (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0);
+        PG.activeScene.startDash(dirX, -1);
+      } else {
+        lastDashTapUp = now;
+        lastDashTapDown = 0;
+      }
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's' || key === 'arrowdown') {
+    const wasDownDown = appState.keyDown;
     appState.keyDown = true;
+    if (
+      !event.repeat &&
+      !wasDownDown &&
+      (code === 'KeyS' || key === 's') &&
+      PG.activeScene &&
+      PG.activeScene.isPlaying &&
+      PG.activeScene.startDash
+    ) {
+      const now = performance.now();
+      if (now - lastDashTapDown <= DASH_DOUBLE_TAP_MS) {
+        lastDashTapDown = 0;
+        const dirX = (appState.keyRight ? 1 : 0) - (appState.keyLeft ? 1 : 0);
+        PG.activeScene.startDash(dirX, 1);
+      } else {
+        lastDashTapDown = now;
+        lastDashTapUp = 0;
+      }
+    }
     if (PG.activeScene && PG.activeScene.isPlaying) event.preventDefault();
   } else if (code === 'Space' || code === 'KeyK' || key === ' ' || key === 'k') {
     appState.keyJump = true;
@@ -953,6 +1081,7 @@ if (PG.hud && PG.hud.syncDevModeButtons) {
   [DOM.devUnlockWeaponsBtn, 'unlockAllWeapons'],
   [DOM.devMasterTransformBtn, 'masterTransform'],
   [DOM.devUnlimitedBtn, 'unlimitedResources'],
+  [DOM.devAlwaysDaggerBtn, 'alwaysDagger'],
 ].forEach(([btn, key]) => {
   if (!btn) return;
   btn.addEventListener('click', () => {
